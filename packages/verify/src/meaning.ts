@@ -2,10 +2,11 @@
 // the fact in the same clause, named periods against the fact's period, and swapped before/after. All deterministic.
 // Quoted text is someone else's words and is never judged here.
 import { labelPeriod } from "@agentic-analytics/agent";
-import { type Fact, placeholders } from "@agentic-analytics/schema";
+import { type Fact, placeholders, QUOTED } from "@agentic-analytics/schema";
+import { DOWN, UP } from "./directions.ts";
 
 /** The text without its quotations. */
-export const unquoted = (text: string): string => text.replace(/“[^”]*”|"[^"]*"/g, " ");
+export const unquoted = (text: string): string => text.replace(QUOTED, " ");
 
 /**
  * The text without the metrics' own names, which are the owner's words and not a statement: "Card spending (NZD
@@ -25,13 +26,6 @@ const NUMBER_WORDS =
 /** The first number written as a word outside quotations, if any. */
 export const numberWord = (text: string): string | undefined => NUMBER_WORDS.exec(unquoted(text).replace(ALLOWED, " "))?.[0];
 
-const word = (list: string) => new RegExp(`(?<![\\p{L}])(?:${list})(?![\\p{L}])`, "iu");
-const DOWN = word(
-  "fell|falls?|falling|dropp?(?:ed|ing|s)?|declin(?:e|ed|es|ing)|decreas(?:e|ed|es|ing)|shrank|shrunk|lost|down|упал\\p{L}*|снизил\\p{L}*|сократил\\p{L}*|kamaydi|tushdi",
-);
-const UP = word(
-  "rose|rises?|risen|rising|grew|grown|grows|growth|increas(?:e|ed|es|ing)|climbed|jumped|surged|gained|up|вырос\\p{L}*|увеличил\\p{L}*|oshdi|o'sdi|ko'paydi",
-);
 /** "made up" is a share, and "a price increase" is an event, not the direction of the number beside it. */
 const NOT_A_DIRECTION = /\bmade up\b|\b(?:price|cost)s?[ -](?:increase|rise|cut|drop)s?\b/giu;
 
@@ -67,7 +61,21 @@ function wrongDirection(text: string, facts: ReadonlyMap<string, Fact>): string 
 // ── Periods ────────────────────────────────────────────────────────────────────────────────────────────
 
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const RU_MONTHS = ["январ", "феврал", "март", "апрел", "ма[йяе](?!\\p{L})", "июн", "июл", "август", "сентябр", "октябр", "ноябр", "декабр"];
+/** Russian and Uzbek months take endings ("в апреле", "aprelda"), so they are matched by stem. */
+const MONTH_STEMS = [
+  "январ|yanvar",
+  "феврал|fevral",
+  "март|mart(?:da|dan|ni|ning|gacha)?(?!\\p{L})",
+  "апрел|aprel",
+  "ма[йяе](?!\\p{L})",
+  "июн|iyun",
+  "июл|iyul",
+  "август|avgust",
+  "сентябр|sent[ya]+br",
+  "октябр|okt[ya]+br",
+  "ноябр|noyabr",
+  "декабр|dekabr",
+];
 
 interface Named {
   readonly year?: number;
@@ -89,7 +97,7 @@ function namedPeriods(text: string): Named[] {
       add({ month: i + 1, ...(year ? { year } : {}) });
     }
   }
-  for (const [i, stem] of RU_MONTHS.entries()) if (new RegExp(`(?<!\\p{L})${stem}`, "iu").test(text)) add({ month: i + 1 });
+  for (const [i, stem] of MONTH_STEMS.entries()) if (new RegExp(`(?<!\\p{L})(?:${stem})`, "iu").test(text)) add({ month: i + 1 });
   return out;
 }
 

@@ -14,7 +14,7 @@ import { type FactSheet, sheetFact } from "./factsheet.ts";
 import { data, renderPrompt } from "./prompts.ts";
 import { findingSections } from "./sections.ts";
 import { GRADE_RANK, NUMERALS, noNumerals } from "./text-rules.ts";
-import { codeTitle } from "./titles.ts";
+import { codeTitle, NEUTRAL_TITLE } from "./titles.ts";
 import type { Budget, OpenQuestionDraft, ToolContext } from "./tools.ts";
 import { siteOf } from "./web.ts";
 import { withheld, withheldMember } from "./withhold.ts";
@@ -133,7 +133,11 @@ const SERIES_POINTS = 36;
  * The sizes of a year-over-year change, as facts, so the sentence can say "down" and state the size. Absent when the
  * analysis computed no such change.
  */
-async function yearOverYear(ws: ToolContext["ws"], insight: StoredInsight, facts: ReadonlyMap<string, Fact>): Promise<StoredInsight> {
+async function yearOverYear(
+  ws: ToolContext["ws"],
+  insight: StoredInsight,
+  facts: ReadonlyMap<string, Fact>,
+): Promise<{ insight: StoredInsight; made: Fact[] }> {
   const roles: Record<string, string> = {};
   const made: Fact[] = [];
   let next: number | undefined;
@@ -157,9 +161,8 @@ async function yearOverYear(ws: ToolContext["ws"], insight: StoredInsight, facts
     made.push(fact);
     roles[role] = fact.id;
   }
-  if (!made.length) return insight;
-  await persistFacts(ws, made);
-  return { ...insight, facts: { ...insight.facts, ...roles } };
+  if (made.length) await persistFacts(ws, made);
+  return { insight: made.length ? { ...insight, facts: { ...insight.facts, ...roles } } : insight, made };
 }
 
 /** Event words for a quality rate (refunds, returns, defects): what usually moves one is a supplier or quality change. */
@@ -229,8 +232,9 @@ export async function explainFindings(
     const id = `F${findings.length + 1}`;
     const def = ctx.defs.find((d) => d.id === insight.metric);
     const ds = decompositions.filter((d) => d.insight === insight.id);
-    const withYoy = await yearOverYear(ctx.ws, insight, await facts());
-    const before = await facts();
+    const stored = await facts();
+    const { insight: withYoy, made } = await yearOverYear(ctx.ws, insight, stored);
+    const before = new Map([...stored, ...made.map((f) => [f.id, f] as const)]);
     const observed = [observedClaim(withYoy, ctx.defs, before), ...decompositionClaims(ds, before)].filter(
       (c): c is Claim => c !== undefined,
     );
@@ -364,13 +368,13 @@ export async function explainFindings(
     }
     if (insight.notes.length) reasons.push(...insight.notes.filter(noNumerals));
     claims = claims.filter((c) => c.text.length > 0);
-    const split = contributionDrivers(ds, await facts());
+    const split = contributionDrivers(ds, before);
     const drivers = split?.drivers.slice(0, 3).map((d) => ({ ...d, label: q(d.label) }));
     const type = findingType(insight, def);
     if (failed) {
       claims = [...observed];
       reasons = [NOT_WRITTEN, ...insight.notes.filter(noNumerals)];
-      title = codeTitle({ claims: observed, type, ...(drivers ? { drivers } : {}) }, await facts(), ctx.defs) ?? "A change worth a look";
+      title = codeTitle({ claims: observed, type, ...(drivers ? { drivers } : {}) }, before, ctx.defs) ?? NEUTRAL_TITLE;
       warn("EXPLAIN_FAILED", "the model could not explain some findings; their numbers are computed by code. Run the job again");
     }
     const total = split?.decomposition.facts.total;

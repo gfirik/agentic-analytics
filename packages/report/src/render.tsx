@@ -16,6 +16,7 @@ import { ClaimView, type Ctx, citeData, factName, quoteKey, Text } from "./parts
 import { RecommendationView } from "./recommendation.tsx";
 import { ConcentrationView, ScorecardView } from "./sections.tsx";
 import { STYLES } from "./styles.ts";
+import { fillPlaceholders } from "./text.ts";
 
 /** A report that read no numbers has no period to show, whatever dates profiling saw (report-schema §1). */
 const reportPeriod = (r: Report): string => (r.summary.no_numbers ? "no period" : formatPeriod(r.period.from, r.period.to));
@@ -64,7 +65,10 @@ function Summary({ report, ctx }: { report: Report; ctx: Ctx }) {
             .filter((f) => linked.has(f.id))
             .map((f) => (
               <li key={f.id}>
-                <a href={`#${f.id}`}>{plainTitle(f.title, ctx)}</a>
+                <a href={`#${f.id}`}>
+                  {/* Numbers as text: a button can't sit in a link. */}
+                  {fillPlaceholders(f.title, ctx.facts)}
+                </a>
               </li>
             ))}
         </ul>
@@ -72,13 +76,6 @@ function Summary({ report, ctx }: { report: Report; ctx: Ctx }) {
     </>
   );
 }
-
-/** A title inside a link: its numbers as text, because a button can't sit in a link. */
-const plainTitle = (title: string, ctx: Ctx) =>
-  title.replace(/\{\{(N\d+)\}\}/g, (m, id: string) => {
-    const f = ctx.facts.get(id);
-    return f ? formatFact(f) : m;
-  });
 
 function ReportPage({ report, ctx }: { report: Report; ctx: Ctx }) {
   const v = report.verification;

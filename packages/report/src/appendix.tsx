@@ -52,28 +52,25 @@ function DataQualityNotes({ report, ctx }: Props) {
 }
 
 export function OpenQuestionsView({ report, ctx }: Props) {
+  if (!report.open_questions.length) return null;
   return (
-    <>
-      {report.open_questions.length ? (
-        <section aria-labelledby="oq">
-          <h2 id="oq">Open questions</h2>
-          <div className="list">
-            {report.open_questions.map((q) => (
-              <div key={q.id} className="panel">
-                <p>
-                  <b>
-                    <Text text={q.question} ctx={ctx} />
-                  </b>
-                </p>
-                <p className="muted">
-                  <Text text={q.why_it_matters} ctx={ctx} /> Would change: {q.would_change.join(", ")}.
-                </p>
-              </div>
-            ))}
+    <section aria-labelledby="oq">
+      <h2 id="oq">Open questions</h2>
+      <div className="list">
+        {report.open_questions.map((q) => (
+          <div key={q.id} className="panel">
+            <p>
+              <b>
+                <Text text={q.question} ctx={ctx} />
+              </b>
+            </p>
+            <p className="muted">
+              <Text text={q.why_it_matters} ctx={ctx} /> Would change: {q.would_change.join(", ")}.
+            </p>
           </div>
-        </section>
-      ) : null}
-    </>
+        ))}
+      </div>
+    </section>
   );
 }
 

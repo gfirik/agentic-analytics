@@ -1,5 +1,6 @@
 // Months (or quarters) across the columns → one row per label and period (ingestion spec §3.5).
 import { isUzbekMonth, type PeriodLabel, periodLabel } from "./months.ts";
+import { decimalMajority, parseNumber } from "./numbers.ts";
 import { totalLabel } from "./totals.ts";
 import type { Cell, TableCheck, TableColumn, TableRow } from "./types.ts";
 
@@ -78,20 +79,14 @@ const periodCell = (p: Period, year: number | undefined): Cell => {
   return p.month !== undefined && y !== undefined ? { v: `${y}-${String(p.month).padStart(2, "0")}-01`, t: "d" } : p.cell;
 };
 
-const amount = (c: Cell | undefined): number => {
-  if (typeof c?.v === "number") return c.v;
-  if (typeof c?.v !== "string") return 0;
-  // Locale-written money ("$1,137", "(1 234,50)"): three digits after a mark are thousands, one or two are decimals.
-  const s = c.v.replace(/[^\d.,()\-−]/g, "");
-  const n = Number(
-    s
-      .replace(/[()\-−]/g, "")
-      .replace(/[.,](?=\d{3}(?!\d))/g, "")
-      .replace(",", "."),
+/** The cells' amounts, text written in the sheet's own number style included; anything else counts as nothing. */
+function amounts(rows: readonly (readonly (Cell | undefined)[])[]): number[][] {
+  const texts = rows.flatMap((r) => r.flatMap((c) => (typeof c?.v === "string" ? [c.v] : [])));
+  const decimal = decimalMajority(texts);
+  return rows.map((r) =>
+    r.map((c) => (typeof c?.v === "number" ? c.v : typeof c?.v === "string" ? (parseNumber(c.v, decimal)?.value ?? 0) : 0)),
   );
-  if (!Number.isFinite(n)) return 0;
-  return /^[(\-−]/.test(s) ? -n : n;
-};
+}
 
 const near = (a: number, b: number, terms: number) => Math.abs(a - b) <= 0.01 * terms + 1e-9 * Math.abs(a);
 
@@ -162,7 +157,7 @@ export function pivot(input: PivotInput): { pivot?: Pivot; checks: TableCheck[] 
       ? []
       : [{ kind: "column_left_out", column: name, severity: totalLabel(name) === "no" ? "medium" : "low" }],
   );
-  const values = detail.map((r) => periods.map((p) => amount(r.cells[p.column])));
+  const values = amounts(detail.map((r) => periods.map((p) => r.cells[p.column])));
   const nested = labels.length === 1 ? parents(values) : undefined;
   if (!nested && labels.length === 1 && hasSubtotals(values)) checks.push({ kind: "possible_subtotals", severity: "high" });
 
@@ -180,14 +175,14 @@ export function pivot(input: PivotInput): { pivot?: Pivot; checks: TableCheck[] 
     const parent = nested && i !== undefined ? nested[i] : undefined;
     const isParent = parent === -1;
     // A child row's group is the label of its parent row; its own label is the item.
-    const source: (readonly [Cell, string])[] = nested
-      ? [
-          parent !== undefined && parent >= 0
-            ? [detail[parent]?.cells[label] ?? EMPTY, input.ref(detail[parent]?.row ?? r.row, label)]
-            : [r.cells[label] ?? EMPTY, input.ref(r.row, label)],
-          parent !== undefined && parent >= 0 ? [r.cells[label] ?? EMPTY, input.ref(r.row, label)] : [EMPTY, input.ref(r.row, label)],
-        ]
-      : labels.map((c) => [r.cells[c] ?? EMPTY, input.ref(r.row, c)] as const);
+    const labelOf = (x: { row: number; cells: readonly (Cell | undefined)[] }, c: number) =>
+      [x.cells[c] ?? EMPTY, input.ref(x.row, c)] as const;
+    const group = parent !== undefined && parent >= 0 ? detail[parent] : undefined;
+    const source = !nested
+      ? labels.map((c) => labelOf(r, c))
+      : group
+        ? [labelOf(group, label), labelOf(r, label)]
+        : [labelOf(r, label), [EMPTY, input.ref(r.row, label)] as const];
     return order.map((c) => ({
       row: r.row,
       cells: [...source.map(([cell]) => cell), byColumn.get(c) ?? input.headers[c]?.at(-1) ?? EMPTY, r.cells[c] ?? EMPTY],

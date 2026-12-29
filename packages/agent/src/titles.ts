@@ -1,7 +1,10 @@
 // Finding titles written by code from what was measured: metric, member, direction, period and the top driver
 // (agent-and-verifier §7). The verifier uses one whenever the model's title is not supported by the finding.
 import type { Claim, Fact, Finding, MetricDef } from "@agentic-analytics/schema";
-import { q } from "./text-rules.ts";
+import { label, q } from "./text-rules.ts";
+
+/** What a finding is called when its title is not supported and nothing measured can write one. */
+export const NEUTRAL_TITLE = "A change worth a look";
 
 /** The member a fact is for: a measured one ("revenue[country=Denmark]_2011-11") or its change ("revenue|country=Denmark 2011-11:change"). */
 const MEMBERS = [/\[[^=\]]+=(.*)\]_[^\]]*$/, /\|[^=|]+=(.*) \S+:\w+$/];
@@ -12,8 +15,6 @@ const TOP_SHARE = /“([^”]*)” made up \{\{N\d+\}\} of (.+?) in (\d{4}(?:-[\
 
 /** The period a fact's label names, when it names one. */
 export const labelPeriod = (label: string): string | undefined => PERIOD.exec(label)?.[1];
-
-const label = (s: string): string => (/\d|\{\{/.test(s) ? q(s) : s);
 
 /** A finding's measured fact behind a derived one: follows first inputs down to the fact that carries the metric. */
 function measured(f: Fact | undefined, facts: ReadonlyMap<string, Fact>): Fact | undefined {

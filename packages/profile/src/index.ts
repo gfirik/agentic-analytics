@@ -1,3 +1,4 @@
+export { type DecimalSeparator, decimalEvidence, detectCurrency, type ParsedNumber, parseNumber } from "@agentic-analytics/ingest";
 export {
   type DateOrder,
   type DateOrderDecision,
@@ -33,7 +34,6 @@ export {
   periodOf,
   yearMonthOf,
 } from "./normalize.ts";
-export { type DecimalSeparator, decimalEvidence, detectCurrency, detectDecimal, type ParsedNumber, parseNumber } from "./numbers.ts";
 export { COMPLETE_SHARE, cutoffPeriod, partialLastMonth, previousMonth } from "./periods.ts";
 export * from "./roles/index.ts";
 export { type RuleIssue, type RuleOptions, runRules } from "./rules.ts";

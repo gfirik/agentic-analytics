@@ -6,7 +6,16 @@ export { MAX_CELLS_PER_SHEET, MAX_CELLS_PER_WORKBOOK, readWorkbookGrids, serialT
 export { sha256Hex } from "./hash.ts";
 export { DEFAULT_LIMITS, type IngestLimits, type IngestOptions, ingest } from "./ingest.ts";
 export { century, monthNumber, type PeriodLabel, periodLabel } from "./months.ts";
-export { type DetectedTable, detectTables, type Grid, isPeriodLabel } from "./regions.ts";
+export {
+  ambiguousThousands,
+  type DecimalSeparator,
+  decimalEvidence,
+  decimalMajority,
+  detectCurrency,
+  type ParsedNumber,
+  parseNumber,
+} from "./numbers.ts";
+export { type DetectedTable, detectTables, type Grid } from "./regions.ts";
 export { delimiterOf, sniff } from "./sniff.ts";
 export type * from "./types.ts";
 export { MAX_ZIP_ENTRIES, measureZip, ZipError } from "./zip.ts";

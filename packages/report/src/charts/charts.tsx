@@ -87,10 +87,8 @@ export function TrendChart({ points, label, marks, ctx }: TrendProps) {
     (p, i, all): p is ChartPoint => p !== undefined && (i === 0 || !all[0] || Math.abs(x(p.at) - x(all[0].at)) > 110),
   );
   const step = points.length > 1 ? (x(last.at) - x(first.at)) / (last.at - first.at) : PLOT.right - PLOT.left;
-  const ticks = [first, event, last].filter(
-    (p, i, all): p is ChartPoint =>
-      p !== undefined && all.every((q, j) => q === undefined || j === i || i !== 1 || Math.abs(x(p.at) - x(q.at)) > 80),
-  );
+  const between = event && [first, last].every((p) => Math.abs(x(event.at) - x(p.at)) > 80);
+  const ticks = between ? [first, event, last] : [first, last];
   const anchor = (px: number) => (px < PLOT.left + 60 ? "start" : px > PLOT.right - 60 ? "end" : "middle");
 
   return (

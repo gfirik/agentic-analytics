@@ -3,7 +3,7 @@ export { ConfirmView, RoleView } from "./confirm.ts";
 export { isCalendarDate } from "./date.ts";
 export { compareSchemas, type DriftReport, type GeneratedSchemas, generateJsonSchemas, hasDrift } from "./drift.ts";
 export { JobEvent, Stage } from "./events.ts";
-export { checkReportIntegrity, findFreeNumerals, type IntegrityIssue, periodYears, placeholders } from "./integrity.ts";
+export { checkReportIntegrity, findFreeNumerals, type IntegrityIssue, periodYears, placeholders, QUOTED } from "./integrity.ts";
 export {
   BusinessModelEntry,
   ConfirmFile,

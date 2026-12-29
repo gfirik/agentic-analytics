@@ -4,16 +4,13 @@
 // numerals the report asserts (report-schema §3).
 import type { StoredDecomposition, StoredInsight } from "@agentic-analytics/analysis";
 import type { Claim, Fact, Finding, MetricDef } from "@agentic-analytics/schema";
-import { q } from "./text-rules.ts";
+import { label, q } from "./text-rules.ts";
+import { labelPeriod } from "./titles.ts";
 
-export { q };
+export { label, q };
 
-/** A label as prose, quoted when it carries digits that must not read as free numerals. */
-export const label = (s: string): string => (/\d|\{\{/.test(s) ? q(s) : s);
-
-const PERIOD = /_(\d{4}(?:-\d{2}){0,2}|\d{4}-[QW]\d{1,2})$/;
 /** The period a measured fact is for ("revenue_2026-03" → "2026-03"). */
-export const periodOf = (f: Fact | undefined): string | undefined => (f ? PERIOD.exec(f.label)?.[1] : undefined);
+export const periodOf = (f: Fact | undefined): string | undefined => (f ? labelPeriod(f.label) : undefined);
 
 const ph = (id: string | undefined): string => (id ? `{{${id}}}` : "");
 

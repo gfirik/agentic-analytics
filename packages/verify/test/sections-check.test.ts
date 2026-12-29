@@ -2,7 +2,8 @@
 // flag, and V1 on the not-run reasons. Hand-built facts with the arithmetic written out (analysis-library §12, §13).
 import type { Fact, NotRun, Report } from "@agentic-analytics/schema";
 import { describe, expect, it } from "vitest";
-import { checkNotRun, recheckMaterial, recomputeFacts } from "../src/index.ts";
+import { recomputeFacts } from "../src/index.ts";
+import { checkNotRun, recheckMaterial } from "../src/sections-check.ts";
 
 const fact = (id: string, value: number, fn?: string, inputs: string[] = []): Fact => ({
   id,

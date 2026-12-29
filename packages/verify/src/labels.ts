@@ -2,6 +2,7 @@
 // label names, the data names a label carries, and quoted spans of text.
 
 import { flat } from "@agentic-analytics/agent";
+import { QUOTED } from "@agentic-analytics/schema";
 
 /** `revenue_2026-04` or `revenue[customer=Hotel Group LLC]_2026-04` → metric, member filter, period. */
 export function parseMeasured(label: string): { metric: string; where: string | undefined | null; period: string } | undefined {
@@ -35,5 +36,5 @@ export function dataNames(label: string): string[] {
 
 /** Text inside quotation marks (“…” or "…"). */
 export function quotedSpans(text: string): string[] {
-  return [...text.matchAll(/“([^”]*)”|"([^"]*)"/g)].map((m) => m[1] ?? m[2] ?? "");
+  return (text.match(QUOTED) ?? []).map((span) => span.slice(1, -1));
 }

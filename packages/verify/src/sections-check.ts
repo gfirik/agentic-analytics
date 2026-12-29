@@ -5,8 +5,8 @@
 //   numeral (or a placeholder) is dropped and listed.
 import { materiality, relativeChangePct } from "@agentic-analytics/analysis";
 import { type Fact, findFreeNumerals, type NotRun, placeholders, type Report } from "@agentic-analytics/schema";
+import type { CheckRow } from "./check-row.ts";
 import { VerifyError } from "./recompute.ts";
-import type { CheckRow } from "./verify.ts";
 
 export interface MaterialCheck {
   readonly metric: string;

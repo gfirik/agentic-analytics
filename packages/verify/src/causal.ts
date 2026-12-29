@@ -1,4 +1,5 @@
 // V6's lexicon (agent-and-verifier §7): causal wording in EN/RU/UZ and the correlational rewrites that replace it.
+import { QUOTED } from "@agentic-analytics/schema";
 
 const CAUSAL: readonly [RegExp, string][] = [
   [/\bwas caused by\b/gi, "coincided with"],
@@ -43,17 +44,17 @@ const CAUSAL: readonly [RegExp, string][] = [
 ];
 
 /** Quotations are someone else's words: causal wording inside them is neither judged nor rewritten. */
-const QUOTED = /(“[^”]*”|"[^"]*")/;
+const QUOTATION = new RegExp(`(${QUOTED.source})`);
 
 /** Applies `f` to the text outside quotations. */
 const outside = (text: string, f: (part: string) => string): string =>
   text
-    .split(QUOTED)
+    .split(QUOTATION)
     .map((part, i) => (i % 2 ? part : f(part)))
     .join("");
 
 export function isCausal(text: string): boolean {
-  const parts = text.split(QUOTED).filter((_, i) => i % 2 === 0);
+  const parts = text.split(QUOTATION).filter((_, i) => i % 2 === 0);
   return CAUSAL.some(([re]) =>
     parts.some((part) => {
       re.lastIndex = 0;

@@ -1,7 +1,9 @@
 import type { Fact, MetricDef } from "@agentic-analytics/schema";
 import { describe, expect, it } from "vitest";
 import { observedClaim } from "../src/claims.ts";
-import { checkAlreadyMet, codeTitle, literalBraces, scenarioProblem } from "../src/index.ts";
+import { checkAlreadyMet, scenarioProblem } from "../src/guards.ts";
+import { codeTitle } from "../src/index.ts";
+import { literalBraces } from "../src/text-rules.ts";
 
 const fact = (id: string, value: number, extra: Partial<Fact> = {}, fn?: string, inputs?: string[]): Fact => ({
   id,

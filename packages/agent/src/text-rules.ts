@@ -26,3 +26,6 @@ export const q = (s: string | null | undefined): string => `“${flat(String(s ?
 
 /** The text as `q` puts it between its quotation marks: what a quoted span is compared with. */
 export const flat = (s: string): string => literalBraces(s.replace(/[“”"]/g, "'"));
+
+/** A label as prose, quoted when it carries digits that must not read as free numerals. */
+export const label = (s: string): string => (/\d|\{\{/.test(s) ? q(s) : s);

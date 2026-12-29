@@ -5,8 +5,6 @@ import { placeholders } from "@agentic-analytics/schema";
 
 const PLAIN =
   "a an the of in on at to by from and or with after before since until for its is are was were has had have been no not this that over under between vs versus than as while mostly mainly more less sharply steeply slightly steadily percent point points month quarter week year period level data january february march april may june july august september october november december";
-export const FALL_WORDS = "fell fall falls falling dropped drop declined decline decreased decrease down lower";
-export const RISE_WORDS = "rose rise rises risen rising grew grow growth increased increase climbed up higher";
 
 /** Words as compared: lower case, long ones by their first four letters ("paused" and "pausing" are one word). */
 const stems = (text: string): string[] =>

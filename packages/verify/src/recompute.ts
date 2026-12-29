@@ -188,7 +188,7 @@ export class VerifyError extends Error {
 }
 
 /** A SQL fact's own statement, with the parameters stored beside it. */
-function queryOf(f: Fact): Sql {
+export function queryOf(f: Fact): Sql {
   const params = Object.entries(f.computation.params ?? {})
     .filter(([k]) => /^\$\d+$/.test(k))
     .sort((a, b) => Number(a[0].slice(1)) - Number(b[0].slice(1)))

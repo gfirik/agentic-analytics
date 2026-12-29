@@ -1,5 +1,6 @@
 // Locale-aware number parsing (ingestion spec §6): "1 234,56", "1,234.56", "1.234,56", "(12)", "12%",
-// with currency symbols or codes. The decimal separator is decided per column, by majority evidence.
+// with currency symbols or codes. The decimal separator is decided per column, by majority evidence. Shared by the
+// wide-sheet reader here (which rows add up to which) and the profile (what a column holds), so both read one value alike.
 
 export type DecimalSeparator = "." | ",";
 
@@ -58,9 +59,6 @@ export function decimalMajority(samples: readonly string[]): DecimalSeparator | 
   }
   return comma > dot ? "," : dot > comma ? "." : undefined;
 }
-
-/** The column's decimal separator: majority of evidence, "." when there is none. */
-export const detectDecimal = (samples: readonly string[]): DecimalSeparator => decimalMajority(samples) ?? ".";
 
 /** A value whose one separator is followed by three digits: "12,000" is twelve thousand in one file and twelve in another. */
 const ONE_GROUP = /^[^\d]*[1-9]\d{0,2}[.,](\d{3})(?!\d)[^\d.,]*$/;

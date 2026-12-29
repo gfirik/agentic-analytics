@@ -1,6 +1,6 @@
 // Months across the columns (ingestion spec §3.5): month names, label columns, parents and left-out columns.
 import { describe, expect, it } from "vitest";
-import { detectTables, type Grid, isPeriodLabel, monthNumber } from "../src/index.ts";
+import { detectTables, type Grid, monthNumber, periodLabel } from "../src/index.ts";
 import type { Cell } from "../src/types.ts";
 
 const cell = (v: string | number | null): Cell | undefined =>
@@ -46,9 +46,9 @@ describe("month names", () => {
 
   it.each(["янв.26", "Янв 2026", "01.2026", "2026-01", "2026 yil yanvar", "январь 2026 г.", "Jan-26", "Q1 2026"])(
     "%s is a period label",
-    (s) => expect(isPeriodLabel({ v: s, t: "s" })).toBe(true),
+    (s) => expect(periodLabel(s)).toBeDefined(),
   );
-  it.each(["Март Групп", "Summary", "avg price"])("%s is not", (s) => expect(isPeriodLabel({ v: s, t: "s" })).toBe(false));
+  it.each(["Март Групп", "Summary", "avg price"])("%s is not", (s) => expect(periodLabel(s)).toBeUndefined());
 
   it("takes the year from the header, or from the title when the header has none", () => {
     const iso = ["2026-01-01", "2026-02-01", "2026-03-01"];
@@ -146,6 +146,19 @@ describe("wide tables", () => {
   it("splits parents whose figures are written as money text", () => {
     const money = nested.map((r, i) => (i ? r.map((v) => (typeof v === "number" ? `$${v},000` : v)) : r));
     expect(pivot(money)?.columns.map((c) => c.name)).toEqual(["Контрагент", "Номенклатура", "period", "value"]);
+  });
+
+  it("reads money text in the sheet's own style: 0,500 is half when the sheet writes decimals with a comma", () => {
+    const rows = [
+      ["Контрагент / Номенклатура", ...months],
+      ["Альфа", "2,000", "3,000", "4,250"],
+      ["tea", "0,500", "1,000", "2,000"],
+      ["coffee", "1,500", "2,000", "2,25"],
+      ["Бета", "5,000", "7,000", "9,000"],
+      ["tea", "0,500", "3,000", "4,000"],
+      ["coffee", "4,500", "4,000", "5,000"],
+    ];
+    expect(pivot(rows)?.columns.map((c) => c.name)).toEqual(["Контрагент", "Номенклатура", "period", "value"]);
   });
 
   it("does not take flat monthly fees that happen to add up for subtotals", () => {

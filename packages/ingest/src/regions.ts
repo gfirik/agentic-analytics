@@ -1,7 +1,6 @@
 // Table-region detection (docs/specs/ingestion-and-profiling.md §3). Real sheets hold titles, notes,
 // several tables, spacer rows, merged headers and totals; this turns a cell grid into clean tables.
 import { addr, colLetter, rangeA1 } from "./a1.ts";
-import { periodLabel } from "./months.ts";
 import { pivot } from "./pivot.ts";
 import { rowLabel, totalFlags, totalLabel } from "./totals.ts";
 import type { Cell, TableCheck, TableColumn, TableRow } from "./types.ts";
@@ -283,7 +282,7 @@ function titleRows(view: View, b: Box, all: readonly number[], options: DetectOp
  */
 function qualifies(view: View, l: Layout): boolean {
   if (l.dataRows.length < MIN_DATA_ROWS) return false;
-  const detail = l.dataRows.filter((r) => !isKeywordTotal(view, r, l.cols));
+  const detail = l.dataRows.filter((r) => totalLabel(rowLabel(l.cols.map((c) => view.cell(r, c))) ?? "") !== "yes");
   const consistent = l.cols.filter((c) => {
     const types = detail.filter((r) => view.occupied(r, c)).map((r) => view.cell(r, c)?.t ?? "z");
     if (!types.length) return false;
@@ -294,11 +293,6 @@ function qualifies(view: View, l: Layout): boolean {
   return consistent.length >= MIN_COLS;
 }
 
-function isKeywordTotal(view: View, r: number, columns: readonly number[]): boolean {
-  const label = rowLabel(columns.map((c) => view.cell(r, c)));
-  return label !== undefined && totalLabel(label) === "yes";
-}
-
 function headerName(view: View, headerRows: readonly number[], c: number): string {
   const parts: string[] = [];
   for (const r of headerRows) {
@@ -307,12 +301,6 @@ function headerName(view: View, headerRows: readonly number[], c: number): strin
     if (s && parts[parts.length - 1] !== s) parts.push(s);
   }
   return parts.join(" / ");
-}
-
-export function isPeriodLabel(cell: Cell | undefined): boolean {
-  if (!cell || cell.v === null) return false;
-  if (cell.t === "d") return true;
-  return typeof cell.v === "string" && periodLabel(cell.v) !== undefined;
 }
 
 function build(view: View, l: Layout): DetectedTable {

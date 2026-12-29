@@ -102,8 +102,8 @@ export interface JobDeps {
   /** Called with every job event as it is emitted (live views, SSE). */
   readonly onEvent?: (e: JobEvent) => void;
   /**
-   * A model that fails (out of quota, down, no valid answer) fails the job, which can be resumed, instead of costing
-   * only its own text. For evals: a score must measure the model.
+   * A model that fails (out of quota, down) fails the job, which can be resumed, instead of costing only its own text.
+   * For evals: a score must measure the model. Invalid candidate actions still only cost the recommendations.
    */
   readonly strictModel?: boolean;
 }

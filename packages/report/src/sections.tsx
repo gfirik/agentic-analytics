@@ -13,8 +13,9 @@ const NA: Readonly<Record<string, string>> = {
 };
 const na = (reason: NotRunReason) => <span className="muted">{NA[reason] ?? `n/a: ${reason.replace(/_/g, " ")}`}</span>;
 
-function Change({ part, against, ctx }: { part: ScorecardRow["vs_base"] | ScorecardRow["yoy"]; against: string; ctx: Ctx }) {
-  if ("na" in part) return null;
+type Measured<T> = Exclude<T, { na: unknown }>;
+
+function Change({ part, against, ctx }: { part: Measured<ScorecardRow["vs_base" | "yoy"]>; against: string; ctx: Ctx }) {
   const rise = ctx.facts.get(part.change)?.value ?? 0;
   return (
     <p className="delta">
@@ -32,7 +33,7 @@ function Change({ part, against, ctx }: { part: ScorecardRow["vs_base"] | Scorec
 }
 
 /** What the baseline is, by name: the previous value is not always from the month before. */
-const baseName = (b: Exclude<ScorecardRow["vs_base"], { na: unknown }>) =>
+const baseName = (b: Measured<ScorecardRow["vs_base"]>) =>
   b.method === "previous_period"
     ? formatPeriodLabel(b.periods[0] ?? "")
     : `the average of ${b.periods.map((p) => formatPeriodLabel(p)).join(", ")}`;

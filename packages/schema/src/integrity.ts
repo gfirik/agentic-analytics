@@ -59,7 +59,8 @@ const DATE_PATTERNS = [
   new RegExp(`(?<![\\p{L}])${MONTH},?${SP}${YEAR}\\b`, "gu"), // March 2026, MAY 2026
   new RegExp(`\\b${YEAR}(?=[- ]?(?:год[уа]?|г\\.|yil|йил))`, "gu"), // 2026 году, 2026-yil
 ];
-const QUOTED = /“[^”]*”|"[^"]*"/g;
+/** A quotation: “…” or "…". The one definition of what counts as someone else's words. */
+export const QUOTED = /“[^”]*”|"[^"]*"/g;
 
 /**
  * The years of a job's own periods, read only from where a period sits in a fact label, so neither an amount nor a

@@ -1,11 +1,18 @@
 // Column type inference and normalization (docs/specs/ingestion-and-profiling.md §5–6): ingestion's raw
 // cells become typed values (ISO dates, numbers, booleans, trimmed text) plus a `_period` at the job grain.
-import type { Cell, TableRegion } from "@agentic-analytics/ingest";
+import {
+  ambiguousThousands,
+  type Cell,
+  type DecimalSeparator,
+  decimalMajority,
+  detectCurrency,
+  parseNumber,
+  type TableRegion,
+} from "@agentic-analytics/ingest";
 import type { Grain } from "@agentic-analytics/schema";
 import type { ColumnType, NormalizedColumn, NormalizedRow, NormalizedTable, NormalizedValue } from "@agentic-analytics/store";
 import { type DateOrderDecision, dateOrderEvidence, detectDateOrder, parseDate, serialToDate } from "./dates.ts";
 import { columnNames } from "./names.ts";
-import { ambiguousThousands, type DecimalSeparator, decimalMajority, detectCurrency, parseNumber } from "./numbers.ts";
 import { isMoneyHeader } from "./roles/money.ts";
 import { checkTotals } from "./totals.ts";
 
@@ -283,8 +290,8 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
   const names = columnNames(t.columns.map((c) => c.name));
   const detail = t.rows.filter((r) => !r.is_total);
   const byColumn = t.columns.map((_, i) => detail.map((r) => r.cells[i]));
-  // The file's own way of writing decimals, from its number texts (dates are not numbers).
-  const tableDecimal = decimalMajority(byColumn.flatMap((cells) => textsOf(cells).filter((v) => !parseDate(v))));
+  // The file's own way of writing decimals, from its number texts (dates are not numbers, and only a mark is evidence).
+  const tableDecimal = decimalMajority(byColumn.flatMap((cells) => textsOf(cells).filter((v) => /[.,]/.test(v) && !parseDate(v))));
   const inferred = t.columns.map((c, i) => inferColumn(c.name, byColumn[i] ?? [], tableDecimal));
   const issues: ColumnIssue[] = [];
   const columns: NormalizedColumn[] = t.columns.map((c, i) => {

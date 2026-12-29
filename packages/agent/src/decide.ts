@@ -161,7 +161,10 @@ export interface DecideInput {
   readonly maxRecommendations: number;
   /** Input budget in estimated tokens (SMALL_MODEL_INPUT_BUDGET in small-model mode, §8.1); none by default. */
   readonly maxInputTokens?: number;
-  /** A provider failure is thrown instead of costing only the recommendations (`lostStep`). */
+  /**
+   * A provider failure is thrown instead of costing only the recommendations (`lostStep`). An invalid answer is not:
+   * a model that cannot propose valid actions is scored with none.
+   */
   readonly strict?: boolean;
 }
 
