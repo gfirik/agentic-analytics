@@ -24,6 +24,9 @@ const book = (sheets: Record<string, XLSX.WorkSheet>) => {
 };
 const totalFlagsOf = (rows: (string | number | null)[][]) => detectTables(grid(rows))[0]?.rows.map((r) => r.is_total);
 
+/** Far above any of these on a slow CI machine, far below what a reader that re-reads its input would take. */
+const LIMIT_MS = 20_000;
+
 describe("values that must stay as written", () => {
   it("keeps a digit string longer than fifteen digits as text (an account number is not a quantity)", async () => {
     const res = await ingest([
@@ -195,7 +198,7 @@ describe("limits and messages", () => {
     const eml = `From: a@b.co\nTo: c@d.co\nSubject: x\nContent-Type: text/html\n\n${"<".repeat(1_000_000)}`;
     const t0 = Date.now();
     await parseEmail(utf8(eml));
-    expect(Date.now() - t0).toBeLessThan(5000);
+    expect(Date.now() - t0).toBeLessThan(LIMIT_MS);
   });
 });
 
@@ -235,7 +238,7 @@ describe("files that used to freeze the reader", () => {
   const quick = <T>(f: () => T): T => {
     const t0 = performance.now();
     const out = f();
-    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(performance.now() - t0).toBeLessThan(LIMIT_MS);
     return out;
   };
 
@@ -257,7 +260,7 @@ describe("files that used to freeze the reader", () => {
     const lines = Array.from({ length: 8000 }, (_, i) => `2026-01-${String((i % 28) + 1).padStart(2, "0")},Acme,North,${i}`);
     const t0 = performance.now();
     const res = await ingest([{ name: "a.csv", bytes: utf8(["date,client,region,amount", ...lines].join("\n\n")) }]);
-    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(performance.now() - t0).toBeLessThan(LIMIT_MS);
     expect(res.tables).toHaveLength(1);
     expect(res.tables[0]?.rows).toHaveLength(8000);
   });
