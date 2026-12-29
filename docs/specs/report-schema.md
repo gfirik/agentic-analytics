@@ -219,6 +219,19 @@ Role scores are not in the report: they rank candidates inside the detector (sem
 - The draft report carries every fact the sections name (with their inputs), so a report now holds the scorecard's point facts for every period of each row's series and the concentration pack's facts, all re-checked by V2.
 - The HTML shows the scorecard after the data-quality banner, the concentration section after the recommendations, and "Analyses not run" after the open questions, as the order below says.
 
+## 5c. Chart data (additive)
+
+A chart shows only numbers the report already proves, so each point is a period and a fact id. The renderer never reads a period out of a fact's label.
+
+```ts
+FactSeries = { period: string, fact: string }[]             // oldest first, at most the last 36 points
+Finding.series?: FactSeries                                 // the finding's metric, or its member's, up to the last period
+Finding.drivers_total?: string                              // fact id: the whole change `drivers` split
+ScorecardRow.series?: FactSeries                            // the row's metric
+```
+
+`checkReportIntegrity` resolves every fact id in them. A period without a value has no point, so a chart may have gaps. A table excerpt's column built from several sheet columns (months across the sheet) has no `letter`.
+
 ## 6. HTML report requirements
 
 - **One self-contained file.** Inline CSS and JS, no external requests, works offline.

@@ -163,6 +163,8 @@ export function checkReportIntegrity(report: Report): IntegrityIssue[] {
       fact(`${p}.drivers[${j}].share_of_change`, d.share_of_change);
       text(`${p}.drivers[${j}].label`, d.label);
     }
+    if (f.drivers_total) fact(`${p}.drivers_total`, f.drivers_total);
+    for (const [j, x] of (f.series ?? []).entries()) fact(`${p}.series[${j}]`, x.fact);
     f.assumptions.forEach((a, j) => {
       if (!assumptionIds.has(a)) add(`${p}.assumptions[${j}]`, `unknown assumption ${a}`);
     });
@@ -239,6 +241,7 @@ export function checkReportIntegrity(report: Report): IntegrityIssue[] {
       }
     if (r.materiality_inputs?.band) fact(`${p}.materiality_inputs.band`, r.materiality_inputs.band);
     if (r.materiality_inputs) fact(`${p}.materiality_inputs.mean`, r.materiality_inputs.mean);
+    for (const [j, x] of (r.series ?? []).entries()) fact(`${p}.series[${j}]`, x.fact);
   }
   for (const [i, c] of (report.concentration ?? []).entries()) {
     const p = `concentration[${i}]`;

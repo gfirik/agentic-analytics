@@ -32,6 +32,7 @@ export {
   DocLocator,
   Evidence,
   Fact,
+  FactSeries,
   FactUnit,
   FILE_NOT_READ_KINDS,
   Finding,

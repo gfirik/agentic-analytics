@@ -92,6 +92,9 @@ export const FindingType = z.enum([
   "data_quality",
   "benchmark_gap",
 ]);
+/** A chart's points: each is a period and the fact measured there, oldest first (report-schema §5c). */
+export const FactSeries = z.array(z.object({ period: z.string(), fact: id }));
+
 export const Finding = z.object({
   id: z.string().regex(/^F\d+$/),
   type: FindingType,
@@ -99,6 +102,9 @@ export const Finding = z.object({
   title: z.string(),
   claims: z.array(Claim).min(1),
   drivers: z.array(z.object({ label: z.string(), fact: id, share_of_change: id })).optional(),
+  // Additive (report-schema §5c): what the finding's charts draw. `drivers_total` is the whole change the drivers split.
+  drivers_total: id.optional(),
+  series: FactSeries.optional(),
   method: z.string(),
   confidence: level,
   confidence_reasons: z.array(z.string()),
@@ -162,7 +168,16 @@ export const ReportMetric = MetricDef.and(z.object({ plain: z.string(), sql: z.s
 export const TableExcerpt = z.object({
   source_id: id,
   kind: z.literal("table"),
-  columns: z.array(z.object({ letter: z.string().regex(/^[A-Z]+$/), name: z.string() })),
+  // A column built from several sheet columns (months across the sheet) has no letter of its own.
+  columns: z.array(
+    z.object({
+      letter: z
+        .string()
+        .regex(/^[A-Z]+$/)
+        .optional(),
+      name: z.string(),
+    }),
+  ),
   rows: z.array(z.object({ row: z.number().int().positive(), cells: z.array(z.union([z.string(), z.number(), z.null()])) })),
 });
 export const TextExcerpt = z.object({
@@ -289,6 +304,8 @@ export const ScorecardRow = z.object({
   yoy: z.union([z.object({ period: z.string(), change: id, change_pct: id.optional() }), NotApplicable]),
   material: z.boolean().nullable(),
   materiality_inputs: z.object({ band: id.optional(), mean: id }).optional(),
+  // Additive (report-schema §5c): the points behind the row, for its chart.
+  series: FactSeries.optional(),
 });
 export const Scorecard = z.object({ period: z.string(), rows: z.array(ScorecardRow) });
 
@@ -358,6 +375,7 @@ export type Source = z.infer<typeof Source>;
 export type Citation = z.infer<typeof Citation>;
 export type Fact = z.infer<typeof Fact>;
 export type Claim = z.infer<typeof Claim>;
+export type FactSeries = z.infer<typeof FactSeries>;
 export type Finding = z.infer<typeof Finding>;
 export type Recommendation = z.infer<typeof Recommendation>;
 export type ReportMetric = z.infer<typeof ReportMetric>;
