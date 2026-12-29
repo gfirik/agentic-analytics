@@ -9,6 +9,9 @@ export type Row = Record<string, unknown>;
 /** Rows per INSERT: enough that the statement's own cost disappears, few enough to keep its text small. */
 const INSERT_BATCH = 50;
 
+/** Queries `each` runs at the same time. */
+const READERS = 4;
+
 export class Workspace {
   private closed = false;
 
@@ -44,12 +47,33 @@ export class Workspace {
   /** Rows as plain objects; BIGINTs become numbers when they fit, dates become ISO strings. */
   async all<T extends Row = Row>(q: Sql): Promise<T[]> {
     this.check();
-    try {
-      const reader = await this.connection.runAndReadAll(q.text, q.params as DuckDBValue[]);
-      return reader.getRowObjectsJS().map((r) => normalizeRow(r) as T);
-    } catch (err) {
-      throw queryError(err, q);
-    }
+    return read<T>(this.connection, q);
+  }
+
+  /**
+   * Runs many independent read-only queries, a few at a time on connections of their own, and hands each one's rows to
+   * `use` with the query's index (in no fixed order). The first failure is thrown once the running queries are done.
+   */
+  async each<T extends Row = Row>(queries: readonly Sql[], use: (rows: T[], index: number) => void): Promise<void> {
+    this.check();
+    let next = 0;
+    let failed = false;
+    const worker = async () => {
+      const connection = await this.instance.connect();
+      try {
+        while (!failed && next < queries.length) {
+          const i = next++;
+          use(await read<T>(connection, queries[i] as Sql), i);
+        }
+      } catch (err) {
+        failed = true;
+        throw err;
+      } finally {
+        connection.closeSync();
+      }
+    };
+    const done = await Promise.allSettled(Array.from({ length: Math.min(READERS, queries.length) }, worker));
+    for (const d of done) if (d.status === "rejected") throw d.reason;
   }
 
   async one<T extends Row = Row>(q: Sql): Promise<T | undefined> {
@@ -129,6 +153,15 @@ export class Workspace {
 
   private check(): void {
     if (this.closed) throw new StoreError("CLOSED", "workspace is closed");
+  }
+}
+
+async function read<T extends Row>(connection: DuckDBConnection, q: Sql): Promise<T[]> {
+  try {
+    const reader = await connection.runAndReadAll(q.text, q.params as DuckDBValue[]);
+    return reader.getRowObjectsJS().map((r) => normalizeRow(r) as T);
+  } catch (err) {
+    throw queryError(err, q);
   }
 }
 

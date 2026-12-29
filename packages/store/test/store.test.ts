@@ -172,4 +172,22 @@ describe("workspace", () => {
     w.close();
     await expect(w.all(sql`SELECT 1`)).rejects.toMatchObject({ code: "CLOSED" });
   });
+
+  it("runs many reads at once and hands each result over with its query's index", async () => {
+    const w = await Workspace.open();
+    await w.run(sql`CREATE TABLE t AS SELECT range AS i FROM range(20)`);
+    const got: number[] = [];
+    await w.each<{ i: number }>(
+      Array.from({ length: 20 }, (_, i) => sql`SELECT i FROM t WHERE i = ${i}`),
+      (rows, i) => {
+        got[i] = rows[0]?.i ?? -1;
+      },
+    );
+    expect(got).toEqual(Array.from({ length: 20 }, (_, i) => i));
+    await w.each([], () => expect.unreachable());
+    // One bad query fails the call, and the workspace still works.
+    await expect(w.each([sql`SELECT 1`, sql`SELECT nope`], () => {})).rejects.toMatchObject({ code: "QUERY" });
+    expect(await w.one(sql`SELECT count(*) AS n FROM t`)).toEqual({ n: 20 });
+    w.close();
+  });
 });
