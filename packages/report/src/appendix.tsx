@@ -1,0 +1,179 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+// Everything behind the findings: data-quality notes, open questions, and how the report was made (report-schema §6).
+import type { Report, Source } from "@agentic-analytics/schema";
+import { Chips, type Ctx, Text } from "./parts.tsx";
+import { NotRunView, SemanticsView } from "./sections.tsx";
+
+interface Props {
+  readonly report: Report;
+  readonly ctx: Ctx;
+}
+
+function sourceLocation(s: Source): string {
+  const l = s.locator;
+  if ("url" in l) return `${l.title} — ${l.url} (fetched ${l.fetched_at})`;
+  if ("table_id" in l) return `${l.sheet ? `sheet ${l.sheet}, ` : ""}range ${l.range} (${l.table_id})`;
+  return `${l.page ? `page ${l.page}, ` : ""}${l.section ? `${l.section}, ` : ""}chars ${l.char_start}–${l.char_end}`;
+}
+
+const isHigh = (q: Report["data_quality"][number]) => q.severity === "high";
+
+function Issues({ issues, ctx }: { issues: Report["data_quality"]; ctx: Ctx }) {
+  return issues.map((q) => (
+    <div key={q.id} className="claim">
+      <p>
+        <b>{q.kind.replace(/_/g, " ")}</b> <span className="muted">({q.severity})</span>: <Text text={q.description} ctx={ctx} />
+      </p>
+      <Chips citations={q.citations} ctx={ctx} />
+    </div>
+  ));
+}
+
+/** The issues that can change a conclusion: shown before anything else. */
+export function DataQualityWarning({ report, ctx }: Props) {
+  const high = report.data_quality.filter(isHigh);
+  return high.length ? (
+    <section aria-labelledby="dq" className="banner">
+      <h2 id="dq">Data-quality warning</h2>
+      <Issues issues={high} ctx={ctx} />
+    </section>
+  ) : null;
+}
+
+function DataQualityNotes({ report, ctx }: Props) {
+  const notes = report.data_quality.filter((q) => !isHigh(q));
+  return notes.length ? (
+    <section aria-labelledby="dq-notes">
+      <h2 id="dq-notes">Data-quality notes</h2>
+      <Issues issues={notes} ctx={ctx} />
+    </section>
+  ) : null;
+}
+
+export function OpenQuestionsView({ report, ctx }: Props) {
+  return (
+    <>
+      {report.open_questions.length ? (
+        <section aria-labelledby="oq">
+          <h2 id="oq">Open questions</h2>
+          <div className="list">
+            {report.open_questions.map((q) => (
+              <div key={q.id} className="panel">
+                <p>
+                  <b>
+                    <Text text={q.question} ctx={ctx} />
+                  </b>
+                </p>
+                <p className="muted">
+                  <Text text={q.why_it_matters} ctx={ctx} /> Would change: {q.would_change.join(", ")}.
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+/** How the report was made: closed until asked for, so a reader meets the findings first. */
+export function Appendix({ report, ctx }: Props) {
+  const v = report.verification;
+  return (
+    <details className="made">
+      <summary>How this report was made: data notes, assumptions, definitions, sources and checks</summary>
+      <div className="made-body">
+        <DataQualityNotes report={report} ctx={ctx} />
+        {report.analyses_not_run?.length ? <NotRunView entries={report.analyses_not_run} /> : null}
+        {report.assumptions.length ? (
+          <section aria-labelledby="assumptions">
+            <h2 id="assumptions">Assumptions</h2>
+            <ul>
+              {report.assumptions.map((a) => (
+                <li key={a.id}>
+                  <span className="mono">{a.id}</span> <Text text={a.text} ctx={ctx} />{" "}
+                  {a.affects.length ? <span className="muted">Affects {a.affects.join(", ")}.</span> : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        {report.metrics.length ? (
+          <section aria-labelledby="metrics">
+            <h2 id="metrics">Metric definitions</h2>
+            <div className="list">
+              {report.metrics.map((m) => (
+                <div key={m.id} className="panel">
+                  <p>
+                    <b>{m.label}</b> <span className={`tag ${m.status === "confirmed" ? "ok" : "warn"}`}>{m.status}</span>
+                  </p>
+                  <p>{m.plain}</p>
+                  <details>
+                    <summary className="hint">SQL</summary>
+                    <pre className="doc">{m.sql}</pre>
+                  </details>
+                </div>
+              ))}
+            </div>
+          </section>
+        ) : null}
+        {report.roles?.length || report.table_kinds?.length ? <SemanticsView report={report} ctx={ctx} /> : null}
+        <section aria-labelledby="sources">
+          <h2 id="sources">Sources</h2>
+          <ul>
+            {report.sources.map((s) => (
+              <li key={s.id}>
+                <span className="mono">{s.id}</span> {s.file} <span className="muted">({s.kind})</span>
+                {s.external ? <span className="ext">External</span> : null} — <span className="muted">{sourceLocation(s)}</span>{" "}
+                <span className="mono muted">sha256 {s.sha256.slice(0, 12)}…</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section aria-labelledby="verification">
+          <h2 id="verification">Verification</h2>
+          <div className="verify-grid">
+            <div className="stat">
+              <b>
+                {v.numbers_checked - v.numbers_mismatched}/{v.numbers_checked}
+              </b>
+              numbers re-checked against their SQL
+            </div>
+            <div className="stat">
+              <b>
+                {v.rederived_metrics - v.rederivation_mismatches}/{v.rederived_metrics}
+              </b>
+              metrics re-derived independently
+            </div>
+            <div className="stat">
+              <b>{v.definition_violations}</b>definition violations
+            </div>
+            <div className="stat">
+              <b>
+                {v.citations_checked - v.citations_unsupported}/{v.citations_checked}
+              </b>
+              citations supported
+            </div>
+          </div>
+          {v.claims_dropped.length || v.claims_downgraded.length ? (
+            <ul className="reasons">
+              {v.claims_dropped.map((d) => (
+                <li key={d.claim}>
+                  Dropped: “{d.claim}” — {d.reason}
+                </li>
+              ))}
+              {v.claims_downgraded.map((d) => (
+                <li key={d.claim}>
+                  Downgraded {d.from} → {d.to}: “{d.claim}” — {d.reason}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      </div>
+    </details>
+  );
+}

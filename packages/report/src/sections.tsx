@@ -3,7 +3,9 @@
 // The report sections built by code in M15 (report-schema §5b, §6): the scorecard, concentration, analyses not run, and
 // the column roles and table kinds. Every number is a fact rendered as a clickable button; nothing is computed here.
 import type { Concentration, NotRunReason, Report, ScorecardRow } from "@agentic-analytics/schema";
-import { type Ctx, Num, Text } from "./parts.tsx";
+import { chartPoints, ShareBar, Sparkline, TrendChart } from "./charts/charts.tsx";
+import { formatPeriodLabel } from "./format.ts";
+import { type Ctx, metricName, Num, Text } from "./parts.tsx";
 
 const NA: Readonly<Record<string, string>> = {
   too_few_periods: "n/a: not enough history",
@@ -11,61 +13,65 @@ const NA: Readonly<Record<string, string>> = {
 };
 const na = (reason: NotRunReason) => <span className="muted">{NA[reason] ?? `n/a: ${reason.replace(/_/g, " ")}`}</span>;
 
-function Change({ part, ctx }: { part: ScorecardRow["vs_base"] | ScorecardRow["yoy"]; ctx: Ctx }) {
-  if ("na" in part) return na(part.na);
+function Change({ part, against, ctx }: { part: ScorecardRow["vs_base"] | ScorecardRow["yoy"]; against: string; ctx: Ctx }) {
+  if ("na" in part) return null;
+  const rise = ctx.facts.get(part.change)?.value ?? 0;
   return (
-    <>
-      <Num id={part.change} ctx={ctx} />
-      {part.change_pct ? (
-        <>
-          {" "}
-          (<Num id={part.change_pct} ctx={ctx} />)
-        </>
-      ) : null}
-    </>
+    <p className="delta">
+      <span aria-hidden="true">{rise > 0 ? "▲" : rise < 0 ? "▼" : "="}</span> <Num id={part.change_pct ?? part.change} ctx={ctx} signed />{" "}
+      <span className="muted">
+        {part.change_pct ? (
+          <>
+            (<Num id={part.change} ctx={ctx} signed />){" "}
+          </>
+        ) : null}
+        <span className="base">vs {against}</span>
+      </span>
+    </p>
   );
 }
 
-/** The scorecard (analysis-library §12): each KPI's latest value, its change vs the baseline and vs last year, materiality. */
+/** What the baseline is, by name: the previous value is not always from the month before. */
+const baseName = (b: Exclude<ScorecardRow["vs_base"], { na: unknown }>) =>
+  b.method === "previous_period"
+    ? formatPeriodLabel(b.periods[0] ?? "")
+    : `the average of ${b.periods.map((p) => formatPeriodLabel(p)).join(", ")}`;
+
+function Tile({ r, ctx }: { r: ScorecardRow; ctx: Ctx }) {
+  const label = metricName(r.metric_id, ctx);
+  const points = chartPoints(r.series, ctx);
+  return (
+    <article className="tile panel" data-metric={r.metric_id}>
+      <h3>{label}</h3>
+      <p className="big">
+        <Num id={r.value} ctx={ctx} />
+      </p>
+      {"na" in r.vs_base ? null : <Change part={r.vs_base} against={baseName(r.vs_base)} ctx={ctx} />}
+      {"na" in r.yoy ? null : <Change part={r.yoy} against={formatPeriodLabel(r.yoy.period)} ctx={ctx} />}
+      {"na" in r.vs_base && "na" in r.yoy ? <p className="delta">{na(r.vs_base.na)}</p> : null}
+      {points ? <Sparkline points={points} label={label} /> : null}
+      <p className="hint">
+        {r.material === null ? (
+          "Too little history to say what is usual."
+        ) : r.material ? (
+          <b>Bigger than its usual movement</b>
+        ) : (
+          "Within its usual movement"
+        )}
+      </p>
+    </article>
+  );
+}
+
+/** The scorecard (analysis-library §12): each KPI's latest value, its changes by name, its history and materiality. */
 export function ScorecardView({ scorecard, ctx }: { scorecard: NonNullable<Report["scorecard"]>; ctx: Ctx }) {
   return (
     <section aria-labelledby="scorecard">
-      <h2 id="scorecard">Scorecard · {scorecard.period}</h2>
-      <div className="grid">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Metric</th>
-              <th scope="col">Value</th>
-              <th scope="col">vs baseline</th>
-              <th scope="col">Material</th>
-              <th scope="col">vs same period last year</th>
-            </tr>
-          </thead>
-          <tbody>
-            {scorecard.rows.map((r) => (
-              <tr key={r.metric_id}>
-                <th scope="row">{ctx.metrics.get(r.metric_id)?.label ?? r.metric_id}</th>
-                <td>
-                  <Num id={r.value} ctx={ctx} />
-                </td>
-                <td>
-                  <Change part={r.vs_base} ctx={ctx} />
-                  {"na" in r.vs_base ? null : (
-                    <span className="muted">
-                      {" "}
-                      {r.vs_base.method === "previous_period" ? "vs previous period" : "vs trailing mean of three"}
-                    </span>
-                  )}
-                </td>
-                <td>{r.material === null ? <span className="muted">no noise band yet</span> : r.material ? <b>yes</b> : "no"}</td>
-                <td>
-                  <Change part={r.yoy} ctx={ctx} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <h2 id="scorecard">Scorecard · {formatPeriodLabel(scorecard.period)}</h2>
+      <div className="tiles">
+        {scorecard.rows.map((r) => (
+          <Tile key={r.metric_id} r={r} ctx={ctx} />
+        ))}
       </div>
     </section>
   );
@@ -96,86 +102,120 @@ function shownShares(shares: Concentration["shares"], at: SharePeriods): Concent
   return shares.filter((s) => s.period === "ttm" || s.period === at.latest || calendarYear(s.period));
 }
 
+const CLASS_NAME = { A: "Biggest (class A)", B: "Middle (class B)", C: "Smallest (class C)" } as const;
+
 /** One metric and dimension's Pareto classes, top-N shares and HHI trend (analysis-library §11). */
 function ConcentrationEntry({ c, at, ctx }: { c: Concentration; at: SharePeriods; ctx: Ctx }) {
   const shares = shownShares(c.shares, at);
+  const latest = c.pareto.find((w) => w.window === "ttm") ?? c.pareto[0];
+  // One point per period of the report's own grain: the trailing-year and calendar-year rows are other windows.
+  const perPeriod = c.shares.filter((s) => s.top1 && s.period !== "ttm" && s.period.length === at.latest.length);
+  const top1 = chartPoints(
+    perPeriod.map((s) => ({ period: s.period, fact: s.top1 ?? "" })),
+    ctx,
+  );
   return (
     <div className="panel">
-      <p>
-        <b>{ctx.metrics.get(c.metric_id)?.label ?? c.metric_id}</b> by <b>{c.dimension.replace(/_/g, " ")}</b>{" "}
-        <span className="mono muted">{c.column}</span>
-        {c.dependence ? <span className="muted"> · see finding {c.dependence}</span> : null}
-      </p>
-      <div className="grid">
-        {c.pareto.map((w) => (
-          <table key={w.window}>
-            <caption>
-              {w.window === "ttm" ? "Trailing year" : "The year before"} {w.from} – {w.to}: <Num id={w.members} ctx={ctx} /> members
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Class</th>
-                <th scope="col">Members</th>
-                <th scope="col">Value</th>
-                <th scope="col">Share</th>
-              </tr>
-            </thead>
-            <tbody>
-              {w.classes.map((k) => (
-                <tr key={k.class}>
-                  <th scope="row">{k.class}</th>
-                  <td>
-                    <Num id={k.count} ctx={ctx} />
-                  </td>
-                  <td>
-                    <Num id={k.value} ctx={ctx} />
-                  </td>
-                  <td>
-                    <Num id={k.share} ctx={ctx} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        ))}
-        {shares.length ? (
-          <table>
-            <caption>Share of the largest members</caption>
-            <thead>
-              <tr>
-                <th scope="col">Period</th>
-                {SHARE_COLUMNS.map((k) => (
-                  <th key={k} scope="col">
-                    {SHARE_HEAD[k]}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {shares.map((s) => (
-                <tr key={s.period}>
-                  <th scope="row">{s.period === "ttm" ? "trailing year" : s.period}</th>
-                  {SHARE_COLUMNS.map((k) => {
-                    const id = s[k];
-                    return <td key={k}>{id ? <Num id={id} ctx={ctx} /> : <span className="muted">—</span>}</td>;
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <h3>
+        {metricName(c.metric_id, ctx)} by {c.dimension.replace(/_/g, " ")}
+        {c.dependence ? (
+          <span className="muted">
+            {" "}
+            · see <a href={`#${c.dependence}`}>{c.dependence}</a>
+          </span>
         ) : null}
-      </div>
-      {c.trend ? (
-        <p className="muted">
-          HHI trend: <Num id={c.trend.hhi_slope} ctx={ctx} /> per period (Mann–Kendall p <Num id={c.trend.hhi_p} ctx={ctx} />)
-          {c.trend.top1_slope && c.trend.top1_p ? (
-            <>
-              ; top member's share: <Num id={c.trend.top1_slope} ctx={ctx} /> per period (p <Num id={c.trend.top1_p} ctx={ctx} />)
-            </>
-          ) : null}
-          .
-        </p>
+      </h3>
+      {latest ? (
+        <>
+          <p className="hint">
+            Who makes up the total, {formatPeriodLabel(latest.from)} to {formatPeriodLabel(latest.to)}
+          </p>
+          <ShareBar parts={latest.classes.map((k) => ({ name: CLASS_NAME[k.class], share: k.share }))} ctx={ctx} />
+          <ul className="legend">
+            {latest.classes.map((k, i) => (
+              <li key={k.class}>
+                <span className={`key s${i}`} /> {CLASS_NAME[k.class]}: <Num id={k.count} ctx={ctx} />
+              </li>
+            ))}
+          </ul>
+        </>
       ) : null}
+      {top1 ? <TrendChart points={top1} label={`Share of the largest ${c.dimension.replace(/_/g, " ")}`} ctx={ctx} /> : null}
+      <details>
+        <summary className="hint">
+          Classes, top shares and concentration index (<span className="mono">{c.column}</span>)
+        </summary>
+        <div className="grid">
+          {c.pareto.map((w) => (
+            <table key={w.window}>
+              <caption>
+                {w.window === "ttm" ? "Trailing year" : "The year before"} {w.from} – {w.to}: <Num id={w.members} ctx={ctx} /> members
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Class</th>
+                  <th scope="col">Members</th>
+                  <th scope="col">Value</th>
+                  <th scope="col">Share</th>
+                </tr>
+              </thead>
+              <tbody>
+                {w.classes.map((k) => (
+                  <tr key={k.class}>
+                    <th scope="row">{k.class}</th>
+                    <td>
+                      <Num id={k.count} ctx={ctx} />
+                    </td>
+                    <td>
+                      <Num id={k.value} ctx={ctx} />
+                    </td>
+                    <td>
+                      <Num id={k.share} ctx={ctx} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ))}
+          {shares.length ? (
+            <table>
+              <caption>Share of the largest members</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Period</th>
+                  {SHARE_COLUMNS.map((k) => (
+                    <th key={k} scope="col">
+                      {SHARE_HEAD[k]}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {shares.map((s) => (
+                  <tr key={s.period}>
+                    <th scope="row">{s.period === "ttm" ? "trailing year" : s.period}</th>
+                    {SHARE_COLUMNS.map((k) => {
+                      const id = s[k];
+                      return <td key={k}>{id ? <Num id={id} ctx={ctx} /> : <span className="muted">—</span>}</td>;
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+        </div>
+        {c.trend ? (
+          <p className="muted">
+            HHI trend: <Num id={c.trend.hhi_slope} ctx={ctx} /> per period (Mann–Kendall p <Num id={c.trend.hhi_p} ctx={ctx} />)
+            {c.trend.top1_slope && c.trend.top1_p ? (
+              <>
+                ; top member's share: <Num id={c.trend.top1_slope} ctx={ctx} /> per period (p <Num id={c.trend.top1_p} ctx={ctx} />)
+              </>
+            ) : null}
+            .
+          </p>
+        ) : null}
+      </details>
     </div>
   );
 }

@@ -2,8 +2,9 @@
 /** @jsxImportSource react */
 // Pieces every report section shares: the render context and numbers as clickable facts (report-schema §6: clicking a
 // number shows its computation). Formatting rounds for reading; the exact value stays in the fact.
-import type { AssumptionCaveat, Fact, Finding, ReportMetric, Source } from "@agentic-analytics/schema";
-import { formatFact } from "./format.ts";
+import type { AssumptionCaveat, Citation, Claim, Fact, Finding, ReportMetric, Source } from "@agentic-analytics/schema";
+import { formatFact, rowLabel } from "./format.ts";
+import { plainLabel } from "./labels.ts";
 
 export interface Ctx {
   readonly facts: Map<string, Fact>;
@@ -17,12 +18,22 @@ export interface Ctx {
   readonly quoteIds: Map<string, string>;
 }
 
-/** One fact as a clickable, formatted number. */
-export function Num({ id, ctx }: { id: string; ctx: Ctx }) {
+export const metricName = (id: string, ctx: Ctx): string => ctx.metrics.get(id)?.label ?? id.replace(/_/g, " ");
+export const factName = (f: Fact, ctx: Ctx): string => plainLabel(f, (id) => metricName(id, ctx));
+
+/** One fact as a clickable, formatted number; `signed` puts a plus before a rise. */
+export function Num({ id, ctx, signed }: { id: string; ctx: Ctx; signed?: boolean }) {
   const f: Fact | undefined = ctx.facts.get(id);
   if (!f) return <span>[missing {id}]</span>;
   return (
-    <button type="button" className="num" data-fact={f.id} aria-haspopup="dialog" title={`${f.label} — show how this was computed`}>
+    <button
+      type="button"
+      className="num"
+      data-fact={f.id}
+      aria-haspopup="dialog"
+      title={`${factName(f, ctx)} — show how this was computed`}
+    >
+      {signed && f.value > 0 ? "+" : ""}
       {formatFact(f)}
     </button>
   );
@@ -38,5 +49,80 @@ export function Text({ text, ctx }: { text: string; ctx: Ctx }) {
         return m ? <Num key={`${i}-${m[1]}`} id={m[1] ?? ""} ctx={ctx} /> : part;
       })}
     </>
+  );
+}
+
+export const quoteKey = (sourceId: string, quote: string) => `${sourceId}\u0000${quote}`;
+
+export function citationLabel(c: Citation, ctx: Ctx): string {
+  const s = ctx.sources.get(c.source_id);
+  if (!s) return c.source_id;
+  const loc = s.locator;
+  if (s.kind === "web" && "url" in loc) return `web · ${new URL(loc.url).hostname}`;
+  if ("table_id" in loc) {
+    const where = c.rows?.length ? rowLabel(c.rows) : (c.cells?.join(",") ?? loc.range);
+    return `${s.file} · ${loc.sheet ? `${loc.sheet} ` : ""}${where}`;
+  }
+  if ("char_start" in loc) return `${s.file}${loc.page ? ` p.${loc.page}` : loc.section && s.kind !== "email" ? ` § ${loc.section}` : ""}`;
+  return s.file;
+}
+
+export function citeData(c: Citation, ctx: Ctx) {
+  return {
+    label: citationLabel(c, ctx),
+    source: c.source_id,
+    ...(c.rows?.length ? { rows: c.rows.join(",") } : {}),
+    ...(c.cells?.length ? { cells: c.cells.join(",") } : {}),
+    ...(c.quote ? { q: ctx.quoteIds.get(quoteKey(c.source_id, c.quote)) } : {}),
+  };
+}
+
+function Cite({ c, ctx }: { c: Citation; ctx: Ctx }) {
+  const d = citeData(c, ctx);
+  const external = ctx.sources.get(c.source_id)?.external ?? false;
+  return (
+    <button
+      type="button"
+      className="cite"
+      title={d.label}
+      aria-pressed="false"
+      data-source={d.source}
+      data-rows={d.rows}
+      data-cells={d.cells}
+      data-q={d.q}
+    >
+      {d.label}
+      {external ? <span className="ext">External</span> : null}
+    </button>
+  );
+}
+
+export function Chips({ citations, ctx }: { citations: readonly Citation[]; ctx: Ctx }) {
+  if (!citations.length) return null;
+  return (
+    <div className="chips">
+      {citations.map((c, i) => (
+        <Cite key={`${c.source_id}-${i}`} c={c} ctx={ctx} />
+      ))}
+    </div>
+  );
+}
+
+const GRADE_LABEL: Record<string, string> = {
+  observed: "observed",
+  correlated: "correlated",
+  document_supported: "document-supported",
+  intervention_supported: "intervention-supported",
+};
+
+export function ClaimView({ claim, ctx }: { claim: Claim; ctx: Ctx }) {
+  return (
+    <div className="claim">
+      <p>
+        <Text text={claim.text} ctx={ctx} />
+        {claim.causal_grade ? <span className="grade">{GRADE_LABEL[claim.causal_grade]}</span> : null}
+      </p>
+      <Chips citations={claim.citations} ctx={ctx} />
+    </div>
   );
 }

@@ -131,7 +131,7 @@ describe("renderReportHtml", () => {
     const text = panel?.textContent ?? "";
     expect(text).toContain("revenue_change_2026-04_vs_2026-03");
     expect(text).toContain("function delta");
-    expect(text).toContain("N2 = 36,200");
+    expect(text).toContain("(N2) = 36,200");
     const sqlNum = doc.querySelector('.num[data-fact="N1"]') as unknown as HTMLElement;
     sqlNum.click();
     expect(panel?.querySelector(".sql")?.textContent).toContain("FROM t_monthly");

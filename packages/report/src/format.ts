@@ -7,7 +7,20 @@ const grouped = (v: number, digits: number) =>
   new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.abs(v));
 const sign = (v: number) => (v < 0 ? MINUS : "");
 
+/** A value that `digits` decimals would show as zero although it isn't: two significant digits, or a bound when tiny. */
+function small(value: number, digits: number): string | undefined {
+  const v = Math.abs(value);
+  // Below a billionth it is float noise around an exact zero.
+  if (v < 1e-9 || v >= 0.5 * 10 ** -digits) return undefined;
+  if (v < 0.0001) return value < 0 ? `>${MINUS}0.0001` : "<0.0001";
+  return `${sign(value)}${new Intl.NumberFormat("en-US", { maximumSignificantDigits: 2 }).format(v)}`;
+}
+
 export function formatValue(value: number, unit: Fact["unit"]): string {
+  // A p-value far below a billionth is still not zero.
+  if (unit === "ratio" && value > 0 && value < 1e-9) return "<0.0001";
+  const tiny = unit === "percent" ? small(value, 1) : unit === "ratio" || unit === "other" ? small(value, 2) : undefined;
+  if (tiny !== undefined) return unit === "percent" ? `${tiny}%` : tiny;
   switch (unit) {
     case "currency":
       // Sums of cents come back from SQL as e.g. 44100.00000000001: whole to the cent reads as whole.
@@ -54,6 +67,13 @@ export function formatFact(f: Fact): string {
   return f.unit === "currency" ? `${formatValue(f.value, f.unit)}${moneySuffix(f)}` : formatValue(f.value, f.unit);
 }
 
+/** The same number short enough for a chart's edge: "62.6B", "1.2M"; under a million as elsewhere. No unit or currency. */
+export function formatShort(f: Pick<Fact, "value" | "unit">): string {
+  if (Math.abs(f.value) < 1e6) return formatValue(f.value, f.unit);
+  const v = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(Math.abs(f.value));
+  return `${sign(f.value)}${v}${f.unit === "percent" ? "%" : ""}`;
+}
+
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "2026-01".."2026-06" → "Jan–Jun 2026"; "0000".."9999" (no dates found) → "no period"; other bounds are shown as given. */
@@ -69,6 +89,19 @@ export function formatPeriod(from: string, to: string): string {
   }
   return `${from} – ${to}`;
 }
+
+/** One period as a reader says it: "Mar 2026", "Q1 2026", "week 7 of 2026"; days and years as given. */
+export function formatPeriodLabel(period: string): string {
+  const month = /^(\d{4})-(\d{2})$/.exec(period);
+  if (month) return `${MONTH_NAMES[Number(month[2]) - 1] ?? month[2]} ${month[1]}`;
+  const quarter = /^(\d{4})-(Q[1-4])$/.exec(period);
+  if (quarter) return `${quarter[2]} ${quarter[1]}`;
+  const week = /^(\d{4})-W(\d{2})$/.exec(period);
+  return week ? `week ${Number(week[2])} of ${week[1]}` : period;
+}
+
+/** "monthly", "daily": how often the report's periods come. */
+export const grainWord = (grain: string): string => (grain === "day" ? "daily" : `${grain}ly`);
 
 /** Spreadsheet cell values for the evidence viewer, shown as the owner typed them. */
 export function formatCell(v: string | number | null, header: string): string {
