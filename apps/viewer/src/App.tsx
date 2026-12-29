@@ -213,6 +213,7 @@ const QUEUE_POLL_MS = 2000;
 export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
   const [events, dispatch] = useReducer(reduce, undefined, initialView);
   const [queued, setQueued] = useState(false);
+  const [files, setFiles] = useState<readonly string[]>([]);
   const view = queued ? queuedView(events) : events;
   const [html, setHtml] = useState<string>();
   const [round, setRound] = useState(0);
@@ -273,6 +274,13 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
     };
   }, [api, jobId, round]);
   useEffect(() => {
+    // Only the heading's name: without it the page shows the job id.
+    api.jobs().then(
+      (jobs) => setFiles(jobs.find((j) => j.job_id === jobId)?.files ?? []),
+      () => setFiles([]),
+    );
+  }, [api, jobId]);
+  useEffect(() => {
     if (view.phase === "done") api.reportHtml(jobId).then(setHtml, setFailure);
   }, [api, jobId, view.phase]);
   /** The job runs on: the view starts again from the events, which the new stream replays. */
@@ -282,7 +290,8 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
   }, []);
   return (
     <section>
-      <h1>Job {jobId}</h1>
+      <h1>{files.length ? files.join(", ") : `Job ${jobId}`}</h1>
+      {files.length ? <p className="muted">{jobId}</p> : null}
       <Pipeline view={view} />
       <p className="muted" role="status">
         {standing(view, queued)}

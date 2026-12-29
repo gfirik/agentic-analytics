@@ -55,6 +55,7 @@ section{display:grid;gap:14px}
 .range{position:relative;height:14px;background:var(--grid);border-radius:7px;margin:6px 0}
 .range .band{position:absolute;top:0;bottom:0;background:var(--accent);border-radius:7px;opacity:.85}
 .num{font:inherit;font-weight:700;color:inherit;background:linear-gradient(transparent 60%,var(--hl-soft) 60%);border:0;border-bottom:1px dotted var(--accent);padding:0 1px;cursor:pointer}
+.nw{white-space:nowrap}
 .num:hover,.num:focus-visible{background:var(--hl-soft)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .cite{font-family:var(--mono);font-size:.76rem;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:2px 10px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
@@ -137,6 +138,7 @@ svg .val{font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--paper);
 .dbar .up{left:50%;background:var(--up);border-radius:0 4px 4px 0}
 .dbar .down{right:50%;background:var(--down);border-radius:4px 0 0 4px}
 .grid .barcol{text-align:center;width:34%}
+@media (max-width:600px){.dbar{min-width:48px}.grid .barcol{width:20%}.drivers{font-size:.84rem}.drivers .num{white-space:nowrap}}
 .muted .dbar i{opacity:.45}
 .drivers tfoot th,.drivers tfoot td{border-top:1px solid var(--ink);font-weight:700}
 .sbar{display:flex;gap:2px;height:28px}

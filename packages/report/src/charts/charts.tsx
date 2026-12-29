@@ -74,6 +74,8 @@ const [W, H] = [680, 200];
 const PLOT = { left: 64, right: W - 16, top: 26, bottom: H - 26 };
 /** Space between a scale label and the plot, and the least space between two labels. */
 const GAP = 8;
+/** How far a label on a slope stands beside its point. */
+const SIDE = 4;
 
 /** Where a label centred on `px` goes so that it stays between `from` and the drawing's right edge. */
 function place(px: number, text: string, from: number) {
@@ -114,7 +116,21 @@ export function TrendChart({ points, label, marks, ctx }: TrendProps) {
   const marked = points.filter((p) => marks?.has(p.fact.id));
   const event = marked.at(-1);
   // Labels: the marked change, then the latest value when the two don't touch.
-  const at = (p: ChartPoint) => place(x(p.at), formatShort(p.fact), left);
+  // On a slope a centred label would sit on the line, so it stands on the side the line leaves free.
+  const at = (p: ChartPoint) => {
+    const i = points.indexOf(p);
+    const above = (q: ChartPoint | undefined) => q !== undefined && q.value > p.value;
+    const [before, after] = [above(points[i - 1]), above(points[i + 1])];
+    const text = formatShort(p.fact);
+    const px = x(p.at) + (p === low || before === after ? 0 : before ? SIDE : -SIDE);
+    if (px === x(p.at)) return { ...place(px, text, left), x: px };
+    const width = textWidth(text, PHONE_TEXT);
+    const fits = before ? px + width <= W : px - width >= left;
+    if (!fits) return { ...place(x(p.at), text, left), x: x(p.at) };
+    return before
+      ? ({ anchor: "start", start: px, end: px + width, x: px } as const)
+      : ({ anchor: "end", start: px - width, end: px, x: px } as const);
+  };
   const labelled = [event, last].filter(
     (p, i, all): p is ChartPoint => p !== undefined && (i === 0 || !all[0] || at(all[0]).end + GAP < at(p).start),
   );
@@ -175,7 +191,7 @@ export function TrendChart({ points, label, marks, ctx }: TrendProps) {
           <text
             key={p.period}
             className={p === low ? "val low" : "val"}
-            x={x(p.at)}
+            x={at(p).x}
             y={labelY(y(p.value), p === low)}
             textAnchor={at(p).anchor}
           >

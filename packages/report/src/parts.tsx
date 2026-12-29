@@ -41,12 +41,22 @@ export function Num({ id, ctx, signed }: { id: string; ctx: Ctx; signed?: boolea
 
 /** Model text with `{{N…}}` placeholders → text with clickable, formatted numbers. */
 export function Text({ text, ctx }: { text: string; ctx: Ctx }) {
-  const parts = text.split(/(\{\{N\d+\}\})/);
+  // A bracket or a stop goes with its number: a line may break after a button, which would leave the mark alone.
+  const parts = text.split(/(\(?\{\{N\d+\}\}[).,;:]*)/);
   return (
     <>
       {parts.map((part, i) => {
-        const m = /^\{\{(N\d+)\}\}$/.exec(part);
-        return m ? <Num key={`${i}-${m[1]}`} id={m[1] ?? ""} ctx={ctx} /> : part;
+        const m = /^(\(?)\{\{(N\d+)\}\}(.*)$/.exec(part);
+        if (!m) return part;
+        const num = <Num key={`${i}-${m[2]}`} id={m[2] ?? ""} ctx={ctx} />;
+        if (!m[1] && !m[3]) return num;
+        return (
+          <span key={`${i}-${m[2]}`} className="nw">
+            {m[1]}
+            {num}
+            {m[3]}
+          </span>
+        );
       })}
     </>
   );

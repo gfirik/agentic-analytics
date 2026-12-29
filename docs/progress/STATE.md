@@ -593,6 +593,7 @@ These are checks that need something this machine doesn't have yet, such as a re
 
 - [2026-12] A parse still can't be stopped from outside: a killable, memory-limited worker is the fix (also [M13b])
 - [2026-12] Period sizes of the year-ago change are computed in the agent package; they belong in `packages/analysis`. Fact labels are read back with patterns in several packages; a typed label would replace them
+- [2026-12] A sentence names a column by its cleaned name, so a Russian or Uzbek header reads as "By kontragent"; its role ("customer") or its own header would read better
 - [2026-12] The engine image runs as root. A `USER` line alone would break installs whose `./data` belongs to root, so it needs an ownership step at start
 - [2026-12] Where the system does not tell a process's start time (macOS, Windows), a job lock whose heartbeat is silent for 2 minutes can still be taken from a live process
 - [2026-12] The check for nested rows compares every row with those under it, so a very wide and long sheet with negative values is read slowly

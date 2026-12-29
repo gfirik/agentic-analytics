@@ -270,6 +270,17 @@ describe("chart text at phone width", () => {
   });
 });
 
+describe("a label on a slope", () => {
+  it("stands on the side the line leaves free", async () => {
+    // Down into the marked month and a little further down after it: the line comes from the upper left.
+    const r = withSeries(months(0, 6), [110, 120, 130, 80, 75, 90]);
+    const claim = r.findings[0]?.claims[0];
+    if (claim) claim.facts = ["N9002", "N9003"];
+    const marked = (await open(r)).querySelector("#F1 .chart svg text.val");
+    expect(marked?.getAttribute("text-anchor")).toBe("start");
+  });
+});
+
 describe("driver bars", () => {
   it("draws the part the drivers leave out without giving it a number", async () => {
     const r = fixture();

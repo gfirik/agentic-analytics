@@ -134,6 +134,14 @@ describe("JobPage actions", () => {
     expect(location.hash).toBe("#/");
   });
 
+  it("is headed by its files, or by its id when they are not known", async () => {
+    const jobs = async () => [{ job_id: "j", status: "done" as const, updated_at: base.at, files: ["sales.csv", "costs.xlsx"] }];
+    const named = await render(createElement(JobPage, { api: fakeApi({ jobs: jobs as Api["jobs"] }), jobId: "j" }));
+    await vi.waitFor(() => expect(named.querySelector("h1")?.textContent).toBe("sales.csv, costs.xlsx"));
+    act(() => root?.unmount());
+    expect((await render(createElement(JobPage, { api: fakeApi({}), jobId: "j" }))).querySelector("h1")?.textContent).toBe("Job j");
+  });
+
   it("a finished job offers the report to open and download, and answers questions", async () => {
     const ask = vi.fn(async () => ({ texts: ["Revenue fell 12%"], dropped: [{}] }));
     const api = fakeApi({ follow: async (_id, on) => on(event(0, { type: "done" })), ask });
