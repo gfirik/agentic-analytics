@@ -3,13 +3,14 @@
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
-import { type JobManager, ManagerError } from "@agentic-analytics/core";
+import { ENGINE_VERSION, type JobManager, ManagerError } from "@agentic-analytics/core";
 import { ConfirmView, isCalendarDate } from "@agentic-analytics/schema";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { HTTPException } from "hono/http-exception";
 import { streamSSE } from "hono/streaming";
+import { relayEvents } from "./relay.ts";
 
 export interface ServerOptions {
   /** Bearer token for every route except health and the OpenAPI spec (API_TOKEN); none means no auth (localhost). */
@@ -49,6 +50,8 @@ const Status = z
     updated_at: z.string(),
     timings: z.record(z.string(), z.number()),
     error: z.object({ code: z.string(), message: z.string(), stage: z.string().optional() }).optional(),
+    files: z.array(z.string()).optional(),
+    headline: z.string().optional(),
   })
   .openapi("JobStatus");
 export const JobOptionsBody = z
@@ -73,11 +76,12 @@ export const JobOptionsBody = z
 const problems = {
   400: { description: "Bad request", content: { "application/json": { schema: Problem } } },
   404: { description: "No such job or fact", content: { "application/json": { schema: Problem } } },
-  409: { description: "The job is running, or not ready", content: { "application/json": { schema: Problem } } },
+  409: { description: "The job is running, finished, or not ready", content: { "application/json": { schema: Problem } } },
+  503: { description: "No model answers", content: { "application/json": { schema: Problem } } },
 };
 const json = <T extends z.ZodType>(schema: T, description: string) => ({ description, content: { "application/json": { schema } } });
 
-const STATUS: Record<ManagerError["code"], 400 | 404 | 409> = {
+const STATUS: Record<ManagerError["code"], 400 | 404 | 409 | 503> = {
   BAD_REQUEST: 400,
   UNKNOWN_ROLE: 400,
   UNKNOWN_COLUMN: 400,
@@ -85,7 +89,13 @@ const STATUS: Record<ManagerError["code"], 400 | 404 | 409> = {
   NOT_FOUND: 404,
   BUSY: 409,
   NOT_READY: 409,
+  FINISHED: 409,
+  NO_MODEL: 503,
 };
+/** Body limits for the routes that take text: far above any real request, far below what could fill memory. */
+const MAX_MCP = 4 * 1024 * 1024;
+const MAX_YAML = 1024 * 1024;
+const MAX_QUESTION_BODY = 64 * 1024;
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
@@ -155,6 +165,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
     app.use("/v1/jobs", guard);
     app.use("/mcp", guard);
   }
+  app.use("/mcp", bodyLimit({ maxSize: MAX_MCP }));
   app.openAPIRegistry.registerComponent("securitySchemes", "bearer", { type: "http", scheme: "bearer" });
 
   app.openapi(
@@ -240,69 +251,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
     async (c) => {
       const { id } = c.req.valid("param");
       await manager.status(id); // 404 before the stream starts
-      return streamSSE(c, async (stream) => {
-        // History first, then live events. Only a live terminal event ends the stream: a resumed job's history
-        // holds an earlier `awaiting_confirmation`.
-        let live = false;
-        let aborted = false;
-        let writes = Promise.resolve();
-        // One failed write ends the stream: later events are not written to it, the handler returns, and the error is
-        // reported once instead of becoming an unhandled rejection.
-        let broken = false;
-        let end = () => {};
-        const send = (m: { event: string; id?: string; data: string }) => {
-          writes = writes
-            .then(() => (broken || aborted ? undefined : stream.writeSSE(m)))
-            .catch((err: unknown) => {
-              broken = true;
-              o.onError?.(err instanceof Error ? err : new Error(String(err)));
-              end();
-            });
-        };
-        let unsubscribe: (() => void) | undefined;
-        const finished = new Promise<void>((resolve) => {
-          end = resolve;
-          stream.onAbort(() => {
-            aborted = true;
-            resolve();
-          });
-          void manager
-            .subscribe(id, (e) => {
-              send({ event: e.type, id: String(e.seq), data: JSON.stringify(e) });
-              if (live && (e.type === "done" || e.type === "failed" || e.type === "awaiting_confirmation")) void writes.then(resolve);
-            })
-            .then(async (u) => {
-              // The client left while the history was read: `finished` already ran its cleanup, so drop the listener
-              // here, or it stays registered for the life of the process.
-              if (aborted) {
-                u();
-                return;
-              }
-              unsubscribe = u;
-              live = true;
-              const s = await manager.status(id);
-              if (s.status !== "running" && s.status !== "queued") void writes.then(resolve);
-            })
-            // The job was deleted mid-request, or its history can't be read: end the stream with one error event. An
-            // unhandled rejection here would end the whole process.
-            .catch((err: unknown) => {
-              const code = err instanceof ManagerError ? err.code : "INTERNAL";
-              if (!(err instanceof ManagerError)) o.onError?.(err instanceof Error ? err : new Error(String(err)));
-              // A `failed` job event (no seq of its own: -1), so every client that follows the stream shows it.
-              const failed = {
-                job_id: id,
-                seq: -1,
-                at: new Date().toISOString(),
-                type: "failed",
-                error: { code, message: "the job's events could not be read" },
-              };
-              send({ event: "failed", data: JSON.stringify(failed) });
-              void writes.then(resolve);
-            });
-        });
-        await finished;
-        unsubscribe?.();
-      });
+      return streamSSE(c, (stream) => relayEvents(manager, id, stream, o.onError));
     },
   );
 
@@ -327,6 +276,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
       path: "/v1/jobs/{id}/metrics",
       summary:
         "Confirm or edit the metric definitions and column roles (YAML body, optional `roles:` block); with metrics the job resumes, with roles only the drafts are redone and the job keeps waiting. A role outside the vocabulary or a column that does not exist is refused: UNKNOWN_ROLE, UNKNOWN_COLUMN",
+      middleware: [bodyLimit({ maxSize: MAX_YAML })] as const,
       request: {
         params: z.object({ id: JobId }),
         body: { content: { "application/yaml": { schema: z.string() }, "text/plain": { schema: z.string() } } },
@@ -370,6 +320,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
       method: "post",
       path: "/v1/jobs/{id}/ask",
       summary: "Ask a follow-up question; the answer is verified claims with facts and citations",
+      middleware: [bodyLimit({ maxSize: MAX_QUESTION_BODY })] as const,
       request: {
         params: z.object({ id: JobId }),
         // Required: an optional body is validated only when the request says application/json.
@@ -380,6 +331,8 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
           z.object({
             question: z.string(),
             claims: z.array(z.object({}).passthrough()),
+            /** Each claim with its numbers filled in, in the same order. */
+            texts: z.array(z.string()),
             facts: z.array(z.object({}).passthrough()),
             dropped: z.array(z.object({ claim: z.string(), reason: z.string() })),
             notCovered: z.string().optional(),
@@ -463,13 +416,13 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
         duckdb: { ok: true, detail: "in-process (the jobs use it; not probed here)" },
         ...(o.health && authorized(c) ? await o.health() : {}),
       };
-      return c.json({ ok: checks.engine?.ok === true && checks.duckdb?.ok === true, version: o.version ?? "0.0.0", checks }, 200);
+      return c.json({ ok: checks.engine?.ok === true && checks.duckdb?.ok === true, version: o.version ?? ENGINE_VERSION, checks }, 200);
     },
   );
 
   app.doc31("/openapi.json", {
     openapi: "3.1.0",
-    info: { title: "agentic-analytics", version: o.version ?? "0.0.0", description: "Files in, a verified and cited report out." },
+    info: { title: "agentic-analytics", version: o.version ?? ENGINE_VERSION, description: "Files in, a verified and cited report out." },
     ...(o.token ? { security: [{ bearer: [] }] } : {}),
   });
 
@@ -477,6 +430,11 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
     const handler = o.mcp;
     app.all("/mcp", (c) => handler(c.req.raw));
   }
+
+  // An API path that does not exist is an API error, never the viewer's page.
+  const unknown = (c: Context) => c.json({ error: { code: "NOT_FOUND", message: `no API path ${c.req.method} ${c.req.path}` } }, 404);
+  app.all("/v1", unknown);
+  app.all("/v1/*", unknown);
 
   // The viewer: static files from its build, with index.html for client-side routes.
   app.get("*", (c) => {

@@ -14,8 +14,9 @@ export {
   type RunJobInput,
   runJob,
 } from "./job.ts";
+export { acquireLock, LOCK_FILE, lockOwner } from "./lock.ts";
 export { createLogger, jsonLines, type Level, type Logger, type LogRecord, silentLogger } from "./log.ts";
-export { JobManager, type JobState, type JobStatus, ManagerError, type ManagerOptions } from "./manager.ts";
+export { JobManager, type JobState, type JobStatus, ManagerError, type ManagerOptions, type StoredOptions } from "./manager.ts";
 export {
   PipelineError,
   type RunResult,
@@ -27,3 +28,4 @@ export {
   type StageStatus,
   stageRecords,
 } from "./pipeline.ts";
+export { ENGINE_VERSION } from "./version.ts";

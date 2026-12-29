@@ -10,7 +10,29 @@ export interface Api {
   /** Confirms (a body with metrics) or revises (a body with roles only) and resumes or keeps waiting. */
   confirm(jobId: string, yaml: string): Promise<void>;
   reportHtml(jobId: string): Promise<string>;
-  jobs(): Promise<{ job_id: string; status: string; updated_at: string }[]>;
+  jobs(): Promise<JobSummary[]>;
+  status(jobId: string): Promise<JobSummary>;
+  /** Continues a stopped job from its last completed stage. */
+  resume(jobId: string): Promise<void>;
+  remove(jobId: string): Promise<void>;
+  ask(jobId: string, question: string): Promise<AskAnswer>;
+}
+
+export interface JobSummary {
+  readonly job_id: string;
+  readonly status: string;
+  readonly created_at?: string;
+  readonly updated_at: string;
+  readonly files?: readonly string[];
+  readonly headline?: string;
+  readonly error?: { readonly code: string; readonly message: string };
+}
+
+export interface AskAnswer {
+  /** The verified statements, numbers filled in. */
+  readonly texts: readonly string[];
+  readonly dropped: readonly unknown[];
+  readonly notCovered?: string;
 }
 
 /** An API refusal, with the HTTP status and the error code the API sent. */
@@ -88,6 +110,23 @@ export function createApi(base = "", token?: string, f: typeof fetch = (u, i) =>
     },
     async jobs() {
       return (await call("/v1/jobs")).json();
+    },
+    async status(jobId) {
+      return (await call(`/v1/jobs/${encodeURIComponent(jobId)}`)).json();
+    },
+    async resume(jobId) {
+      await call(`/v1/jobs/${encodeURIComponent(jobId)}/resume`, { method: "POST" });
+    },
+    async remove(jobId) {
+      await call(`/v1/jobs/${encodeURIComponent(jobId)}`, { method: "DELETE" });
+    },
+    async ask(jobId, question) {
+      const res = await call(`/v1/jobs/${encodeURIComponent(jobId)}/ask`, {
+        method: "POST",
+        body: JSON.stringify({ question }),
+        headers: { "content-type": "application/json" },
+      });
+      return res.json();
     },
   };
 }

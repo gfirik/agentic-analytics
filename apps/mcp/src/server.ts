@@ -2,8 +2,8 @@
 // numbers with their provenance; every tool description tells it to quote them, never recalculate them.
 import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, join, resolve, sep } from "node:path";
-import { confirmScreenLines, type JobManager, type JobStatus, ManagerError } from "@agentic-analytics/core";
-import { fillPlaceholders, reportSummaryText } from "@agentic-analytics/report";
+import { confirmScreenLines, ENGINE_VERSION, type JobManager, type JobStatus, ManagerError } from "@agentic-analytics/core";
+import { reportSummaryText } from "@agentic-analytics/report";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
@@ -99,7 +99,7 @@ export function collectFiles(p: string, out: string[]): string[] {
 }
 
 export function createMcpServer(manager: JobManager, o: McpOptions = {}): McpServer {
-  const server = new McpServer({ name: "agentic-analytics", version: o.version ?? "0.0.0" });
+  const server = new McpServer({ name: "agentic-analytics", version: o.version ?? ENGINE_VERSION });
   const today = o.today ?? (() => new Date().toISOString().slice(0, 10));
   const fail = failWith(o.onError);
   /** Resource reads throw (the SDK turns that into an error reply): with the same rule as tools for what goes out. */
@@ -227,7 +227,7 @@ export function createMcpServer(manager: JobManager, o: McpOptions = {}): McpSer
       try {
         const r = await manager.ask(a.job_id, a.question);
         return json({
-          answer: r.claims.map((c) => fillPlaceholders(c.text, r.facts)),
+          answer: r.texts,
           claims: r.claims,
           facts: r.facts,
           dropped: r.dropped,

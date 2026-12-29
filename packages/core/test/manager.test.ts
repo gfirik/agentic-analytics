@@ -246,8 +246,9 @@ describe("JobManager: status files and upload names", () => {
     await m.wait("torn");
     writeFileSync(join(m.root, "torn", "status.json"), '{"job_id": "torn", "sta');
     const list = await m.list();
-    expect(list.map((s) => s.job_id)).toEqual(["good", "torn"]);
-    expect(list[1]).toMatchObject({ status: "failed", error: { code: "UNREADABLE_STATUS" } });
+    // Newest first (it was by id before); "torn" falls back to its file time, which is later than any job time.
+    expect(list.map((s) => s.job_id)).toEqual(["torn", "good"]);
+    expect(list[0]).toMatchObject({ status: "failed", error: { code: "UNREADABLE_STATUS" } });
     // A resume writes a whole status again.
     await m.resume("torn");
     await m.wait("torn");

@@ -23,9 +23,9 @@ describe("aa run", () => {
       { model: coffeePlanner(), embedder: hashEmbedder(), out: (l) => lines.push(l) },
     );
     expect(code).toBe(0);
-    expect(lines).toContain("▸ EXPLAIN");
-    expect(lines.some((l) => /^✓ DECIDE \(\d+ ms\)$/.test(l))).toBe(true);
-    expect(lines).toContain("  F1 Revenue fell after March, driven by wholesale");
+    expect(lines).toContain("▸ Explaining the changes");
+    expect(lines.some((l) => /^✓ Choosing actions \(\d+ ms\)$/.test(l))).toBe(true);
+    expect(lines, lines.join("\n")).toContain("  F1 Revenue fell after March, driven by wholesale");
     expect(lines).toContain(`report (verified): ${join(dir, "report.json")}`);
     expect(lines).toContain(`html: ${join(dir, "report.html")}`);
   }, 180_000);
@@ -48,7 +48,7 @@ describe("aa run", () => {
       { model: down, embedder: hashEmbedder(), out: (l) => lines.push(l) },
     );
     expect(code).toBe(1);
-    expect(lines).toContain("✗ EXPLAIN failed: STAGE_FAILED: Cannot connect to API");
+    expect(lines).toContain("✗ Explaining the changes failed: STAGE_FAILED: Cannot connect to API");
     expect(lines).toContain(`  aa run --resume ${dir}`);
   }, 180_000);
 });

@@ -345,10 +345,11 @@ describe("HTTP API", () => {
     expect(await (await app.request("/")).text()).toContain("This build has no viewer");
   });
 
-  it("POST /resume re-queues a finished job (completed stages are kept) and 404s an unknown one", async () => {
+  // Changed: resuming a finished job used to queue it again (202); it is now refused, since there is nothing to do.
+  it("POST /resume of a finished job is 409 FINISHED, and an unknown one 404", async () => {
     const r = await app.request(`/v1/jobs/${id}/resume`, { method: "POST" });
-    expect(r.status).toBe(202);
-    expect((await manager.wait(id)).status).toBe("done");
+    expect(r.status).toBe(409);
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("FINISHED");
     expect((await app.request("/v1/jobs/nope/resume", { method: "POST" })).status).toBe(404);
   }, 60_000);
 

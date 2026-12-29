@@ -9,7 +9,7 @@ import type { ReviewChoice } from "@agentic-analytics/metrics";
 import { hashEmbedder } from "@agentic-analytics/retrieval";
 import type { Report } from "@agentic-analytics/schema";
 import { afterAll, describe, expect, it } from "vitest";
-import { analyzeCommand } from "../src/analyze.ts";
+import { analyzeCommand, resumeCommand } from "../src/analyze.ts";
 import { askCommand, explainCommand, jobsList } from "../src/followup.ts";
 import { ReviewEndedError } from "../src/prompt.ts";
 
@@ -31,8 +31,8 @@ describe("aa analyze", () => {
     const r = await analyzeCommand({ files, options, out: join(tmp, "out"), jobId: "cli-yes" }, { manager, print: (l) => lines.push(l) });
     expect(r.code).toBe(0);
     jobId = r.jobId;
-    expect(lines).toContain("▸ VERIFY");
-    expect(lines.some((l) => /^✓ RENDER \(\d+ ms\)$/.test(l))).toBe(true);
+    expect(lines).toContain("▸ Verifying every number");
+    expect(lines.some((l) => /^✓ Writing the report \(\d+ ms\)$/.test(l))).toBe(true);
     expect(lines.join("\n")).not.toMatch(/\{\{N\d+\}\}/);
     expect(lines).toContain("Note: some metric definitions were assumed, not confirmed. Check them in the report's Metrics section.");
     expect(existsSync(join(tmp, "out", "agentic-analytics", "report.html"))).toBe(true);
@@ -209,4 +209,55 @@ describe("aa analyze", () => {
     await jobsList(manager, (l) => ls.push(l));
     expect(ls.map((l) => l.split(" ")[0])).toEqual(["cli-review", "cli-yes"]);
   }, 60_000);
+});
+
+describe("how a run ends, and resuming", () => {
+  const ending = new JobManager({
+    root: join(tmp, "jobs-end"),
+    model: coffeePlanner(),
+    deps: () => ({ model: coffeePlanner(), embedder: hashEmbedder() }),
+  });
+  const review = { show: () => {}, choose: async (): Promise<ReviewChoice> => "accept", edit: async () => "" };
+
+  it("says what was shown and checked, the job id, and the next commands with a real fact id", async () => {
+    const lines: string[] = [];
+    const r = await analyzeCommand(
+      { files, options, out: join(tmp, "out-end"), jobId: "cli-end" },
+      { manager: ending, print: (l) => lines.push(l) },
+    );
+    const report = await ending.report(r.jobId);
+    const n = report.findings.length;
+    expect(lines).toContain(
+      `${Math.min(3, n)} of ${n} finding(s) shown; ${report.verification.numbers_checked} number(s) checked against the data, 0 did not match.`,
+    );
+    expect(lines).toContain("job cli-end");
+    expect(lines).toContain('Ask about it:       aa ask cli-end "why did it change?"');
+    expect(lines).toContain(`Check any number:   aa explain cli-end ${report.findings[0]?.claims[0]?.facts[0]}`);
+  }, 180_000);
+
+  it("resuming a finished job says it is finished", async () => {
+    const lines: string[] = [];
+    const r = await resumeCommand("cli-end", join(tmp, "out-end"), { manager: ending, print: (l) => lines.push(l), review });
+    expect(r.code).toBe(0);
+    expect(lines[0]).toMatch(/^job cli-end is already finished/);
+  });
+
+  it("a job waiting for review is continued from the command line", async () => {
+    const stopped = {
+      ...review,
+      choose: async (): Promise<ReviewChoice> => {
+        throw new ReviewEndedError();
+      },
+    };
+    const lines: string[] = [];
+    await analyzeCommand(
+      { files, options, out: join(tmp, "out-wait"), jobId: "cli-wait" },
+      { manager: ending, print: (l) => lines.push(l), review: stopped },
+    );
+    expect(lines).toContain("Continue where you stopped: aa jobs resume cli-wait");
+    const r = await resumeCommand("cli-wait", join(tmp, "out-wait"), { manager: ending, print: () => {}, review });
+    expect(r.code).toBe(0);
+    expect((await ending.status("cli-wait")).status).toBe("done");
+    expect(existsSync(join(tmp, "out-wait", "agentic-analytics", "report.html"))).toBe(true);
+  }, 180_000);
 });
