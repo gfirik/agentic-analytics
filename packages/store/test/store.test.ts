@@ -35,6 +35,27 @@ const table: NormalizedTable = {
   ],
 };
 
+describe("many rows in one INSERT", () => {
+  it("stores what one INSERT per row stores, across batches, with casts and nulls", async () => {
+    const w = await ws();
+    for (const t of ["a", "b"]) await w.run(sql`CREATE TABLE ${ident(t)} (id VARCHAR, n DOUBLE, tags VARCHAR[], j JSON)`);
+    const rows = Array.from({ length: 450 }, (_, i) => {
+      const n = [null, i, i / 7][i % 3] ?? null;
+      const tags = JSON.stringify(i % 2 ? ["x, y", "$1 '"] : []);
+      return sql`(${`N${i}`}, ${n}, ${tags}::VARCHAR[], ${i % 5 ? JSON.stringify({ i }) : null}::JSON)`;
+    });
+    for (const r of rows) await w.run(sql`INSERT INTO a VALUES ${fragment(r)}`);
+    await w.insert(sql`INSERT INTO b VALUES`, rows);
+    const b = await w.all(sql`SELECT * FROM b`);
+    expect(b).toHaveLength(450);
+    expect(b).toEqual(await w.all(sql`SELECT * FROM a`));
+  });
+
+  it("does nothing for no rows", async () => {
+    await expect((await ws()).insert(sql`INSERT INTO facts VALUES`, [])).resolves.toBeUndefined();
+  });
+});
+
 describe("sql tagged template", () => {
   it("turns values into numbered parameters and splices fragments", () => {
     const where = sql`month >= ${"2026-01"} AND channel = ${"retail"}`;

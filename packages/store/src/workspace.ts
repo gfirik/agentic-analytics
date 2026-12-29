@@ -2,9 +2,12 @@
 import { type DuckDBConnection, DuckDBInstance, type DuckDBValue } from "@duckdb/node-api";
 import { StoreError } from "./errors.ts";
 import { MIGRATIONS } from "./migrations.sql.ts";
-import { type Sql, sql } from "./sql.ts";
+import { joinRows, type Sql, sql } from "./sql.ts";
 
 export type Row = Record<string, unknown>;
+
+/** Rows per INSERT: enough that the statement's own cost disappears, few enough to keep its text small. */
+const INSERT_BATCH = 50;
 
 export class Workspace {
   private closed = false;
@@ -51,6 +54,14 @@ export class Workspace {
 
   async one<T extends Row = Row>(q: Sql): Promise<T | undefined> {
     return (await this.all<T>(q))[0];
+  }
+
+  /**
+   * Runs `head` followed by many rows' VALUES tuples, a batch per statement: for tables whose rows need casts, which the
+   * appender can't do. Each row is a `(…)` built with `sql`. A statement per row costs milliseconds, whatever the row.
+   */
+  async insert(head: Sql, rows: readonly Sql[]): Promise<void> {
+    for (let i = 0; i < rows.length; i += INSERT_BATCH) await this.run(joinRows(head, rows.slice(i, i + INSERT_BATCH)));
   }
 
   /**
