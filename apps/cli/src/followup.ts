@@ -1,13 +1,16 @@
 // `aa ask`, `aa explain` and `aa jobs`: follow-ups on finished jobs through the job manager (interfaces §2).
 // Numbers are printed from the report's facts, never recomputed.
 import type { JobManager } from "@agentic-analytics/core";
-import { fillPlaceholders, formatFact } from "@agentic-analytics/report";
+import { formatFact } from "@agentic-analytics/report";
+import { ago, STATUS_WORDS } from "@agentic-analytics/schema/stages";
+
+const STATUS_WIDTH = Math.max(...Object.values(STATUS_WORDS).map((w) => w.length));
 
 export async function askCommand(manager: JobManager, id: string, question: string, print: (l: string) => void): Promise<number> {
   const a = await manager.ask(id, question);
   if (!a.claims.length) print(a.notCovered ?? "The report does not answer this question.");
-  for (const c of a.claims) {
-    print(`• ${fillPlaceholders(c.text, a.facts)}`);
+  for (const [i, c] of a.claims.entries()) {
+    print(`• ${a.texts[i]}`);
     const sources = [...new Set(c.citations.map((x) => x.source_id))];
     if (sources.length) print(`  sources: ${sources.join(", ")}`);
   }
@@ -34,9 +37,16 @@ export async function explainCommand(manager: JobManager, id: string, factId: st
   return 0;
 }
 
-export async function jobsList(manager: JobManager, print: (l: string) => void): Promise<number> {
+/** One line per job, newest first: its id, where it stands, its age, its files and the report's headline. */
+export async function jobsList(manager: JobManager, print: (l: string) => void, now = Date.now()): Promise<number> {
   const jobs = await manager.list();
   if (!jobs.length) print("no jobs");
-  for (const j of jobs) print(`${j.job_id}  ${j.status.padEnd(22)} ${j.stage ?? ""}  ${j.updated_at}`);
+  for (const j of jobs) {
+    const [first, ...more] = j.files ?? [];
+    const files = first ? `${first}${more.length ? ` +${more.length}` : ""}` : "";
+    print(
+      `${j.job_id}  ${STATUS_WORDS[j.status].padEnd(STATUS_WIDTH)}  ${ago(j.created_at, now).padEnd(11)}  ${files}${j.headline ? `  ${j.headline}` : ""}`,
+    );
+  }
   return 0;
 }

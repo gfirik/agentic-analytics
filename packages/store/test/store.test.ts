@@ -35,6 +35,27 @@ const table: NormalizedTable = {
   ],
 };
 
+describe("many rows in one INSERT", () => {
+  it("stores what one INSERT per row stores, across batches, with casts and nulls", async () => {
+    const w = await ws();
+    for (const t of ["a", "b"]) await w.run(sql`CREATE TABLE ${ident(t)} (id VARCHAR, n DOUBLE, tags VARCHAR[], j JSON)`);
+    const rows = Array.from({ length: 450 }, (_, i) => {
+      const n = [null, i, i / 7][i % 3] ?? null;
+      const tags = JSON.stringify(i % 2 ? ["x, y", "$1 '"] : []);
+      return sql`(${`N${i}`}, ${n}, ${tags}::VARCHAR[], ${i % 5 ? JSON.stringify({ i }) : null}::JSON)`;
+    });
+    for (const r of rows) await w.run(sql`INSERT INTO a VALUES ${fragment(r)}`);
+    await w.insert(sql`INSERT INTO b VALUES`, rows);
+    const b = await w.all(sql`SELECT * FROM b`);
+    expect(b).toHaveLength(450);
+    expect(b).toEqual(await w.all(sql`SELECT * FROM a`));
+  });
+
+  it("does nothing for no rows", async () => {
+    await expect((await ws()).insert(sql`INSERT INTO facts VALUES`, [])).resolves.toBeUndefined();
+  });
+});
+
 describe("sql tagged template", () => {
   it("turns values into numbered parameters and splices fragments", () => {
     const where = sql`month >= ${"2026-01"} AND channel = ${"retail"}`;
@@ -150,5 +171,23 @@ describe("workspace", () => {
     const w = await Workspace.open();
     w.close();
     await expect(w.all(sql`SELECT 1`)).rejects.toMatchObject({ code: "CLOSED" });
+  });
+
+  it("runs many reads at once and hands each result over with its query's index", async () => {
+    const w = await Workspace.open();
+    await w.run(sql`CREATE TABLE t AS SELECT range AS i FROM range(20)`);
+    const got: number[] = [];
+    await w.each<{ i: number }>(
+      Array.from({ length: 20 }, (_, i) => sql`SELECT i FROM t WHERE i = ${i}`),
+      (rows, i) => {
+        got[i] = rows[0]?.i ?? -1;
+      },
+    );
+    expect(got).toEqual(Array.from({ length: 20 }, (_, i) => i));
+    await w.each([], () => expect.unreachable());
+    // One bad query fails the call, and the workspace still works.
+    await expect(w.each([sql`SELECT 1`, sql`SELECT nope`], () => {})).rejects.toMatchObject({ code: "QUERY" });
+    expect(await w.one(sql`SELECT count(*) AS n FROM t`)).toEqual({ n: 20 });
+    w.close();
   });
 });

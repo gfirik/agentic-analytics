@@ -19,7 +19,7 @@ It runs **fully locally, at $0**: models through Ollama (or a free endpoint such
 >
 > - **Real public data:** 18 of 20 checks pass on 4 public datasets, each expected answer set by SQL written separately ([details](#real-public-data)).
 > - **A free real model:** qwen/qwen3.8-27b planner, gpt-oss-120b extractor, gpt-oss-20b judge (Groq free tier) finished 3 of 3 smoke jobs, every number recomputed before shipping, and 100% citation precision ([details](#real-model-runs)).
-> - **Every report is verified:** before a report ships, the verifier recomputes every number and checks every citation. 1,466 tests run with no model or key.
+> - **Every report is verified:** before a report ships, the verifier recomputes every number and checks every citation. 1,709 tests run with no model or key.
 >
 > 30 generated businesses with planted events are the regression check, run fresh within the free tier's daily quota (a rotating eighth each night, all of them over eight nights); the latest published run is in [Real-model runs](#real-model-runs), shown as it is. Plans: [docs/ROADMAP.md](docs/ROADMAP.md).
 <!-- status:end -->
@@ -85,7 +85,7 @@ Details and the header words: [Which files work in v0.1](https://gfirik.github.i
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/pipeline-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/pipeline-dark.gif">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/pipeline-light.gif">
-  <img alt="Animated pipeline on examples/coffee-roaster (a real engine run, scripted planner, no LLM; its stages follow the run's 31-event log): email-0412.eml, ops-notes.docx, price-list.pdf, sales-2026.xlsx flow in; profiling finds 3 tables and 9 document sections; the Revenue metric is defined in plain words; DuckDB SQL computes Revenue $44,100 in 2026-03 and $36,200 in 2026-04, −17.9% (fact N30); the driver is wholesale (−$8,500, 108% of the drop); email-0412.eml from Purchasing, Hotel Group is cited: “After the new price list we are pausing our standing order while we compare suppliers.”; a web benchmark is cited and labelled External; the verifier runs V1–V8 and recomputes 278 numbers with 0 mismatches; the report's top-ranked action: Offer wholesale accounts a volume-tier discount to win back paused standing orders (+$3,995 to +$7,191, next quarter)." src="docs/assets/readme/pipeline-light.png" width="100%">
+  <img alt="Animated pipeline on examples/coffee-roaster (a real engine run, scripted planner, no LLM; its stages follow the run's 31-event log): email-0412.eml, ops-notes.docx, price-list.pdf, sales-2026.xlsx flow in; profiling finds 3 tables and 9 document sections; the Revenue metric is defined in plain words; DuckDB SQL computes Revenue $44,100 in 2026-03 and $36,200 in 2026-04, −17.9% (fact N32); the driver is wholesale (−$8,500, 108% of the drop); email-0412.eml from Purchasing, Hotel Group is cited: “After the new price list we are pausing our standing order while we compare suppliers.”; a web benchmark is cited and labelled External; the verifier runs V1–V8 and recomputes 286 numbers with 0 mismatches; the report's top-ranked action: Offer wholesale accounts a volume-tier discount to win back paused standing orders (+$3,995 to +$7,191, next quarter)." src="docs/assets/readme/pipeline-light.png" width="100%">
 </picture>
 
 <sub>One real engine run on `examples/coffee-roaster` with the scripted planner (no LLM) and an offline web fixture: every number on screen comes from that run: facts are shown with their ids, counts come from the report and the verifier's check table, and the stages follow its event log. Recorded by `scripts/readme-assets/pipeline-gif.ts` from the same animation as the docs site.</sub>
@@ -180,7 +180,7 @@ stateDiagram-v2
 The engine on four public datasets with their real mess left in: a UK online retailer's invoice lines (UCI Online Retail II, every 10th invoice: 105,797 lines), New Zealand's official monthly card spending by industry (Stats NZ, the published CSV rows unchanged), a US county's monthly warehouse and retail sales by item (Montgomery County, Maryland, 2017–2020: 307,645 rows, with the year and month in separate columns) and two Portuguese hotels' bookings (*Data in Brief* hotel booking demand, 119,390 bookings, cancellations included). The checks ask whether the job finishes, whether cancellations, missing customer IDs, negative quantities, suppressed values and an extreme rate are reported, whether the seasonal peak lands in the right month, and whether a part-month or a regular seasonal fall (January for card spending, November for hotel bookings) is kept out of the findings. Every expected answer is established with SQL on the data, never taken from the engine's output. Failed checks are shown; they are known gaps. How to run it: [evals/real/README.md](evals/real/README.md).
 
 <!-- table:real-data:start -->
-18 of 20 checks pass (offline baseline, no language model, 2026-10-29). Each check reads only report.json; its expected numbers come from SQL in [evals/real/answers](evals/real/answers).
+18 of 20 checks pass (offline baseline, no language model, 2026-12-29). Each check reads only report.json; its expected numbers come from SQL in [evals/real/answers](evals/real/answers).
 
 | Dataset | Check | Result |
 |---|---|---|

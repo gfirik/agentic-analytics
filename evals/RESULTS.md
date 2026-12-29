@@ -6,11 +6,11 @@ Datasets: 30 generated businesses (`evals/generator`, 10 archetypes × 3 variant
 
 The engine's detection and ranking rules (M11, M13a) were tuned on these same 30 datasets, so every full and smoke score here is optimistic for unseen data. The held-out generated set (10 reseeded businesses and two archetypes no rule was written against, docs/specs/accuracy.md §9) is scored only by release runs (`aa eval --suite heldout`); the smoke suite includes one of its datasets as a CI check (smoke runs before 2026-10-22 had three datasets, now four). Of the Groq tables, the three single-model smoke runs (gpt-oss-120b, gpt-oss-20b, qwen3.8-27b alone) predate the M13a engine changes (seasonal guard, ranking, driver split, grouping dimensions). The "planner, extractor, judge" smoke run used the M13a engine, before the merge's representative-rule fix (a template with no measured change keeps its priority), which changes nothing per dataset on the offline baseline. Its full run (2026-10-20/21, over two nights) used the engine just before the M14a fixes (#44–#49) and the scoring before code-quality fix 9: it is the *before* of the M14a before/after, and the after run follows. A run with unfinished jobs is partial: its rates count those jobs as misses and its pass column reads n/a. A nightly run is carried over two passes (`aa eval --passes 2`, scripts/eval-daily.sh): a job the first night's quota stopped runs again the next night, and the run is partial only if jobs are still unfinished after that. The ten v3 datasets changed on 2026-10-22 (code-quality fix 11b: their noise blip moved from 2025-12 to 2025-11, off the planted December peak): v3 rows of runs before that date used the old data.
 
-### baseline · full suite · 2026-10-26
+### baseline · full suite · 2026-12-29
 
 Baseline: a scripted heuristic (keyword extractor, rule-based planner and word-overlap judge), not a language model. Its rules were written knowing the generator's document templates (e.g. it treats a sentence with "after" and "pausing" as a stated cause), so its cause-grade and action scores are optimistic. It checks the harness end to end; it is not evidence of model quality.
 
-30 datasets · 205 s · 23520 tokens
+30 datasets · 161 s · 14745 tokens
 
 Usage: no provider calls (scripted model)
 
@@ -32,36 +32,36 @@ Usage: no provider calls (scripted model)
 
 | Dataset | Done | Planted found | Distractors reported | Quality found | Findings | Time |
 |---|---|---|---|---|---|---|
-| coffee_roaster-v1 | yes | 1/1 | none | 2/2 | 5 | 6.2 s |
-| coffee_roaster-v2 | yes | 2/2 | none | 1/1 | 5 | 7.6 s |
-| coffee_roaster-v3 | yes | 2/2 | none | 1/1 | 5 | 11.5 s |
-| printing_shop-v1 | yes | 1/1 | none | 2/2 | 5 | 5.0 s |
-| printing_shop-v2 | yes | 2/2 | none | 1/1 | 5 | 6.6 s |
-| printing_shop-v3 | yes | 2/2 | none | 1/1 | 5 | 7.8 s |
-| clinic-v1 | yes | 1/1 | none | 2/2 | 5 | 5.8 s |
-| clinic-v2 | yes | 2/2 | none | 1/1 | 5 | 6.9 s |
-| clinic-v3 | yes | 2/2 | none | 1/1 | 5 | 7.4 s |
-| online_store-v1 | yes | 1/1 | none | 2/2 | 5 | 5.9 s |
-| online_store-v2 | yes | 2/2 | none | 1/1 | 5 | 8.2 s |
-| online_store-v3 | yes | 2/2 | none | 1/1 | 5 | 9.3 s |
-| distributor-v1 | yes | 1/1 | none | 2/2 | 5 | 4.3 s |
-| distributor-v2 | yes | 1/2 | none | 1/1 | 5 | 5.1 s |
-| distributor-v3 | yes | 2/2 | none | 1/1 | 5 | 6.2 s |
-| restaurant-v1 | yes | 1/1 | none | 2/2 | 5 | 6.0 s |
-| restaurant-v2 | yes | 2/2 | none | 1/1 | 5 | 7.9 s |
-| restaurant-v3 | yes | 2/2 | none | 1/1 | 5 | 11.1 s |
-| saas-v1 | yes | 1/1 | none | 2/2 | 5 | 5.7 s |
-| saas-v2 | yes | 2/2 | none | 1/1 | 5 | 6.5 s |
-| saas-v3 | yes | 2/2 | none | 1/1 | 5 | 8.7 s |
-| logistics-v1 | yes | 1/1 | none | 2/2 | 5 | 5.4 s |
-| logistics-v2 | yes | 2/2 | none | 1/1 | 5 | 7.2 s |
-| logistics-v3 | yes | 2/2 | none | 1/1 | 5 | 9.3 s |
-| construction_supplier-v1 | yes | 1/1 | none | 2/2 | 5 | 5.2 s |
-| construction_supplier-v2 | yes | 2/2 | none | 1/1 | 5 | 6.0 s |
-| construction_supplier-v3 | yes | 2/2 | none | 1/1 | 5 | 7.5 s |
-| agency-v1 | yes | 1/1 | none | 2/2 | 5 | 3.5 s |
-| agency-v2 | yes | 1/2 | none | 1/1 | 5 | 4.6 s |
-| agency-v3 | yes | 2/2 | none | 1/1 | 5 | 6.6 s |
+| coffee_roaster-v1 | yes | 1/1 | none | 2/2 | 5 | 5.3 s |
+| coffee_roaster-v2 | yes | 2/2 | none | 1/1 | 5 | 5.8 s |
+| coffee_roaster-v3 | yes | 2/2 | none | 1/1 | 5 | 8.8 s |
+| printing_shop-v1 | yes | 1/1 | none | 2/2 | 5 | 3.3 s |
+| printing_shop-v2 | yes | 2/2 | none | 1/1 | 5 | 4.4 s |
+| printing_shop-v3 | yes | 2/2 | none | 1/1 | 5 | 5.9 s |
+| clinic-v1 | yes | 1/1 | none | 2/2 | 5 | 3.6 s |
+| clinic-v2 | yes | 2/2 | none | 1/1 | 5 | 4.5 s |
+| clinic-v3 | yes | 2/2 | none | 1/1 | 5 | 6.1 s |
+| online_store-v1 | yes | 1/1 | none | 2/2 | 5 | 4.3 s |
+| online_store-v2 | yes | 2/2 | none | 1/1 | 5 | 5.5 s |
+| online_store-v3 | yes | 2/2 | none | 1/1 | 5 | 8.2 s |
+| distributor-v1 | yes | 1/1 | none | 2/2 | 5 | 3.2 s |
+| distributor-v2 | yes | 1/2 | none | 1/1 | 5 | 4.1 s |
+| distributor-v3 | yes | 2/2 | none | 1/1 | 5 | 5.3 s |
+| restaurant-v1 | yes | 1/1 | none | 2/2 | 5 | 5.0 s |
+| restaurant-v2 | yes | 2/2 | none | 1/1 | 5 | 6.4 s |
+| restaurant-v3 | yes | 2/2 | none | 1/1 | 5 | 9.5 s |
+| saas-v1 | yes | 1/1 | none | 2/2 | 5 | 4.3 s |
+| saas-v2 | yes | 2/2 | none | 1/1 | 5 | 5.4 s |
+| saas-v3 | yes | 2/2 | none | 1/1 | 5 | 7.7 s |
+| logistics-v1 | yes | 1/1 | none | 2/2 | 5 | 4.3 s |
+| logistics-v2 | yes | 2/2 | none | 1/1 | 5 | 5.7 s |
+| logistics-v3 | yes | 2/2 | none | 1/1 | 5 | 8.4 s |
+| construction_supplier-v1 | yes | 1/1 | none | 2/2 | 5 | 3.5 s |
+| construction_supplier-v2 | yes | 2/2 | none | 1/1 | 5 | 4.6 s |
+| construction_supplier-v3 | yes | 2/2 | none | 1/1 | 5 | 6.3 s |
+| agency-v1 | yes | 1/1 | none | 2/2 | 5 | 2.9 s |
+| agency-v2 | yes | 1/2 | none | 1/1 | 5 | 3.7 s |
+| agency-v3 | yes | 2/2 | none | 1/1 | 5 | 4.9 s |
 
 </details>
 
@@ -321,65 +321,65 @@ Served by: extractor → openai-compatible:groq:openai/gpt-oss-120b (54 calls, 5
 
 Public datasets run as they are published (evals/real/README.md): `bun run eval:real:fetch` downloads them and checks every SHA-256, `bun run eval:real` runs the engine and scores each report against the answer files in `evals/real/answers/`. Each check reads only report.json, and its expected numbers come from SQL written in the answer file. A failed check is an engine gap, listed in docs/progress/STATE.md; checks are not tuned to pass.
 
-### baseline · real public data · 2026-10-29
+### baseline · real public data · 2026-12-29
 
 Baseline: the scripted heuristic, no language model. On real files it drafts metrics with the deterministic fallbacks (or uses the answer file's confirmed definitions) and finds changes with the analysis library; it writes no causes from documents (there are none). Each check reads report.json; its expected numbers come from the SQL in `evals/real/answers/`.
 
 #### Hotel booking demand datasets (Data in Brief (Elsevier), CC BY 4.0)
 
-Antonio, N., de Almeida, A., & Nunes, L. (2019). Hotel booking demand datasets. Data in Brief, 22, 41–49. https://doi.org/10.1016/j.dib.2018.11.126. File read: `hotel-bookings.csv` (SHA-256 `3b22c26428ec…`). Completed in 48.6 s · 4/6 checks pass.
+Antonio, N., de Almeida, A., & Nunes, L. (2019). Hotel booking demand datasets. Data in Brief, 22, 41–49. https://doi.org/10.1016/j.dib.2018.11.126. File read: `hotel-bookings.csv` (SHA-256 `3b22c26428ec…`). Completed in 33.5 s · 4/6 checks pass.
 
 | Check | Pass | What the report shows |
 |---|---|---|
 | C1: The job completes on 119,390 bookings with the published padding and "NULL" text left in | yes | report with 5 findings, 3 data-quality items |
-| C2: Every number re-computes (no mismatch, re-derivation mismatch or definition violation) | yes | 564 numbers recomputed before the report shipped (a mismatch would have stopped the job), 0 claims dropped for breaking a definition |
+| C2: Every number re-computes (no mismatch, re-derivation mismatch or definition violation) | yes | 621 numbers recomputed before the report shipped (a mismatch would have stopped the job), 0 claims dropped for breaking a definition |
 | C3: The summer peak: August is the top month of room revenue in 2015, 2016 and 2017 (G2) | yes | 2015 peak 2015-08; 2016 peak 2016-08; 2017 peak 2017-08; 3/3 values equal SQL |
-| C4: The autumn fall is not reported as news: bookings in November are below October in both years (G2) | **no** | 1 of 5 findings: F5 2015-10→2015-11 (contribution.v1) |
-| C5: Missing values: Children is NA in 4 bookings (G1) | yes | Q3 missing_value: 4 rows (N1021), SQL 4; cites rows 40602, 40669, 40681… |
+| C4: The autumn fall is not reported as news: bookings in November are below October in both years (G2) | **no** | 1 of 5 findings: F4 2015-10→2015-11 (contribution.v1) |
+| C5: Missing values: Children is NA in 4 bookings (G1) | yes | Q3 missing_value: 4 rows (N1052), SQL 4; cites rows 40602, 40669, 40681… |
 | C6: The extreme ADR: 5,400 in one city-hotel booking against a median of 99.9 (G1), a likely decimal-point slip | **no** | not reported (kinds reported: unparseable_value, unit_error, missing_value) |
 
-Metrics: room_revenue, room_nights, bookings, cancellation_rate. Data-quality kinds: unparseable_value, unit_error, missing_value. Findings: trend_break: revenue 2017-04 → 2017-05 (contribution.v1); improvement: revenue[customertype=Group] 2016-08 → 2017-08 (period_change.v1); improvement: revenue 2017-08 (trend.v1); regression: revenue[deposittype=Non Refund] 2016-08 → 2017-08 (period_change.v1); anomaly: bookings 2015-10 → 2015-11 (contribution.v1).
+Metrics: room_revenue, room_nights, bookings, cancellation_rate. Data-quality kinds: unparseable_value, unit_error, missing_value. Findings: trend_break: revenue 2017-04 → 2017-05 (contribution.v1); improvement: revenue[customertype=Group] 2016-08 → 2017-08 (period_change.v1); regression: revenue[deposittype=Non Refund] 2016-08 → 2017-08 (period_change.v1); anomaly: bookings 2015-10 → 2015-11 (contribution.v1); anomaly: room_nights 2015-10 → 2015-11 (contribution.v1).
 
 #### Warehouse and Retail Sales (Montgomery County, Maryland), 2017–2020 (Montgomery County, MD (Department of Liquor Control, on data.montgomerycountymd.gov), Public domain)
 
-Source: Montgomery County, MD. Warehouse and Retail Sales, data.montgomerycountymd.gov/d/v76h-r7br (Public Domain). File read: `montgomery-warehouse-sales.csv` (SHA-256 `b1f5450e132c…`). Completed in 152.3 s · 2/2 checks pass.
+Source: Montgomery County, MD. Warehouse and Retail Sales, data.montgomerycountymd.gov/d/v76h-r7br (Public Domain). File read: `montgomery-warehouse-sales.csv` (SHA-256 `b1f5450e132c…`). Completed in 58.9 s · 2/2 checks pass.
 
 | Check | Pass | What the report shows |
 |---|---|---|
-| C1: The job completes on a file with a split year and month and three money-like measures | yes | report with 3 findings, 3 data-quality items |
-| C2: Every number re-computes (no mismatch, re-derivation mismatch or definition violation) | yes | 375 numbers recomputed before the report shipped (a mismatch would have stopped the job), 0 claims dropped for breaking a definition |
+| C1: The job completes on a file with a split year and month and three money-like measures | yes | report with 4 findings, 3 data-quality items |
+| C2: Every number re-computes (no mismatch, re-derivation mismatch or definition violation) | yes | 417 numbers recomputed before the report shipped (a mismatch would have stopped the job), 0 claims dropped for breaking a definition |
 
-Metrics: revenue. Data-quality kinds: unparseable_value, missing_id, missing_value. Findings: anomaly: revenue 2017-11 → 2017-12 (contribution.v1); improvement: revenue[item_type=NON-ALCOHOL] 2019-03 → 2020-09 (period_change.v1); regression: revenue 2020-09 (mix_shift.v1).
+Metrics: revenue. Data-quality kinds: unparseable_value, missing_id, missing_value. Findings: anomaly: revenue 2017-11 → 2017-12 (contribution.v1); improvement: revenue[item_type=NON-ALCOHOL] 2019-09 → 2020-09 (period_change.v1); regression: revenue[item_type=STR_SUPPLIES] 2019-09 → 2020-09 (period_change.v1); regression: revenue 2020-09 (mix_shift.v1).
 
 #### Electronic card transactions, September 2026 (Stats NZ (Tatauranga Aotearoa), CC BY 4.0)
 
-This work is based on Stats NZ's data (Electronic card transactions: September 2026) which are licensed by Stats NZ for reuse under the Creative Commons Attribution 4.0 International licence. File read: `nz-card-spend-by-industry.csv` (SHA-256 `63ff45be4c78…`). Completed in 6.0 s · 5/5 checks pass.
+This work is based on Stats NZ's data (Electronic card transactions: September 2026) which are licensed by Stats NZ for reuse under the Creative Commons Attribution 4.0 International licence. File read: `nz-card-spend-by-industry.csv` (SHA-256 `63ff45be4c78…`). Completed in 2.0 s · 5/5 checks pass.
 
 | Check | Pass | What the report shows |
 |---|---|---|
-| C1: The job completes on the official CSV layout (Period as year.month, e.g. 2002.10) | yes | report with 4 findings, 1 data-quality item |
-| C2: Every number re-computes (no mismatch, re-derivation mismatch or definition violation) | yes | 386 numbers recomputed before the report shipped (a mismatch would have stopped the job), 0 claims dropped for breaking a definition |
+| C1: The job completes on the official CSV layout (Period as year.month, e.g. 2002.10) | yes | report with 3 findings, 1 data-quality item |
+| C2: Every number re-computes (no mismatch, re-derivation mismatch or definition violation) | yes | 356 numbers recomputed before the report shipped (a mismatch would have stopped the job), 0 claims dropped for breaking a definition |
 | C3: The December peak: December is the top month of 2023, 2024 and 2025 (G1) | yes | 2023 peak 2023-12; 2024 peak 2024-12; 2025 peak 2025-12; 3/3 values equal SQL |
 | C4: The regular January fall is not reported as news (G4: January is below December in 24 of 24 years) | yes | none |
-| C5: Suppressed values: Data_value is blank for 2000-01 to 2002-09 (G3: 264 lines) | yes | Q1 missing_value: 264 rows (N409), SQL 264; cites rows 2, 3, 4… |
+| C5: Suppressed values: Data_value is blank for 2000-01 to 2002-09 (G3: 264 lines) | yes | Q1 missing_value: 264 rows (N369), SQL 264; cites rows 2, 3, 4… |
 
-Metrics: card_spend. Data-quality kinds: missing_value. Findings: anomaly: card_spend 2020-03 → 2020-04 (contribution.v1); anomaly: card_spend 2020-04 → 2020-05 (contribution.v1); trend_break: card_spend 2016-09 → 2016-10 (contribution.v1); improvement: card_spend 2026-09 (trend.v1).
+Metrics: card_spend. Data-quality kinds: missing_value. Findings: anomaly: card_spend 2020-03 → 2020-04 (contribution.v1); anomaly: card_spend 2020-04 → 2020-05 (contribution.v1); improvement: card_spend 2026-09 (trend.v1).
 
 #### Online Retail II (UCI Machine Learning Repository, CC BY 4.0)
 
-Chen, D. (2012). Online Retail II [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5CG6D. File read: `online_retail_II.sample10.csv` (SHA-256 `6d8dff8c0bff…`). Completed in 35.8 s · 7/7 checks pass.
+Chen, D. (2012). Online Retail II [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5CG6D. File read: `online_retail_II.sample10.csv` (SHA-256 `6d8dff8c0bff…`). Completed in 20.1 s · 7/7 checks pass.
 
 | Check | Pass | What the report shows |
 |---|---|---|
 | C1: The job completes on a real 105,797-line file | yes | report with 5 findings, 3 data-quality items |
-| C2: Every number re-computes (no mismatch, re-derivation mismatch or definition violation) | yes | 491 numbers recomputed before the report shipped (a mismatch would have stopped the job), 0 claims dropped for breaking a definition |
-| C3: Cancellations: invoice numbers starting with C (G1: 2,089 lines, 816 invoices) | yes | Q1 prefixed_id: 2089 rows (N770), SQL 2089; cites rows 58, 117, 118… |
-| C4: Negative quantities (G1: 2,431 lines) | yes | Q2 negative_quantity: 2431 rows (N771), SQL 2431; cites rows 58, 117, 118… |
-| C5: Missing customer IDs (G1: 21,051 lines) | yes | Q3 missing_id: 21051 rows (N772), SQL 21051; cites rows 156, 157, 158… |
+| C2: Every number re-computes (no mismatch, re-derivation mismatch or definition violation) | yes | 590 numbers recomputed before the report shipped (a mismatch would have stopped the job), 0 claims dropped for breaking a definition |
+| C3: Cancellations: invoice numbers starting with C (G1: 2,089 lines, 816 invoices) | yes | Q1 prefixed_id: 2089 rows (N780), SQL 2089; cites rows 58, 117, 118… |
+| C4: Negative quantities (G1: 2,431 lines) | yes | Q2 negative_quantity: 2431 rows (N781), SQL 2431; cites rows 58, 117, 118… |
+| C5: Missing customer IDs (G1: 21,051 lines) | yes | Q3 missing_id: 21051 rows (N782), SQL 21051; cites rows 156, 157, 158… |
 | C6: The Nov–Dec peak: November is the top month of 2010 and 2011 (G2) | yes | 2010 peak 2010-11; 2011 peak 2011-11; 3/3 values equal SQL |
 | C7: No finding about December 2011, a partial month (G3: the data ends 2011-12-09) | yes | no finding at 2011-12 |
 
-Metrics: revenue, orders, units, customers, new_customers, returning_customers, aov. Data-quality kinds: prefixed_id, negative_quantity, missing_id. Findings: improvement: revenue 2011-11 (trend.v1); trend_break: returning_customers 2010-08 → 2010-09 (trend_break.v1); anomaly: new_customers 2010-11 → 2010-12 (anomaly.v1); anomaly: orders 2010-11 → 2010-12 (anomaly.v1); anomaly: returning_customers 2010-11 → 2010-12 (anomaly.v1).
+Metrics: revenue, orders, units, customers, new_customers, returning_customers, aov. Data-quality kinds: prefixed_id, negative_quantity, missing_id. Findings: improvement: revenue 2011-11 (trend.v1); improvement: revenue[country=Netherlands] 2010-11 → 2011-11 (period_change.v1); regression: revenue[country=Denmark] 2010-11 → 2011-11 (period_change.v1); regression: revenue[country=Italy] 2010-11 → 2011-11 (period_change.v1); regression: revenue[country=Norway] 2010-11 → 2011-11 (period_change.v1).
 
 
 ## M15 against the bars

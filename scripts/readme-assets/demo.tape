@@ -11,7 +11,7 @@ Set Theme "Builtin Solarized Dark"
 Set TypingSpeed 35ms
 
 Hide
-Type "export PS1='$ ' AA_DEMO_MODEL=scripted AA_JOBS_DIR=/tmp/aa-demo/jobs PATH=/tmp/aa-demo/bin:$PATH && cd $AA_DEMO_ROOT && clear"
+Type "export PS1='$ ' AA_DEMO_MODEL=scripted AA_JOBS_DIR=/tmp/aa-demo/jobs PATH=/tmp/aa-demo/bin:$PATH && cd /tmp/aa-demo/run && clear"
 Enter
 Show
 

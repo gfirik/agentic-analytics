@@ -9,7 +9,8 @@ import { estimateObjectRequest } from "@agentic-analytics/models";
 import { hashEmbedder } from "@agentic-analytics/retrieval";
 import { checkReportIntegrity, findFreeNumerals, placeholders, type Report, validateReport } from "@agentic-analytics/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type JobOutcome, runJob } from "../src/index.ts";
+import { runJob } from "../src/index.ts";
+import type { JobOutcome } from "../src/job.ts";
 import { coffeePlanner } from "../testing/coffee-planner.ts";
 
 const files = Object.entries(coffeeRoasterFiles()).map(([name, bytes]) => ({ name, bytes }));
@@ -66,6 +67,7 @@ describe("end-to-end coffee-roaster job with FakeModel (M7 acceptance)", () => {
 
   it("finds the revenue drop (P1) and the refund-rate rise (P2), with the right evidence", () => {
     const titles = report.findings.map((f) => f.title);
+    // The model's own: wholesale is the driver the decomposition found.
     expect(titles).toContain("Revenue fell after March, driven by wholesale");
     expect(titles).toContain("Refund rate rose after the packaging supplier switch");
     const p1 = report.findings.find((f) => f.title.startsWith("Revenue fell")) as Report["findings"][number];

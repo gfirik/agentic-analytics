@@ -1,0 +1,184 @@
+// @vitest-environment happy-dom
+// Skipped stages, resume and delete, the ask box, drag and drop, and a view that starts over between rounds.
+import type { JobEvent } from "@agentic-analytics/schema";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { JobPage, UploadPage } from "../src/App.tsx";
+import { type Api, initialView, reduce } from "../src/index.ts";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const base = { job_id: "j", at: "2026-07-01T00:00:00.000Z" };
+const event = (seq: number, rest: object) => ({ ...base, seq, ...rest }) as JobEvent;
+const fakeApi = (over: Partial<Api>): Api => ({
+  createJob: async () => "j",
+  follow: async () => {},
+  metrics: () => new Promise(() => {}),
+  confirm: async () => {},
+  reportHtml: async () => "<!doctype html><p>report</p>",
+  jobs: async () => [],
+  status: async () => ({ job_id: "j", status: "done", updated_at: base.at }),
+  resume: async () => {},
+  remove: async () => {},
+  ask: async () => ({ texts: ["Revenue fell 12%"], dropped: [] }),
+  ...over,
+});
+
+let root: Root | undefined;
+let host: HTMLElement | undefined;
+afterEach(() => {
+  act(() => root?.unmount());
+  host?.remove();
+});
+async function render(el: ReturnType<typeof createElement>): Promise<HTMLElement> {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root?.render(el));
+  return host;
+}
+const button = (page: HTMLElement, name: string) => [...page.querySelectorAll("button")].find((b) => b.textContent === name);
+const click = (page: HTMLElement, name: string) => act(async () => button(page, name)?.click());
+
+describe("the job view", () => {
+  it("marks a stage the run passed by as skipped", () => {
+    let v = reduce(initialView(), event(0, { type: "stage_completed", stage: "METRICS_DRAFT", duration_ms: 1 }));
+    v = reduce(v, event(1, { type: "stage_started", stage: "MEASURE" }));
+    expect(v.stages.AWAIT_CONFIRM).toBe("skipped");
+    expect(v.stages.DETECT).toBe("pending");
+    v = reduce(v, event(2, { type: "done" }));
+    expect(v.stages.WEB_CONTEXT).toBe("skipped");
+  });
+
+  it("after a resume, the replayed failure is history, and warnings are not doubled", () => {
+    const history = [
+      event(0, { type: "warning", stage: "PROFILE", code: "W", message: "web off" }),
+      event(1, { type: "failed", stage: "EXPLAIN", error: { code: "PROVIDER", message: "no model" } }),
+    ];
+    let v = history.reduce(reduce, initialView());
+    v = reduce(v, { type: "continued" });
+    v = history.reduce(reduce, v);
+    expect(v.phase).toBe("running");
+    expect(v.warnings).toEqual(["web off"]);
+    v = reduce(v, event(2, { type: "failed", stage: "EXPLAIN", error: { code: "PROVIDER", message: "again" } }));
+    expect(v.phase).toBe("failed");
+  });
+
+  it("the status reply's own failure event (seq -1) doesn't bring the old failure back after a resume", () => {
+    const error = { code: "PROVIDER", message: "no model" };
+    const history = [event(0, { type: "stage_started", stage: "EXPLAIN" }), event(1, { type: "failed", stage: "EXPLAIN", error })];
+    let v = history.reduce(reduce, initialView());
+    v = reduce(v, event(-1, { type: "failed", error }));
+    v = reduce(v, { type: "continued" });
+    v = history.reduce(reduce, v);
+    expect(v.phase).toBe("running");
+  });
+
+  it("an interrupted job's history is behind a resume too, though no failure was logged in it", () => {
+    let v = reduce(initialView(), event(0, { type: "stage_started", stage: "EXPLAIN" }));
+    v = reduce(v, event(-1, { type: "failed", error: { code: "INTERRUPTED", message: "stopped" } }));
+    expect(v.phase).toBe("failed");
+    v = reduce(v, { type: "continued" });
+    expect(v.after).toBe(0);
+  });
+});
+
+describe("JobPage actions", () => {
+  it("a resumed job that is queued behind another shows as waiting, with no Resume button", async () => {
+    let resumed = false;
+    const log = [
+      event(0, { type: "stage_completed", stage: "PROFILE", duration_ms: 1 }),
+      event(1, { type: "stage_started", stage: "EXPLAIN" }),
+      event(2, { type: "failed", stage: "EXPLAIN", error: { code: "PROVIDER", message: "no model" } }),
+    ];
+    const api = fakeApi({
+      // A queued job's stream replays its history and stays open.
+      follow: async (_, on) => {
+        for (const e of log) on(e);
+        if (resumed) await new Promise(() => {});
+      },
+      status: async () => ({ job_id: "j", status: resumed ? "queued" : "failed", updated_at: base.at }),
+      resume: async () => {
+        resumed = true;
+      },
+    });
+    const page = await render(createElement(JobPage, { api, jobId: "j" }));
+    await click(page, "Resume job");
+    await vi.waitFor(() => expect(page.querySelector('[role="status"]')?.textContent).toContain("Waiting its turn"));
+    expect(button(page, "Resume job")).toBeUndefined();
+    expect(page.textContent).not.toContain("PROVIDER: no model");
+    expect(page.querySelector(".stage.done")?.textContent).toContain("done");
+    expect(page.querySelector(".stage.running")).toBeNull();
+    expect(page.querySelector(".stage.failed")).toBeNull();
+  });
+
+  it("an interrupted job can be resumed, then deleted", async () => {
+    const resume = vi.fn(async () => {});
+    const remove = vi.fn(async () => {});
+    const status = async () => ({
+      job_id: "j",
+      status: "failed",
+      updated_at: base.at,
+      error: { code: "INTERRUPTED", message: "the engine stopped while this job ran" },
+    });
+    const page = await render(createElement(JobPage, { api: fakeApi({ status, resume, remove }), jobId: "j" }));
+    await vi.waitFor(() => expect(page.textContent).toContain("INTERRUPTED: the engine stopped"));
+    await click(page, "Resume job");
+    expect(resume).toHaveBeenCalledWith("j");
+    await vi.waitFor(() => expect(button(page, "Delete job")).toBeDefined());
+    await click(page, "Delete job");
+    expect(remove).not.toHaveBeenCalled();
+    await click(page, "Delete for good");
+    expect(remove).toHaveBeenCalledWith("j");
+    expect(location.hash).toBe("#/");
+  });
+
+  it("is headed by its files, or by its id when they are not known", async () => {
+    const jobs = async () => [{ job_id: "j", status: "done" as const, updated_at: base.at, files: ["sales.csv", "costs.xlsx"] }];
+    const named = await render(createElement(JobPage, { api: fakeApi({ jobs: jobs as Api["jobs"] }), jobId: "j" }));
+    await vi.waitFor(() => expect(named.querySelector("h1")?.textContent).toBe("sales.csv, costs.xlsx"));
+    act(() => root?.unmount());
+    expect((await render(createElement(JobPage, { api: fakeApi({}), jobId: "j" }))).querySelector("h1")?.textContent).toBe("Job j");
+  });
+
+  it("a finished job offers the report to open and download, and answers questions", async () => {
+    const ask = vi.fn(async () => ({ texts: ["Revenue fell 12%"], dropped: [{}] }));
+    const api = fakeApi({ follow: async (_id, on) => on(event(0, { type: "done" })), ask });
+    const page = await render(createElement(JobPage, { api, jobId: "j" }));
+    await vi.waitFor(() => expect(page.querySelector("iframe.report")).not.toBeNull());
+    expect(page.querySelector('[role="status"]')?.textContent).toBe("Done. The report is below.");
+    expect(page.querySelector("a[download]")?.getAttribute("download")).toBe("report-j.html");
+    expect(button(page, "Open report in a new tab")).toBeDefined();
+    const input = page.querySelector("#question") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "why?");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => page.querySelector("form.ask")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(ask).toHaveBeenCalledWith("j", "why?");
+    expect(page.textContent).toContain("Revenue fell 12%");
+    expect(page.textContent).toContain("1 statement(s) failed the checks");
+  });
+});
+
+describe("UploadPage", () => {
+  it("takes dropped files and creates one job however often Start is pressed", async () => {
+    let calls = 0;
+    const createJob = () => {
+      calls++;
+      return new Promise<string>(() => {});
+    };
+    const page = await render(createElement(UploadPage, { api: fakeApi({ createJob }) }));
+    const drop = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(drop, "dataTransfer", { value: { files: [new File(["a"], "sales.csv")] } });
+    await act(async () => page.querySelector(".drop")?.dispatchEvent(drop));
+    expect(drop.defaultPrevented).toBe(true);
+    expect(page.textContent).toContain("1 file(s): sales.csv");
+    const submit = () => page.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await act(async () => submit());
+    await act(async () => submit());
+    expect(calls).toBe(1);
+    expect(button(page, "Uploading…")?.disabled).toBe(true);
+  });
+});

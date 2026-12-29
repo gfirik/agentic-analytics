@@ -13,7 +13,8 @@ import { sql, Workspace } from "@agentic-analytics/store";
 import { verifyReport } from "@agentic-analytics/verify";
 import { leaksPrivate } from "@agentic-analytics/web";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type JobOutcome, runJob } from "../src/index.ts";
+import { runJob } from "../src/index.ts";
+import type { JobOutcome } from "../src/job.ts";
 import { coffeePlanner, coffeeWeb } from "../testing/coffee-planner.ts";
 
 const files = Object.entries(coffeeRoasterFiles()).map(([name, bytes]) => ({ name, bytes }));

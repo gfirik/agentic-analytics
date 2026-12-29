@@ -235,6 +235,28 @@ describe("M3 acceptance on coffee-roaster-v1", () => {
     expect(linked.every((l) => Number.isInteger(l.row_count) && (l.row_count as number) > 0)).toBe(true);
   });
 
+  it("scores each similar spelling against its own group's canonical name", async () => {
+    const ws = await workspace();
+    const names = ["Harbor Bakery", "Harbor Bakery", "Harbour Bakery", "Sunrise Market", "Sunrise Market", "Sunrise Markets"];
+    const csv = `Date,Customer,Amount\n${names.map((n, i) => `2026-01-0${i + 1},${n},${i + 10}`).join("\n")}\n`;
+    const summary = await profileJob(ws, await ingest([{ name: "s.csv", bytes: new TextEncoder().encode(csv) }]), {
+      grain: "month",
+      today: "2026-04-30",
+    });
+    const links = summary.entities.flatMap((e) => e.links.map((l) => ({ ...l, canonical: e.canonical_name })));
+    const similar = links.filter((l) => l.confidence < 0.99);
+    expect(similar.map((l) => [l.raw_value, l.canonical])).toEqual([
+      ["Harbour Bakery", "Harbor Bakery"],
+      ["Sunrise Markets", "Sunrise Market"],
+    ]);
+    for (const l of similar) {
+      const direct = await ws.one<{ s: number }>(
+        sql`SELECT jaro_winkler_similarity(${l.normalized}, ${normalizeEntity(l.canonical)}) AS s`,
+      );
+      expect(l.confidence).toBe(direct?.s);
+    }
+  });
+
   it("keeps different pack sizes as different products", async () => {
     const { summary } = await run();
     const products = summary.entities.filter((e) => e.kind === "product");

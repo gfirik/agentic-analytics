@@ -219,16 +219,37 @@ Role scores are not in the report: they rank candidates inside the detector (sem
 - The draft report carries every fact the sections name (with their inputs), so a report now holds the scorecard's point facts for every period of each row's series and the concentration pack's facts, all re-checked by V2.
 - The HTML shows the scorecard after the data-quality banner, the concentration section after the recommendations, and "Analyses not run" after the open questions, as the order below says.
 
+## 5c. Chart data (additive)
+
+A chart shows only numbers the report already proves, so each point is a period and a fact id. The renderer never reads a period out of a fact's label.
+
+```ts
+FactSeries = { period: string, fact: string }[]             // oldest first, at most the last 36 points
+Finding.series?: FactSeries                                 // the finding's metric, or its member's, up to the last period
+Finding.drivers_total?: string                              // fact id: the whole change `drivers` split
+ScorecardRow.series?: FactSeries                            // the row's metric
+```
+
+`checkReportIntegrity` resolves every fact id in them. A period without a value has no point, so a chart may have gaps. A table excerpt's column built from several sheet columns (months across the sheet) has no `letter`.
+
 ## 6. HTML report requirements
 
-- **One self-contained file.** Inline CSS and JS, no external requests, works offline.
-- **Order:** headline and summary, data-quality banner if any high-severity issues, the scorecard (M15), findings, recommendations, concentration (M15, when it ran), open questions, analyses not run (M15), assumptions, metric definitions with column roles and table kinds (M15), sources, verification panel. A section with nothing to show is left out.
+- **One self-contained file.** Inline CSS and JS, no external requests, works offline. Its content security policy allows only its own script, by hash, and loads nothing.
+- **Order:** headline and summary, a warning for high-severity data-quality issues, the scorecard, findings, recommendations, concentration (when it ran), open questions, then one closed part, "How this report was made": the other data-quality notes, analyses not run, assumptions, metric definitions with column roles and table kinds, sources and the verification panel. A section with nothing to show is left out. A summary bullet that repeats a finding's claim word for word is shown as a link to the finding.
+- **Charts** (§5c): a small line on each scorecard tile, a trend per finding with the compared values marked and the same periods a year earlier behind it (three pairs or more), driver bars on one shared scale, and the shares behind concentration.
+  - Every number on a chart is a fact's own value: the scale is labelled by the highest and lowest points, never by round ticks. Bar and line geometry may be computed; a computed remainder is drawn and named, without a number.
+  - The horizontal axis is the calendar. A line breaks where the gap is wider than the series' usual step (the year-ago line takes the main series' step); a value alone between two gaps is a dot.
+  - Only the two values a claim compares are marked; one the chart does not reach is not stood in for by another.
+  - Labels on the chart drop decimals from a thousand up, and the gutter and label spacing are sized for the larger phone text. A share's colour belongs to its class.
+  - Each point opens its fact, and a table of the same numbers sits under each trend. Charts are server-rendered SVG, so they show without JavaScript.
+  - The noise band measures movement between periods, not a level, so it is never shaded around the line.
+- **Baselines are named:** a scorecard change says which period, or which three, it is measured against.
 - **Clicking a number** shows its computation (SQL, inputs, definition).
 - **Clicking a citation** shows the source:
-  - table citations render the cited rows with the cells highlighted;
+  - table citations render the cited rows with the cells highlighted, and say so when the excerpt holds only some of them;
   - document citations show the quoted span with page;
   - web citations show title, URL and fetch date with an **External** badge.
-- **Accessibility and print:** light and dark theme, keyboard navigation, WCAG AA contrast, print-friendly CSS.
+- **Accessibility and print:** light and dark theme, keyboard navigation, WCAG AA contrast (4.5:1 for text on a segment, 3:1 for chart marks), print-friendly CSS. Print opens every closed part and unclips the numbers tables; only metric SQL stays closed. Closing the number panel returns the focus to what opened it.
 - **Visual reference:** the input-output section of `docs/assets/blueprint.html`.
 
 ## 7. Fixtures

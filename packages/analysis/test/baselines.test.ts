@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chooseBaseline, materiality, noiseBand } from "../src/baselines.ts";
+import { shiftPeriod } from "../src/windows.ts";
 
 const series = (values: number[], start = 1) => values.map((value, i) => ({ period: `2026-${String(start + i).padStart(2, "0")}`, value }));
 // coffee-roaster monthly revenue, Jan–Jun 2026
@@ -11,9 +12,10 @@ describe("baselines (spec §2)", () => {
   });
 
   it("uses the same month last year with 13+ months", () => {
-    const long = Array.from({ length: 14 }, (_, i) => ({ period: `p${i}`, value: 100 + i }));
+    // Real month labels: the year-ago period is found by the calendar, not by position.
+    const long = Array.from({ length: 14 }, (_, i) => ({ period: shiftPeriod("2025-01", "month", i), value: 100 + i }));
     // target index 13 → index 1 a year earlier (value 101)
-    expect(chooseBaseline(long, 13)).toEqual({ method: "same_period_last_year", value: 101, periods: ["p1"] });
+    expect(chooseBaseline(long, 13)).toEqual({ method: "same_period_last_year", value: 101, periods: ["2025-02"] });
   });
 
   it("falls back to the trailing mean of 3 when the previous period is missing", () => {

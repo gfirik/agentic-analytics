@@ -107,6 +107,7 @@ function stated(part: StatPart, values: ReadonlyMap<string, number>): boolean {
 
 export class ConcentrationFacts implements StatResolver {
   private readonly windows = new Map<string, Promise<WindowRun>>();
+  private readonly rows = new Map<string, Promise<Pick<WindowRun, "citations" | "inputRows">>>();
 
   constructor(
     private readonly ws: Workspace,
@@ -135,7 +136,23 @@ export class ConcentrationFacts implements StatResolver {
     const row = (await this.ws.all<Record<string, number | null>>(windowStatsSql(source, dimension, this.cuts)))[0] ?? {};
     const values = new Map<string, number>();
     for (const [part, v] of Object.entries(row)) if (v !== null && v !== undefined) values.set(part, Number(v));
-    const citations: Citation[] = [];
+    return { source, values, ...(await this.windowRows(metric, from, to)) };
+  }
+
+  /** The rows a metric's window reads. They are the same for every dimension, so they are read once. */
+  private windowRows(metric: string, from: string, to: string): Promise<Pick<WindowRun, "citations" | "inputRows">> {
+    const key = JSON.stringify([metric, from, to]);
+    let rows = this.rows.get(key);
+    if (!rows) {
+      rows = this.readRows(metric, from, to);
+      this.rows.set(key, rows);
+    }
+    return rows;
+  }
+
+  private async readRows(metric: string, from: string, to: string): Promise<Pick<WindowRun, "citations" | "inputRows">> {
+    // A metric that reads one table twice (a ratio, a difference) returns the same rows for each read: cite them once.
+    const cited = new Map<string, Set<number>>();
     let inputRows = 0;
     for (const rq of compileMetricRows(metric, this.defs, this.catalog, {
       period: from,
@@ -146,9 +163,10 @@ export class ConcentrationFacts implements StatResolver {
       const rows = (await this.ws.all<{ _row: number }>(rq.rows)).map((r) => r._row);
       inputRows += (await this.ws.one<{ n: number }>(rq.count))?.n ?? 0;
       const sourceId = this.catalog.get(rq.table)?.id ?? rq.table;
-      if (rows.length) citations.push({ source_id: sourceId, rows });
+      if (rows.length) cited.set(sourceId, new Set([...(cited.get(sourceId) ?? []), ...rows]));
     }
-    return { source, values, citations, inputRows };
+    const citations: Citation[] = [...cited].map(([source_id, rows]) => ({ source_id, rows: [...rows] }));
+    return { citations, inputRows };
   }
 
   /** Whether the statistic is stated over the window (for the caller to skip rather than throw). */

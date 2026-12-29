@@ -65,7 +65,7 @@ describe("one-line caveats (backtest pre-tag 5)", () => {
     const december = report.assumptions.find((a) => a.text === DECEMBER);
     expect(december?.affects.length).toBeGreaterThan(0);
     for (const id of december?.affects ?? []) expect(report.findings.find((f) => f.id === id)?.assumptions).toContain(december?.id);
-    // The caveats are typed, and the reader sees them: in the text summary and first in the HTML "Assumes".
+    // The caveats are typed, and the reader sees them: in the text summary and in the HTML before the folded "Assumes".
     expect(report.assumptions.find((a) => a.text === NOMINAL)?.caveat).toBe("nominal");
     expect(december?.caveat).toBe("seasonal");
     const lines = reportSummaryText(report).split("\n");
@@ -73,9 +73,9 @@ describe("one-line caveats (backtest pre-tag 5)", () => {
     expect(lines.filter((l) => l === `Note: ${NOMINAL}`)).toHaveLength(1);
     const first = report.findings.find((f) => december?.affects.includes(f.id));
     const html = renderReportHtml(report);
-    const assumes = html.slice(html.indexOf("Assumes", html.indexOf(first?.id ?? "")));
-    expect(assumes.indexOf(DECEMBER)).toBeGreaterThan(-1);
-    expect(assumes.indexOf(DECEMBER)).toBeLessThan(assumes.indexOf("drafted automatically"));
+    const finding = html.slice(html.indexOf(`<article id="${first?.id}"`));
+    expect(finding.indexOf(DECEMBER)).toBeGreaterThan(-1);
+    expect(finding.indexOf(DECEMBER)).toBeLessThan(finding.indexOf("Assumes"));
     expect(findFreeNumerals(NOMINAL)).toEqual([]);
     expect(findFreeNumerals(DECEMBER)).toEqual([]);
   }, 180_000);

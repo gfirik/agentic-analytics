@@ -337,3 +337,29 @@ describe("scorecard, concentration and analyses not run (report-schema §5b, M15
     ).toContain("analyses_not_run");
   });
 });
+
+describe("chart series (§5c)", () => {
+  const real = (r: Report) => r.facts[0]?.id ?? "";
+
+  it("accepts a report without them and one whose points and driver total are facts", () => {
+    const r = fixture();
+    expect(validateReport(r).ok).toBe(true);
+    const f = r.findings[0];
+    if (!f) throw new Error("no finding");
+    f.series = [{ period: "2026-03", fact: real(r) }];
+    f.drivers_total = real(r);
+    const res = validateReport(r);
+    expect(res.ok ? [] : res.issues).toEqual([]);
+  });
+
+  it("refuses a point or a driver total that is not a fact", () => {
+    const issues = issuesOf((r) => {
+      const f = r.findings[0];
+      if (!f) return;
+      f.series = [{ period: "2026-03", fact: "N99999" }];
+      f.drivers_total = "N99998";
+    }).join("\n");
+    expect(issues).toContain("findings[0].series[0]");
+    expect(issues).toContain("findings[0].drivers_total");
+  });
+});

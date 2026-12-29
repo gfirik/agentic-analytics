@@ -8,7 +8,8 @@ import { profileJob } from "@agentic-analytics/profile";
 import type { Fact } from "@agentic-analytics/schema";
 import { sql, Workspace } from "@agentic-analytics/store";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type AnalysisResult, analyzeJob, OTHER } from "../src/index.ts";
+import { type AnalysisResult, analyzeJob } from "../src/runner.ts";
+import { OTHER } from "../src/types.ts";
 
 const dir = join(import.meta.dirname, "..", "..", "..", "evals/datasets/coffee-roaster-v1/files");
 let ws: Workspace;

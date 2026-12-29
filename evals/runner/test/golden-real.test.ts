@@ -139,10 +139,10 @@ describe("the real datasets' golden sets", () => {
         ).toEqual([]);
         for (const i of r.items.filter((x) => m15.includes(x.id))) expect(i.pass, `${dataset} ${i.id} (M15 item)`).toBe(false);
         // The driver items, pinned so a change shows: NZ's April 2020 change carries its drivers; retail's December
-        // 2010 orders finding is an anomaly.v1 finding, which attaches none (a known engine gap, STATE).
+        // 2010 orders fall is ranked below the findings that ship, so the question misses (a known engine gap, STATE).
         const drivers = Object.fromEntries(r.items.filter((i) => i.source === "driver").map((i) => [i.id, i]));
         if (dataset === "nz-card-spend") expect(drivers.G3?.pass, "nz G3").toBe(true);
-        if (dataset === "online-retail-ii") expect(drivers.G7?.got, "retail G7").toMatch(/no driver/);
+        if (dataset === "online-retail-ii") expect(drivers.G7?.pass, "retail G7").toBe(false);
         // The scripted baseline answers no follow-up question: its ask items are misses, never n/a.
         expect(
           r.items.filter((i) => i.source === "ask").every((i) => !i.pass && i.got.startsWith("no answer")),
@@ -300,7 +300,7 @@ describe("held-out honesty (accuracy.md §4)", () => {
   }
 
   // `aa eval --suite golden --split heldout` is how a release run reads the held-out split.
-  const RELEASE_ENTRY = new Set(["apps/cli/src/main.ts"]);
+  const RELEASE_ENTRY = new Set(["apps/cli/src/eval-command.ts"]);
   const GOLDEN_API = /\b(GOLDEN_DIR|goldenFile|loadGoldenSet|runGoldenSet|goldenEvalCommand|goldenDatasets)\b|["'`]heldout["'`]/;
   const PATHS = /heldout\.ya?ml|evals[\\/]golden|["'`]evals["'`]\s*,\s*["'`]golden["'`]/;
   const rel = (f: string) => relative(ROOT, f).split("\\").join("/");
@@ -320,6 +320,6 @@ describe("held-out honesty (accuracy.md §4)", () => {
     const files = walk(join(ROOT, "apps"), []);
     expect(files.filter((f) => !RELEASE_ENTRY.has(rel(f)) && GOLDEN_API.test(readFileSync(f, "utf8"))).map(rel)).toEqual([]);
     // The allow-list stays true: the entry really is where the split is chosen.
-    expect(readFileSync(join(ROOT, "apps/cli/src/main.ts"), "utf8")).toMatch(GOLDEN_API);
+    expect(readFileSync(join(ROOT, "apps/cli/src/eval-command.ts"), "utf8")).toMatch(GOLDEN_API);
   });
 });

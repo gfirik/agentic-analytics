@@ -10,6 +10,23 @@ export type RawAttempt = (prompt: string) => Promise<{ value: unknown; usage: Us
 
 export const DEFAULT_MAX_RETRIES = 2;
 
+/**
+ * The JSON inside an answer wrapped in one leading `<think>` block, one code fence, or both; undefined when there is
+ * no such wrapper or what is inside does not parse. The caller still validates it against the schema.
+ */
+export function unwrappedJson(text: string): unknown {
+  const bare = text
+    .replace(/^\s*<think>[\s\S]*?<\/think>/, "")
+    .trim()
+    .replace(/^```[\w-]*[ \t]*\n([\s\S]*?)\n?```$/, "$1");
+  if (bare === text.trim()) return undefined;
+  try {
+    return JSON.parse(bare) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 /** With an input budget, retry feedback quotes at most this many characters of the validation error (models §5). */
 export const FEEDBACK_MAX_CHARS = 300;
 

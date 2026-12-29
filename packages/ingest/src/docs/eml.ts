@@ -1,5 +1,6 @@
 // EML via mailparser: headers + body text; attachments go back through intake (spec §4).
 import { simpleParser } from "mailparser";
+import { cleanText } from "../clean.ts";
 import { IngestError } from "../errors.ts";
 
 export interface ParsedEmail {
@@ -16,14 +17,18 @@ export async function parseEmail(bytes: Uint8Array): Promise<ParsedEmail> {
     const mail = await simpleParser(Buffer.from(bytes));
     const to = addresses(mail.to);
     const from = addresses(mail.from);
-    const html = typeof mail.html === "string" ? mail.html.replace(/<[^>]+>/g, " ").replace(/[ \t]+/g, " ") : "";
+    // Only needed when there is no text part. `[^<>]` keeps a run of "<" from being rescanned.
+    const body = mail.text ?? (typeof mail.html === "string" ? mail.html.replace(/<[^<>]*>/g, " ").replace(/[ \t]+/g, " ") : "");
     return {
-      ...(from ? { from } : {}),
-      ...(to ? { to } : {}),
+      ...(from ? { from: cleanText(from) } : {}),
+      ...(to ? { to: cleanText(to) } : {}),
       ...(mail.date ? { date: mail.date.toISOString() } : {}),
-      ...(mail.subject ? { subject: mail.subject } : {}),
-      body: mail.text ?? html,
-      attachments: mail.attachments.map((a, i) => ({ name: a.filename ?? `attachment-${i + 1}`, bytes: new Uint8Array(a.content) })),
+      ...(mail.subject ? { subject: cleanText(mail.subject) } : {}),
+      body: cleanText(body),
+      attachments: mail.attachments.map((a, i) => ({
+        name: cleanText(a.filename ?? `attachment-${i + 1}`),
+        bytes: new Uint8Array(a.content),
+      })),
     };
   } catch (err) {
     throw new IngestError("UNREADABLE", `the email could not be read: ${err instanceof Error ? err.message : String(err)}`, { cause: err });

@@ -14,6 +14,7 @@ import {
   type TableKind,
 } from "@agentic-analytics/schema";
 import { tableName, type Workspace } from "@agentic-analytics/store";
+import { literalBraces } from "./text-rules.ts";
 
 /** The shape `reportSemantics` (packages/profile) returns; declared here so the agent needs no profile dependency. */
 export interface SemanticsInput {
@@ -67,7 +68,7 @@ export function visibleRoles(roles: SemanticsInput["roles"], quarantined: readon
   return roles.filter((r) => !out.has(r.table_id) && !screen(r.column) && !(r.label !== undefined && screen(r.label)));
 }
 
-const plain = (s: string) => s.replace(/[“”"]/g, "").replace(/\s+/g, " ").trim().slice(0, 60);
+const plain = (s: string) => literalBraces(s.replace(/[“”"]/g, "").replace(/\s+/g, " ").trim().slice(0, 60));
 
 /**
  * One assumption for each assumed role that an analysis reads (metric-layer §3 "Recording"): "Column “Std cost” read as

@@ -12,6 +12,7 @@ import {
   sheetNotRun,
   sheetScorecard,
 } from "./sections.ts";
+import { literalBraces } from "./text-rules.ts";
 import { withheld, withheldKeys, withheldMember } from "./withhold.ts";
 
 export interface SheetFact {
@@ -52,7 +53,8 @@ export function sheetFact(f: Fact): SheetFact {
     id: f.id,
     value: round(f.value),
     unit: f.unit === "currency" && (f.currency || f.scale) ? [f.scale, f.currency].filter(Boolean).join(" ") : f.unit,
-    label: withheld(f.label),
+    // Braces in a cell must not read as a placeholder if the model copies the name.
+    label: literalBraces(withheld(f.label)),
   };
 }
 

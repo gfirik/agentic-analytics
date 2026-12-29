@@ -11,17 +11,16 @@ import {
   mannKendall,
   marginEffect,
   mean,
-  median,
+  outlierZ,
   parseQuotedRange,
   pvm,
   rateMix,
-  robustZ,
   SCENARIO_BOUNDS,
   theilSen,
 } from "@agentic-analytics/analysis";
 import { marginValue } from "@agentic-analytics/metrics";
 import type { Fact } from "@agentic-analytics/schema";
-import type { Workspace } from "@agentic-analytics/store";
+import type { Row, Sql, Workspace } from "@agentic-analytics/store";
 import { recheckStat, statOf } from "./concentration-check.ts";
 
 export const TOLERANCE = 1e-9;
@@ -85,10 +84,11 @@ const RULES: Record<string, Rule> = {
   // The z of the change into the fact's own period (named in its label) vs the series' other changes.
   robust_z: (f, x, byId) => {
     const res = x.slice(1).map((v, i) => v - (x[i] as number));
-    const z = (i: number) => {
-      const others = res.filter((_, j) => j !== i);
-      return robustZ(res[i] as number, median(others), mad(others));
-    };
+    const z = (i: number) =>
+      outlierZ(
+        res[i] as number,
+        res.filter((_, j) => j !== i),
+      );
     const period = /(\d{4}-\d{2}(?:-\d{2})?|\d{4}-[QW]\d{1,2})(?::robust_z)?$/.exec(f.label.replace(/:robust_z$/, ""))?.[1];
     const at = (f.computation.inputs ?? []).findIndex((id) => (byId.get(id)?.label ?? "").endsWith(`_${period}`));
     if (at >= 1) return { value: z(at - 1), how: `robust z of the change into ${period}` };
@@ -187,29 +187,43 @@ export class VerifyError extends Error {
   }
 }
 
-async function rerunSql(ws: Workspace, f: Fact): Promise<number> {
+/** A SQL fact's own statement, with the parameters stored beside it. */
+export function queryOf(f: Fact): Sql {
   const params = Object.entries(f.computation.params ?? {})
     .filter(([k]) => /^\$\d+$/.test(k))
     .sort((a, b) => Number(a[0].slice(1)) - Number(b[0].slice(1)))
-    .map(([, v]) => v as string | number | boolean | null);
-  const rows = await ws.all<{ value: number | null }>({ text: f.computation.sql ?? "", params });
-  // An additive metric with no rows in a period is 0 (report-schema §3, factbook); the SQL returns no row then.
-  return Number(rows[0]?.value ?? 0);
+    .map(([, v]) => v as Sql["params"][number]);
+  return { text: f.computation.sql ?? "", params };
+}
+
+/** Runs the facts' SQL again; the same statement with the same parameters (the parts of one statistic) runs once. */
+async function rerunSql(ws: Workspace, facts: readonly Fact[]): Promise<(f: Fact) => readonly Row[]> {
+  const keyOf = (q: Sql) => JSON.stringify([q.text, q.params]);
+  const queries = new Map(facts.map(queryOf).map((q) => [keyOf(q), q]));
+  const keys = [...queries.keys()];
+  const rows = new Map<string, readonly Row[]>();
+  if (queries.size) await ws.each([...queries.values()], (r, i) => rows.set(keys[i] as string, r));
+  return (f) => rows.get(keyOf(queryOf(f))) ?? [];
 }
 
 /** V2 over a set of facts (the report's, with every input they depend on available in `all`). */
 export async function recomputeFacts(ws: Workspace, facts: readonly Fact[], all: ReadonlyMap<string, Fact>): Promise<Recomputed[]> {
   const out: Recomputed[] = [];
+  const rowsOf = await rerunSql(
+    ws,
+    facts.filter((f) => f.computation.kind === "sql"),
+  );
   for (const f of facts) {
     const c = f.computation;
     if (c.kind === "sql") {
       const stat = statOf(f);
       if (stat) {
-        const r = await recheckStat(ws, f, stat, same);
+        const r = recheckStat(rowsOf(f), f, stat, same);
         out.push({ fact: f.id, stored: f.value, computed: r.computed, ok: r.ok, how: r.how });
         continue;
       }
-      const v = await rerunSql(ws, f);
+      // An additive metric with no rows in a period is 0 (report-schema §3, factbook); the SQL returns no row then.
+      const v = Number(rowsOf(f)[0]?.value ?? 0);
       out.push({ fact: f.id, stored: f.value, computed: v, ok: same(f.value, v), how: "SQL re-run" });
       continue;
     }

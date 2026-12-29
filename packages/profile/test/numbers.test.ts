@@ -1,5 +1,6 @@
+import { decimalMajority } from "@agentic-analytics/ingest";
 import { describe, expect, it } from "vitest";
-import { columnNames, decimalEvidence, detectCurrency, detectDecimal, parseNumber, snakeCase, transliterate } from "../src/index.ts";
+import { columnNames, decimalEvidence, detectCurrency, parseNumber, snakeCase, transliterate } from "../src/index.ts";
 
 describe("parseNumber (spec §6 locales)", () => {
   it.each([
@@ -47,8 +48,8 @@ describe("decimal separator detection (per column, majority)", () => {
   });
 
   it("decides by majority and defaults to a dot", () => {
-    expect(detectDecimal(["1 234,50", "980,00", "1 050,25"])).toBe(",");
-    expect(detectDecimal(["1,234", "2,500"])).toBe(".");
+    expect(decimalMajority(["1 234,50", "980,00", "1 050,25"])).toBe(",");
+    expect(decimalMajority(["1,234", "2,500"])).toBeUndefined();
   });
 });
 

@@ -330,52 +330,21 @@ export interface RowsQuery {
   readonly count: Sql;
 }
 
-/**
- * The input rows behind one metric value (its citations): for every table the metric reads — following ratio
- * terms and derived references — the `_row` numbers of the detail rows that fall in the period and pass the
- * metric's filters (and an optional extra filter, e.g. a dimension member).
- */
-export function compileMetricRows(
-  id: string,
-  defs: readonly MetricDef[],
-  catalog: Catalog,
-  query: {
-    period: string /** The last period of a range that starts at `period`. */;
-    through?: string;
-    grain?: Grain;
-    where?: string;
-    limit?: number;
-  },
-): RowsQuery[] {
+/** One table a metric reads: its time column and the filters that apply. */
+interface MetricTerm {
+  readonly table: string;
+  readonly time: string;
+  readonly filters: readonly string[];
+}
+
+/** Every table read behind a metric, each once: ratio terms and derived references are followed. */
+function metricTerms(id: string, defs: readonly MetricDef[], catalog: Catalog): MetricTerm[] {
   const byId = new Map(defs.map((d) => [d.id, d]));
-  const grain = query.grain ?? "month";
-  const out: RowsQuery[] = [];
-  const seen = new Set<string>();
+  const out = new Map<string, MetricTerm>();
   const term = (table: string, time: string, filters: readonly string[]) => {
-    const t = catalog.get(table);
-    if (!t) throw new MetricCompileError("UNKNOWN_TABLE", `unknown table ${table}`);
-    const col = (n: string) => {
-      if (!t.columns.has(n)) throw new MetricCompileError("UNKNOWN_COLUMN", `column "${n}" does not exist in ${table}`);
-      return q(n);
-    };
-    const build = (select: string, tail: string, limit?: number) => {
-      const b = builder();
-      const where = [
-        "NOT _is_total",
-        `${timeExpr(t, time)} IS NOT NULL`,
-        ...filters.map((f) => compileFilter(parseFilter(f), b, col)),
-        ...(query.where ? [compileFilter(parseFilter(query.where), b, col)] : []),
-        query.through === undefined
-          ? `${periodOf(timeExpr(t, time), grain)} = ${b.param(query.period)}`
-          : `${periodOf(timeExpr(t, time), grain)} BETWEEN ${b.param(query.period)} AND ${b.param(query.through)}`,
-      ];
-      const lim = limit !== undefined ? ` LIMIT ${b.param(limit)}` : "";
-      return { text: `SELECT ${select} FROM ${q(table)} WHERE ${where.join(" AND ")}${tail}${lim}`, params: b.params };
-    };
+    if (!catalog.get(table)) throw new MetricCompileError("UNKNOWN_TABLE", `unknown table ${table}`);
     const key = JSON.stringify([table, time, filters]);
-    if (seen.has(key)) return;
-    seen.add(key);
-    out.push({ table, rows: build("_row", " ORDER BY _row", query.limit ?? 50), count: build("count(*) AS n", "") });
+    if (!out.has(key)) out.set(key, { table, time, filters });
   };
   const walk = (def: MetricDef, depth: number) => {
     if (depth > 20) throw new MetricCompileError("UNSUPPORTED_TYPE", "metric references are too deep");
@@ -406,5 +375,78 @@ export function compileMetricRows(
   const def = byId.get(id);
   if (!def) throw new MetricCompileError("UNKNOWN_METRIC", `unknown metric ${id}`);
   walk(def, 0);
-  return out;
+  return [...out.values()];
+}
+
+/** The checked column names of a term's table, and the conditions a detail row must pass to count in it. */
+function termRows(t: MetricTerm, catalog: Catalog, b: SqlBuilder, extra?: string) {
+  const table = catalog.get(t.table);
+  const col = (n: string) => {
+    if (!table?.columns.has(n)) throw new MetricCompileError("UNKNOWN_COLUMN", `column "${n}" does not exist in ${t.table}`);
+    return q(n);
+  };
+  const time = timeExpr(table, t.time);
+  const where = [
+    "NOT _is_total",
+    `${time} IS NOT NULL`,
+    ...[...t.filters, ...(extra ? [extra] : [])].map((f) => compileFilter(parseFilter(f), b, col)),
+  ];
+  return { col, time, where };
+}
+
+/**
+ * The input rows behind one metric value (its citations): for every table the metric reads — following ratio
+ * terms and derived references — the `_row` numbers of the detail rows that fall in the period and pass the
+ * metric's filters (and an optional extra filter, e.g. a dimension member).
+ */
+export function compileMetricRows(
+  id: string,
+  defs: readonly MetricDef[],
+  catalog: Catalog,
+  query: {
+    period: string /** The last period of a range that starts at `period`. */;
+    through?: string;
+    grain?: Grain;
+    where?: string;
+    limit?: number;
+  },
+): RowsQuery[] {
+  return metricTerms(id, defs, catalog).map((t) => {
+    const build = (select: string, tail: string, limit?: number) => {
+      const b = builder();
+      const { time, where } = termRows(t, catalog, b, query.where);
+      const period = periodOf(time, query.grain ?? "month");
+      where.push(
+        query.through === undefined
+          ? `${period} = ${b.param(query.period)}`
+          : `${period} BETWEEN ${b.param(query.period)} AND ${b.param(query.through)}`,
+      );
+      const lim = limit !== undefined ? ` LIMIT ${b.param(limit)}` : "";
+      return { text: `SELECT ${select} FROM ${q(t.table)} WHERE ${where.join(" AND ")}${tail}${lim}`, params: b.params };
+    };
+    return { table: t.table, rows: build("_row", " ORDER BY _row", query.limit ?? 50), count: build("count(*) AS n", "") };
+  });
+}
+
+/**
+ * The same input rows for every period at once, and for every member of `dimension` when one is given: `period`, `member`
+ * (as text, null for no value), `n` (all rows) and `rows` (the first `limit` row numbers, in order). One query per table
+ * instead of two per value.
+ */
+export function compileMetricRowGroups(
+  id: string,
+  defs: readonly MetricDef[],
+  catalog: Catalog,
+  query: { readonly grain: Grain; readonly dimension?: string; readonly limit: number },
+): { readonly table: string; readonly groups: Sql }[] {
+  return metricTerms(id, defs, catalog).map((t) => {
+    const b = builder();
+    const { col, time, where } = termRows(t, catalog, b);
+    const member = query.dimension === undefined ? "NULL" : `CAST(${col(query.dimension)} AS VARCHAR)`;
+    const select = `${periodOf(time, query.grain)} AS period, ${member} AS member, count(*) AS n, min(_row, ${b.param(query.limit)}::BIGINT) AS rows`;
+    return {
+      table: t.table,
+      groups: { text: `SELECT ${select} FROM ${q(t.table)} WHERE ${where.join(" AND ")} GROUP BY 1, 2`, params: b.params },
+    };
+  });
 }

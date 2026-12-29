@@ -4,7 +4,7 @@ import { STAGES } from "@agentic-analytics/schema/stages";
 
 export { STAGES };
 
-export type StageState = "pending" | "running" | "done" | "waiting" | "failed";
+export type StageState = "pending" | "running" | "done" | "waiting" | "failed" | "skipped";
 
 export interface JobView {
   readonly stages: Readonly<Record<Stage, StageState>>;
@@ -12,17 +12,54 @@ export interface JobView {
   readonly warnings: readonly string[];
   readonly phase: "running" | "awaiting_confirmation" | "done" | "failed";
   readonly error?: string;
+  /** The highest event seq read: what "Confirm" or "Resume" leaves behind, to be replayed as history. */
+  readonly seen?: number;
+  /** Pauses and failures up to this seq are behind us. */
+  readonly after?: number;
+}
+
+/** The person confirmed or resumed: the view starts again, and the new stream replays the job's events. */
+export interface Continued {
+  readonly type: "continued";
 }
 
 export function initialView(): JobView {
   return { stages: Object.fromEntries(STAGES.map((s) => [s, "pending"])) as Record<Stage, StageState>, warnings: [], phase: "running" };
 }
 
-export function reduce(v: JobView, e: JobEvent): JobView {
+/** The pipeline runs in order, so a stage still pending when a later one starts was skipped. */
+const skipBefore = (stages: JobView["stages"], end: number): JobView["stages"] => ({
+  ...stages,
+  ...Object.fromEntries(
+    STAGES.slice(0, end)
+      .filter((s) => stages[s] === "pending")
+      .map((s) => [s, "skipped"]),
+  ),
+});
+
+/** A job waiting behind another: what it finished stands, and nothing in its history says it runs or stopped now. */
+export function queuedView(v: JobView): JobView {
+  const { message: _, error: __, ...rest } = v;
+  const stages = Object.fromEntries(STAGES.map((s) => [s, v.stages[s] === "done" || v.stages[s] === "skipped" ? v.stages[s] : "pending"]));
+  return { ...rest, stages: stages as JobView["stages"], phase: "running" };
+}
+
+export function reduce(v: JobView, e: JobEvent | Continued): JobView {
+  if (e.type === "continued") {
+    const seen = v.seen ?? -1;
+    return { ...initialView(), seen, after: seen };
+  }
+  // The status reply's failure (seq -1) comes after the stream's own events: it must not lower what was seen.
+  return { ...apply(v, e), seen: Math.max(v.seen ?? -1, e.seq) };
+}
+
+function apply(v: JobView, e: JobEvent): JobView {
+  // seq -1 is the server's own "events can't be read", never part of the history.
+  if ((e.type === "failed" || e.type === "awaiting_confirmation") && e.seq >= 0 && v.after !== undefined && e.seq <= v.after) return v;
   const set = (stage: Stage, state: StageState) => ({ ...v.stages, [stage]: state });
   switch (e.type) {
     case "stage_started":
-      return { ...v, stages: set(e.stage, "running"), phase: "running" };
+      return { ...v, stages: skipBefore(set(e.stage, "running"), STAGES.indexOf(e.stage)), phase: "running" };
     case "stage_completed":
       return { ...v, stages: set(e.stage, "done") };
     case "progress":
@@ -33,7 +70,7 @@ export function reduce(v: JobView, e: JobEvent): JobView {
       return { ...v, stages: set("AWAIT_CONFIRM", "waiting"), phase: "awaiting_confirmation" };
     case "done": {
       const { message: _, ...rest } = v;
-      return { ...rest, phase: "done" };
+      return { ...rest, stages: skipBefore(v.stages, STAGES.length), phase: "done" };
     }
     case "failed":
       return {

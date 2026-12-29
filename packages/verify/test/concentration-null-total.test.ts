@@ -28,7 +28,13 @@ const fact = (value: number): Fact =>
 
 describe("pareto_class with a member that has no value", () => {
   it("counts only the member whose total is ≤ 0, not the one whose total is NULL", async () => {
-    const r = await recheckStat(ws, fact(1), { part: "nonpositive_count", a: 80, b: 95 }, (x, y) => x === y);
+    const f = fact(1);
+    const r = recheckStat(
+      await ws.all({ text: f.computation.sql ?? "", params: [] }),
+      f,
+      { part: "nonpositive_count", a: 80, b: 95 },
+      (x, y) => x === y,
+    );
     expect(r.computed).toBe(1);
     expect(r.ok).toBe(true);
   });

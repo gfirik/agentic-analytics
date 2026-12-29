@@ -33,15 +33,7 @@ import {
 } from "@agentic-analytics/agent";
 import { analyzeJob, loadAnalysis, readFacts, type StoredInsight } from "@agentic-analytics/analysis";
 import { type IngestResult, type InputFile, ingest } from "@agentic-analytics/ingest";
-import {
-  draftMetrics,
-  draftRecord,
-  type Grain,
-  loadCatalog,
-  parseMetricsYaml,
-  saveMetricDefs,
-  validateMetrics,
-} from "@agentic-analytics/metrics";
+import { draftMetrics, draftRecord, type Grain, loadCatalog, saveMetricDefs } from "@agentic-analytics/metrics";
 import type { ModelClient } from "@agentic-analytics/models";
 import {
   cutoffPeriod,
@@ -64,6 +56,7 @@ import { cleanFileName, MAX_NAME_BYTES } from "./file-name.ts";
 import { CONFIRMED_KEY, currentNotDrafted, currentSemantics, DB, type MetricsOutput, meta, setMeta } from "./jobmeta.ts";
 import { type Logger, silentLogger } from "./log.ts";
 import { type RunResult, runPipeline, type StageContext, type StageDef, StagePause } from "./pipeline.ts";
+import { ENGINE_VERSION } from "./version.ts";
 
 export class JobError extends Error {
   constructor(
@@ -108,6 +101,11 @@ export interface JobDeps {
   readonly web?: { readonly provider: SearchProvider; readonly fetchPage?: (url: string) => Promise<FetchedPage> };
   /** Called with every job event as it is emitted (live views, SSE). */
   readonly onEvent?: (e: JobEvent) => void;
+  /**
+   * A model that fails (out of quota, down) fails the job, which can be resumed, instead of costing only its own text.
+   * For evals: a score must measure the model. Invalid candidate actions still only cost the recommendations.
+   */
+  readonly strictModel?: boolean;
 }
 
 export interface RunJobInput {
@@ -453,7 +451,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
                   },
                 }
               : {}),
-            found: { extracts: [], quarantined: [], questions: [], scenarios: [] },
+            found: { extracts: [], quarantined: [], questions: [] },
           };
           if (opts.web && !deps.web)
             // The job asked for the web lane but this run has no search provider (e.g. resumed without --web).
@@ -466,10 +464,12 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const tools = buildTools(toolCtx, budget);
           const r = await explainFindings(toolCtx, tools, budget, deps.model, top, analysis.decompositions, sheet, factMap, {
             small,
+            ...(deps.strictModel ? { strict: true } : {}),
             maxFindings: small ? 3 : 5,
             log: ctx.log,
             onFinding: (done, total) => ctx.progress(Math.round((done / total) * 100), `finding ${done} of ${total} explained`),
           });
+          for (const w of r.warnings) await ctx.bus.emit({ type: "warning", stage: "EXPLAIN", ...w });
           return {
             ...r,
             questions: toolCtx.found.questions,
@@ -511,6 +511,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             extracts: await readExtracts(ws),
             periodEnd: m.periodEnd,
             maxRecommendations: small ? 2 : 5,
+            ...(deps.strictModel ? { strict: true } : {}),
             // Small-model mode fits the whole request into free tiers' input-token limits (agent-and-verifier §8.1).
             ...(small ? { maxInputTokens: opts.budget?.inputTokens ?? SMALL_MODEL_INPUT_BUDGET } : {}),
           });
@@ -525,13 +526,23 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const noNumbers = noNumbersReason(counts);
           const headline = noNumbers
             ? noNumbersHeadline(noNumbers, counts.filesNotRead > 0)
-            : await writeHeadline(deps.model, ex.findings, small);
+            : await writeHeadline(deps.model, ex.findings, small, {
+                ...(deps.strictModel ? { strict: true } : {}),
+                onFail: async (code) => {
+                  await ctx.bus.emit({
+                    type: "warning",
+                    stage: "DECIDE",
+                    code: "HEADLINE_FAILED",
+                    message: `the model could not write the headline (${code}); the first finding's title is used`,
+                  });
+                },
+              });
           // The roles as they stand after the confirm step (the person's edits), else PROFILE's proposals.
           const semantics = await currentSemantics(ws);
           const report = await buildDraft(ws, {
             jobId: id,
             generatedAt: (deps.now ?? (() => new Date()))().toISOString(),
-            engine: deps.engine ?? { version: "0.0.0", models: [] },
+            engine: deps.engine ?? { version: ENGINE_VERSION, models: [] },
             period: m.range,
             objective: { text: objectiveText(opts), source: opts.objective ? "user" : "default" },
             defs: m.defs,
@@ -581,7 +592,15 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               grain: m.range.grain,
               periodEnd: m.periodEnd,
               judge: deps.model,
+              ...(deps.strictModel ? { strict: true } : {}),
             });
+            if (r.unjudged)
+              await ctx.bus.emit({
+                type: "warning",
+                stage: "VERIFY",
+                code: "JUDGE_UNAVAILABLE",
+                message: `${r.unjudged} sentence(s) could not be checked against their source and were replaced by the quotation; run the job again`,
+              });
             await persistChecks(ws, r.checks);
             // Excerpts of what the shipped claims and facts cite, so the HTML report can show them offline.
             const evidence = await buildEvidence(ws, r.report);

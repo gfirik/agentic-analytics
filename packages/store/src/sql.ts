@@ -46,8 +46,7 @@ export function sql(strings: TemplateStringsArray, ...values: Part[]): Sql {
     else if (v instanceof Raw) text += v.text;
     else if (typeof v === "object" && v !== null && "sql" in v) {
       // Renumber the fragment's placeholders after ours.
-      const offset = params.length;
-      text += v.sql.text.replace(/\$(\d+)/g, (_, n: string) => `$${Number(n) + offset}`);
+      text += renumber(v.sql.text, params.length);
       params.push(...v.sql.params);
     } else {
       params.push(v);
@@ -56,4 +55,19 @@ export function sql(strings: TemplateStringsArray, ...values: Part[]): Sql {
     text += strings[i + 1] ?? "";
   });
   return { text, params };
+}
+
+/** `head`, then the rows with commas between them, each row's placeholders renumbered after the ones before it. */
+export function joinRows(head: Sql, rows: readonly Sql[]): Sql {
+  const params = [...head.params];
+  const tuples = rows.map((r) => {
+    const text = renumber(r.text, params.length);
+    params.push(...r.params);
+    return text;
+  });
+  return { text: `${head.text} ${tuples.join(", ")}`, params };
+}
+
+function renumber(text: string, offset: number): string {
+  return text.replace(/\$(\d+)/g, (_, n: string) => `$${Number(n) + offset}`);
 }

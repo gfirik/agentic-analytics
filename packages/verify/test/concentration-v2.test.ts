@@ -181,7 +181,7 @@ describe("V2", () => {
 describe("the concentration planner tool", () => {
   const tools = () =>
     buildTools(
-      { ws, defs, catalog, range, found: { extracts: [], quarantined: [], questions: [], scenarios: [] } } as unknown as ToolContext,
+      { ws, defs, catalog, range, found: { extracts: [], quarantined: [], questions: [] } } as unknown as ToolContext,
       new Budget(50, 50),
     );
   const call = (input: Record<string, string>) =>

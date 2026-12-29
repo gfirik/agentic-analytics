@@ -9,16 +9,9 @@ import { profileJob } from "@agentic-analytics/profile";
 import type { Fact, MetricDef, ScorecardRow } from "@agentic-analytics/schema";
 import { Workspace } from "@agentic-analytics/store";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import {
-  type AnalysisResult,
-  analyzeJob,
-  planRow,
-  planScorecard,
-  SCORECARD_ROWS,
-  type Series,
-  scorecardMetrics,
-  yoyGap,
-} from "../src/index.ts";
+import { type AnalysisResult, analyzeJob } from "../src/runner.ts";
+import { planRow, planScorecard, SCORECARD_ROWS, scorecardMetrics, yoyGap } from "../src/scorecard.ts";
+import type { Series } from "../src/types.ts";
 
 const dir = join(import.meta.dirname, "..", "..", "..", "evals/datasets/coffee-roaster-v1/files");
 let ws: Workspace;

@@ -2,6 +2,7 @@
 import type { Grain } from "@agentic-analytics/metrics";
 import { MAD_SCALE, mad, mean } from "./stats.ts";
 import type { Point } from "./types.ts";
+import { yearAgoPoint } from "./windows.ts";
 
 export type { Grain };
 export type BaselineMethod = "same_period_last_year" | "previous_period" | "trailing_mean_3";
@@ -13,17 +14,13 @@ export interface Baseline {
   readonly periods: readonly string[];
 }
 
-// Year-over-year is a monthly baseline only (spec §2: 13+ months of history); other grains go straight to the previous
-// period.
-const YEAR_LAG: Partial<Record<Grain, number>> = { month: 12 };
-
 /** Minimum periods per test (spec §2 table). */
 export const MIN_PERIODS = { trend: 4, anomaly: 6, yoy_months: 13, break_side: 3, mad_band: 6 } as const;
 
 /**
- * The first baseline that applies (spec §2): same period last year (needs 13+ months of history), else the
- * previous period, else the trailing mean of the last 3 periods. `i` is the index of the target point. With
- * `sameLastYear: false` the first rule is skipped.
+ * The first baseline that applies (spec §2): same period last year (the calendar month 12 months back, so the history
+ * spans 13+ months), else the previous period, else the trailing mean of the last 3 periods. `i` is the index of the
+ * target point. With `sameLastYear: false` the first rule is skipped.
  */
 export function chooseBaseline(
   points: readonly Point[],
@@ -32,11 +29,10 @@ export function chooseBaseline(
   options: { readonly sameLastYear?: boolean } = {},
 ): Baseline | undefined {
   // The scorecard (§12) has its own year-on-year column, so its baseline starts at the previous period.
-  const lag = options.sameLastYear === false ? undefined : YEAR_LAG[grain];
-  const yearAgo = lag !== undefined ? points[i - lag] : undefined;
-  if (lag !== undefined && points.length >= MIN_PERIODS.yoy_months && yearAgo && Number.isFinite(yearAgo.value)) {
-    return { method: "same_period_last_year", value: yearAgo.value, periods: [yearAgo.period] };
-  }
+  // Year-over-year is a monthly baseline only; other grains go straight to the previous period.
+  const target = points[i];
+  const yearAgo = grain === "month" && options.sameLastYear !== false && target ? yearAgoPoint(points, target.period, grain) : undefined;
+  if (yearAgo) return { method: "same_period_last_year", value: yearAgo.value, periods: [yearAgo.period] };
   const prev = points[i - 1];
   if (prev && Number.isFinite(prev.value)) return { method: "previous_period", value: prev.value, periods: [prev.period] };
   // The previous period is unknown here, so "the last 3 periods" means the last 3 with a value, looking back at
@@ -64,6 +60,9 @@ export function noiseBand(points: readonly Point[], excludeChangeAt?: number): n
   if (changes.length === 0) return undefined;
   return 2 * MAD_SCALE * mad(changes);
 }
+
+/** The change as a percent of |base|, for materiality tests only (never a fact); NaN from 0. */
+export const relativeChangePct = (change: number, base: number): number => (base !== 0 ? (change / Math.abs(base)) * 100 : Number.NaN);
 
 export interface Materiality {
   readonly material: boolean;

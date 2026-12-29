@@ -2,6 +2,7 @@ export { type Catalog, type CatalogColumn, type CatalogTable, loadCatalog, PERIO
 export { type ColumnRef, metricColumns } from "./columns.ts";
 export {
   compileMetric,
+  compileMetricRowGroups,
   compileMetricRows,
   type Grain,
   type MetricCompileCode,

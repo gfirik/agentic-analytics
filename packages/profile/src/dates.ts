@@ -1,34 +1,16 @@
 // Date parsing (ingestion spec §6): ISO, dd.mm.yyyy, dd/mm/yyyy, mm/dd/yyyy, Excel serials, and month names
 // in English, Russian and Uzbek. dd/mm vs mm/dd is decided per column by a majority test.
 
+import { century, monthNumber, periodLabel } from "@agentic-analytics/ingest";
+
+export { monthNumber };
+
 export type DateOrder = "dmy" | "mdy";
 
 export interface ParsedDate {
   /** "2026-03-15" or "2026-03-15 09:30:00". */
   readonly iso: string;
   readonly hasTime: boolean;
-}
-
-const MONTHS: readonly (readonly string[])[] = [
-  ["jan", "january", "янв", "январь", "января", "yanvar", "yan"],
-  ["feb", "february", "фев", "февр", "февраль", "февраля", "fevral", "fev"],
-  ["mar", "march", "мар", "март", "марта", "mart"],
-  ["apr", "april", "апр", "апрель", "апреля", "aprel"],
-  ["may", "май", "мая"],
-  ["jun", "june", "июн", "июнь", "июня", "iyun"],
-  ["jul", "july", "июл", "июль", "июля", "iyul"],
-  ["aug", "august", "авг", "август", "августа", "avgust", "avg"],
-  ["sep", "sept", "september", "сен", "сент", "сентябрь", "сентября", "sentyabr", "sen"],
-  ["oct", "october", "окт", "октябрь", "октября", "oktyabr", "okt"],
-  ["nov", "november", "ноя", "нояб", "ноябрь", "ноября", "noyabr", "noy"],
-  ["dec", "december", "дек", "декабрь", "декабря", "dekabr", "dek"],
-];
-
-/** 1–12 for a month name in EN/RU/UZ (full, genitive or abbreviated), else undefined. */
-export function monthNumber(word: string): number | undefined {
-  const w = word.toLowerCase().replace(/[.,]$/, "");
-  const i = MONTHS.findIndex((forms) => forms.includes(w));
-  return i >= 0 ? i + 1 : undefined;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -46,9 +28,6 @@ function build(y: number, m: number, d: number, time?: readonly (string | undefi
   if (Number(time[0]) > 23 || Number(time[1] ?? 0) > 59 || Number(time[2] ?? 0) > 59) return undefined;
   return { iso: `${date} ${pad(Number(time[0]))}:${time[1] ?? "00"}:${time[2] ?? "00"}`, hasTime: true };
 }
-
-/** A two-digit year, read as POSIX `%y` does: 69–99 are 1969–1999, 00–68 are 2000–2068 ("98" is 1998, not 2098). */
-const century = (yy: number) => (yy >= 69 ? 1900 + yy : 2000 + yy);
 
 const NUMERIC = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/;
 const ISO = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
@@ -103,7 +82,10 @@ export function detectDateOrder(samples: readonly string[]): DateOrderDecision {
 }
 
 export function parseDate(raw: string, order: DateOrder = "dmy"): ParsedDate | undefined {
-  const s = raw.trim();
+  // No date is this long; the patterns below would crawl over a cell of a hundred thousand spaces.
+  if (raw.length > MAX_DATE_TEXT) return undefined;
+  // "05.01.2026 г." is how Russian documents write a date.
+  const s = raw.trim().replace(/(?<=\d)\s*г\.$/i, "");
   let m = ISO.exec(s);
   if (m) return build(Number(m[1]), Number(m[2]), Number(m[3]), [m[4], m[5], m[6]]);
   m = YEAR_MONTH.exec(s);
@@ -114,18 +96,17 @@ export function parseDate(raw: string, order: DateOrder = "dmy"): ParsedDate | u
     const [d, mo] = order === "dmy" ? [Number(m[1]), Number(m[2])] : [Number(m[2]), Number(m[1])];
     return build(y, mo, d, [m[4], m[5], m[6]]);
   }
-  // Month names: "Jan 2026", "January 2026", "15 March 2026", "March 15, 2026", "15 марта 2026 г.", "yanvar 2026".
+  // A month alone: "Jan 2026", "янв.26", "01.2026", "2026 yil yanvar".
+  const period = periodLabel(s);
+  if (period?.month && period.year) return build(period.year, period.month, 1);
+  // With a day: "15 March 2026", "March 15, 2026", "15 марта 2026 г.".
   const words = s
     .replace(/\s+г\.?$/i, "")
     .split(/[\s,]+/)
     .filter(Boolean);
-  if (words.length >= 2 && words.length <= 3) {
+  if (words.length === 3) {
     const year = Number(words[words.length - 1]);
     if (!/^\d{4}$/.test(words[words.length - 1] ?? "")) return undefined;
-    if (words.length === 2) {
-      const mo = monthNumber(words[0] ?? "");
-      return mo ? build(year, mo, 1) : undefined;
-    }
     const [x, y] = [words[0] ?? "", words[1] ?? ""];
     const mo1 = monthNumber(y);
     if (mo1 && /^\d{1,2}$/.test(x)) return build(year, mo1, Number(x));
@@ -134,6 +115,8 @@ export function parseDate(raw: string, order: DateOrder = "dmy"): ParsedDate | u
   }
   return undefined;
 }
+
+const MAX_DATE_TEXT = 100;
 
 /** Excel serial date (1900 system) → ISO date; only for plausible business dates (1954–2119). */
 export function serialToDate(serial: number): ParsedDate | undefined {

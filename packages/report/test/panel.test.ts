@@ -79,3 +79,26 @@ describe("number panel", () => {
     expect(STYLES).toMatch(/\.cite\{[^}]*max-width:100%[^}]*text-overflow:ellipsis/);
   });
 });
+
+describe("focus", () => {
+  it("'Back to where you were' after a citation in the number panel returns to the number", async () => {
+    const r = fixture();
+    const window = new Window({
+      settings: { enableJavaScriptEvaluation: true, disableJavaScriptFileLoading: true, disableCSSFileLoading: true },
+    });
+    window.document.write(renderReportHtml(r));
+    await window.happyDOM.waitUntilComplete();
+    const doc = window.document;
+    const one = (s: string) => doc.querySelector(s) as unknown as HTMLElement;
+    const fact = r.facts.find((f) => f.citations.length && doc.querySelector(`.num[data-fact="${f.id}"]`));
+    if (!fact) throw new Error("no cited fact on the page");
+    const num = one(`.num[data-fact="${fact.id}"]`);
+    num.click();
+    one("#aa-fact-panel .cite").click();
+    one("#aa-fact-panel [data-close]").click();
+    one("#aa-fact-panel [data-close]").focus();
+    one("#aa-ev-back").click();
+    expect(doc.activeElement === (num as unknown)).toBe(true);
+    await window.happyDOM.close();
+  });
+});

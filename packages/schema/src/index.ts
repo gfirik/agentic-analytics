@@ -3,7 +3,8 @@ export { ConfirmView, RoleView } from "./confirm.ts";
 export { isCalendarDate } from "./date.ts";
 export { compareSchemas, type DriftReport, type GeneratedSchemas, generateJsonSchemas, hasDrift } from "./drift.ts";
 export { JobEvent, Stage } from "./events.ts";
-export { checkReportIntegrity, findFreeNumerals, type IntegrityIssue, periodYears, placeholders } from "./integrity.ts";
+export { checkReportIntegrity, findFreeNumerals, type IntegrityIssue, periodYears, placeholders, QUOTED } from "./integrity.ts";
+export { CURRENCY_CODE, MAX_OBJECTIVE } from "./job-options.ts";
 export {
   BusinessModelEntry,
   ConfirmFile,
@@ -32,6 +33,7 @@ export {
   DocLocator,
   Evidence,
   Fact,
+  FactSeries,
   FactUnit,
   FILE_NOT_READ_KINDS,
   Finding,
@@ -64,5 +66,5 @@ export {
   WebLocator,
 } from "./report.ts";
 export { screen, screenText } from "./screen.ts";
-export { STAGES } from "./stages.ts";
+export { STAGE_NAMES, STAGES } from "./stages.ts";
 export { type ReportValidation, validateReport } from "./validate.ts";

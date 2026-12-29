@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { Report } from "@agentic-analytics/schema";
 import { type FactLike, formatWithCurrency } from "../../src/components/format.ts";
 import type { Transcript } from "../../src/components/learn/types.ts";
-import { LearnDataError, need, ROOT } from "./shared.ts";
+import { changeFacts, LearnDataError, need, ROOT } from "./shared.ts";
 
 const AA = join(ROOT, "apps", "cli", "bin", "aa.js");
 
@@ -80,8 +80,10 @@ export async function cliRuns() {
     if (first.code !== 0) throw new LearnDataError(`aa analyze failed:\n${first.out}`);
     const jobId = need(first.out.match(JOB_ID)?.[0], "the job id");
     // `aa explain` reads the stored facts: no model of any kind is involved.
-    const explainPct = await aa(["explain", jobId, "N30"], tmp, { AA_JOBS_DIR: jobs });
-    const explainSql = await aa(["explain", jobId, "N11"], tmp, { AA_JOBS_DIR: jobs });
+    const report = JSON.parse(readFileSync(join(out("first"), "agentic-analytics", "report.json"), "utf8")) as Report;
+    const shown = changeFacts(report);
+    const explainPct = await aa(["explain", jobId, shown.pct], tmp, { AA_JOBS_DIR: jobs });
+    const explainSql = await aa(["explain", jobId, shown.after], tmp, { AA_JOBS_DIR: jobs });
     const ask = await aa(["ask", jobId, "why did revenue fall in April?"], tmp, scripted);
 
     // Tutorial 2: metrics, drafted and reviewed.
@@ -155,8 +157,8 @@ export async function cliRuns() {
         JOBS,
         paths(out("first")),
       ]),
-      explainPct: transcript("bun run aa explain <job-id> N30", explainPct.out, [JOBS]),
-      explainSql: transcript("bun run aa explain <job-id> N11", explainSql.out, [JOBS]),
+      explainPct: transcript(`bun run aa explain <job-id> ${shown.pct}`, explainPct.out, [JOBS]),
+      explainSql: transcript(`bun run aa explain <job-id> ${shown.after}`, explainSql.out, [JOBS]),
       ask: transcript('AA_DEMO_MODEL=scripted bun run aa ask <job-id> "why did revenue fall in April?"', ask.out, [JOBS]),
       metrics: transcript(
         "bun run aa metrics examples/coffee-roaster --yes --currency USD --today 2026-07-01 --save agentic-analytics.metrics.yaml",

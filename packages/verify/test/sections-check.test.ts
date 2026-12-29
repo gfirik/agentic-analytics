@@ -2,7 +2,8 @@
 // flag, and V1 on the not-run reasons. Hand-built facts with the arithmetic written out (analysis-library §12, §13).
 import type { Fact, NotRun, Report } from "@agentic-analytics/schema";
 import { describe, expect, it } from "vitest";
-import { checkNotRun, recheckMaterial, recomputeFacts } from "../src/index.ts";
+import { recomputeFacts } from "../src/index.ts";
+import { checkNotRun, recheckMaterial } from "../src/sections-check.ts";
 
 const fact = (id: string, value: number, fn?: string, inputs: string[] = []): Fact => ({
   id,
@@ -72,6 +73,27 @@ describe("V2 on the scorecard (§12)", () => {
     expect(recheckMaterial(scorecard(true), all)[0]).toMatchObject({ stored: true, computed: false, ok: false });
     // A flag where the row has no band must be null.
     expect(recheckMaterial(scorecard(null), all)[0]?.ok).toBe(false);
+  });
+});
+
+describe("the material flag on a negative base (§12)", () => {
+  it("reads the change against the size of the base when no change % is stated", () => {
+    // −10,000 → −5,000: change +5,000, 50% of |base|; above the band 100 and 1% of the mean 7,500.
+    const facts = [fact("A", -5000), fact("Z", -10000), fact("D2", 5000, "delta", ["A", "Z"]), fact("B2", 100), fact("M2", -7500)];
+    const card: Report["scorecard"] = {
+      period: "2026-06",
+      rows: [
+        {
+          metric_id: "profit",
+          value: "A",
+          vs_base: { method: "previous_period", periods: ["2026-05"], change: "D2" },
+          yoy: { na: "too_few_periods" },
+          material: true,
+          materiality_inputs: { band: "B2", mean: "M2" },
+        },
+      ],
+    };
+    expect(recheckMaterial(card, new Map(facts.map((f) => [f.id, f])))[0]).toMatchObject({ computed: true, ok: true });
   });
 });
 

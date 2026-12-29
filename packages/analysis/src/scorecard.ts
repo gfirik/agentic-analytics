@@ -4,11 +4,11 @@
 // `Calc` over measured points, and `scorecardFacts` turns the plan into facts with the fixed labels of §14.
 import { COSTED_REVENUE_METRIC, type Grain } from "@agentic-analytics/metrics";
 import type { MetricDef, NotRunReason, Scorecard, ScorecardRow } from "@agentic-analytics/schema";
-import { chooseBaseline, materiality, noiseBand } from "./baselines.ts";
+import { chooseBaseline, materiality, noiseBand, relativeChangePct } from "./baselines.ts";
 import { type FactBook, factOf } from "./factbook.ts";
 import { mean } from "./stats.ts";
 import { type Calc, calcRef, type Point, point, type Ref, type Series } from "./types.ts";
-import { shiftPeriod, YEAR_LENGTH } from "./windows.ts";
+import { shiftPeriod, YEAR_LENGTH, yearAgoPoint } from "./windows.ts";
 
 /** At most this many rows (§12). */
 export const SCORECARD_ROWS = 12;
@@ -134,7 +134,9 @@ export function planRow(s: Series, period: string, grain: Grain, first: string):
     calcs.push(cell("mean", m, "mean", refs));
     if (band !== undefined) {
       calcs.push(cell("band", band, "noise_band", refs));
-      material = materiality(change.value, changePct[0]?.value ?? Number.NaN, band, m).material;
+      // A negative base has no stated %, so the test reads the change against its size.
+      const relative = changePct[0]?.value ?? relativeChangePct(change.value, base.value);
+      material = materiality(change.value, relative, band, m).material;
     }
     vsBase = { method: base.method === "trailing_mean_3" ? "trailing_mean_3" : "previous_period", periods: [...base.periods] };
   }
@@ -142,14 +144,13 @@ export function planRow(s: Series, period: string, grain: Grain, first: string):
   // vs the same period a year earlier (§12): 12 months, 4 quarters or 1 year back.
   let yoy: RowPlan["yoy"];
   const gap = yoyGap(grain, first, period);
-  const yearAgo = gap ? undefined : shiftPeriod(period, grain, -YEAR_LENGTH[grain]);
-  const then = yearAgo === undefined ? undefined : s.points.find((p) => p.period === yearAgo);
+  const then = gap ? undefined : yearAgoPoint(s.points, period, grain);
   if (gap) yoy = { na: gap };
-  else if (!then || !Number.isFinite(then.value) || yearAgo === undefined) yoy = { na: "too_few_periods" };
+  else if (!then) yoy = { na: "too_few_periods" };
   else {
-    const thenRef = point(s.id, yearAgo);
+    const thenRef = point(s.id, then.period);
     calcs.push(cell("yoy", now.value - then.value, "delta", [value, thenRef]), ...pct("yoy_pct", thenRef, then.value));
-    yoy = { period: yearAgo };
+    yoy = { period: then.period };
   }
   return { metric: s.metric, value, calcs, vsBase, yoy, material };
 }
@@ -184,6 +185,10 @@ export async function scorecardFacts(
     const scope = await book.calcs(r.calcs, `scorecard ${r.metric} ${plan.period}`, r.metric);
     const has = (name: string) => scope.has(name);
     const id = (name: string) => factOf(scope, name);
+    // The chart's points are the ones the mean already reads: the same facts, none added.
+    const series: NonNullable<ScorecardRow["series"]> = [];
+    for (const ref of r.calcs.find((c) => c.name === "mean")?.inputs ?? [])
+      if (ref.kind === "point") series.push({ period: ref.period, fact: await book.resolve(ref, scope) });
     rows.push({
       metric_id: r.metric,
       value: await book.resolve(r.value, scope),
@@ -201,6 +206,7 @@ export async function scorecardFacts(
           ? { na: r.yoy.na }
           : { period: r.yoy.period, change: id("yoy"), ...(has("yoy_pct") ? { change_pct: id("yoy_pct") } : {}) },
       material: r.material,
+      ...(series.length ? { series } : {}),
       ...(has("mean") ? { materiality_inputs: { ...(has("band") ? { band: id("band") } : {}), mean: id("mean") } } : {}),
     });
   }

@@ -1,25 +1,11 @@
 // The viewer (interfaces §5): upload → live progress (stages light up as they run) → metric confirmation →
-// the embedded report. Hash routes keep it a static bundle that `aa serve` can host at `/`.
-import type { ConfirmView, JobEvent, Stage } from "@agentic-analytics/schema";
+// the embedded report with follow-up questions. Hash routes keep it a static bundle that `aa serve` can host at `/`.
+import type { ConfirmView, JobEvent } from "@agentic-analytics/schema";
+import { ago, STAGE_NAMES, STATUS_WORDS } from "@agentic-analytics/schema/stages";
 import { type FormEvent, useCallback, useEffect, useMemo, useReducer, useState } from "react";
-import { type Api, ApiError, createApi, errorText } from "./api.ts";
-import { initialView, type JobView, reduce, STAGES } from "./state.ts";
-
-const LABELS: Record<Stage, string> = {
-  INGEST: "Read files",
-  PROFILE: "Profile",
-  METRICS_DRAFT: "Draft metrics",
-  AWAIT_CONFIRM: "Confirm roles and metrics",
-  MEASURE: "Measure",
-  DETECT: "Detect",
-  DECOMPOSE: "Decompose",
-  INDEX_DOCS: "Read documents",
-  WEB_CONTEXT: "Web context",
-  EXPLAIN: "Explain",
-  DECIDE: "Decide",
-  VERIFY: "Verify",
-  RENDER: "Report",
-};
+import { type Api, ApiError, createApi, errorText, type JobSummary } from "./api.ts";
+import { AskBox, JobActions, ReportView } from "./job-actions.tsx";
+import { initialView, type JobView, queuedView, reduce, STAGES, type StageState } from "./state.ts";
 
 function useRoute(): string {
   const [hash, setHash] = useState(() => (typeof location === "undefined" ? "" : location.hash));
@@ -88,45 +74,68 @@ export function App() {
         <a href="#/">agentic-analytics</a>
         <span className="muted">files in, a verified report out</span>
       </header>
-      {job ? <JobPage api={api} jobId={job} /> : <UploadPage api={api} />}
+      {job ? <JobPage key={job} api={api} jobId={job} /> : <UploadPage api={api} />}
     </main>
   );
 }
 
 export function UploadPage({ api }: { api: Api }) {
   const [files, setFiles] = useState<File[]>([]);
+  const [over, setOver] = useState(false);
   const [objective, setObjective] = useState("");
   const [review, setReview] = useState(true);
   const [web, setWeb] = useState(false);
   const [error, setError] = useState<string>();
-  const [jobs, setJobs] = useState<{ job_id: string; status: string }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [jobs, setJobs] = useState<JobSummary[]>([]);
   const [listError, setListError] = useState<unknown>();
   useEffect(() => {
     api.jobs().then(setJobs, setListError);
   }, [api]);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
     setError(undefined);
     try {
       const id = await api.createJob(files, { auto_confirm: !review, web, ...(objective ? { objective } : {}) });
       location.hash = `#/jobs/${id}`;
     } catch (err) {
       setError(errorText(err));
+      setBusy(false);
     }
   };
   return (
     <section>
       <h1>Analyze your business files</h1>
       <form onSubmit={submit}>
-        <label className="drop">
+        <label
+          className={over ? "drop over" : "drop"}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setOver(true);
+          }}
+          onDragLeave={(e) => {
+            // Moving onto a child also fires this: only leaving the box itself counts.
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            setOver(false);
+            const dropped = [...e.dataTransfer.files];
+            if (dropped.length) setFiles(dropped);
+          }}
+        >
+          <span>
+            {files.length
+              ? `${files.length} file(s): ${files.map((f) => f.name).join(", ")}`
+              : "Drop spreadsheets, CSV, PDF, Word or email files here, or choose them"}
+          </span>
           <input type="file" multiple onChange={(e) => setFiles([...(e.target.files ?? [])])} />
-          {files.length
-            ? `${files.length} file(s): ${files.map((f) => f.name).join(", ")}`
-            : "Choose spreadsheets, CSV, PDF, Word or email files"}
         </label>
         <label>
           Objective (optional)
-          <input value={objective} onChange={(e) => setObjective(e.target.value)} placeholder="Grow profit" />
+          <input value={objective} onChange={(e) => setObjective(e.target.value)} placeholder="Grow profit" maxLength={500} />
         </label>
         <label className="check">
           <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} /> Review metric definitions before the
@@ -135,19 +144,28 @@ export function UploadPage({ api }: { api: Api }) {
         <label className="check">
           <input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> Allow sanitized web searches for context
         </label>
-        <button type="submit" disabled={!files.length}>
-          Start
+        <button type="submit" disabled={!files.length || busy} aria-busy={busy}>
+          {busy ? "Uploading…" : "Start"}
         </button>
-        {error ? <p className="error">{error}</p> : null}
+        {error ? (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        ) : null}
       </form>
       {listError ? <Failure error={listError} /> : null}
       {jobs.length ? (
         <>
           <h2>Jobs</h2>
-          <ul>
+          <ul className="jobs">
             {jobs.map((j) => (
               <li key={j.job_id}>
-                <a href={`#/jobs/${j.job_id}`}>{j.job_id}</a> <span className="muted">{j.status}</span>
+                <a href={`#/jobs/${j.job_id}`}>{j.files?.length ? j.files.join(", ") : j.job_id}</a>{" "}
+                <span className="muted">
+                  {(STATUS_WORDS as Record<string, string>)[j.status] ?? j.status}
+                  {j.created_at ? ` · ${ago(j.created_at, Date.now())}` : ""}
+                </span>
+                {j.headline ? <p>{j.headline}</p> : null}
               </li>
             ))}
           </ul>
@@ -157,25 +175,51 @@ export function UploadPage({ api }: { api: Api }) {
   );
 }
 
+const STATE_WORDS: Record<StageState, string> = {
+  pending: "to do",
+  running: "running",
+  done: "done",
+  waiting: "needs you",
+  failed: "failed",
+  skipped: "skipped",
+};
+
 export function Pipeline({ view }: { view: JobView }) {
   return (
     <ol className="pipeline">
       {STAGES.map((s) => (
-        <li key={s} className={`stage ${view.stages[s]}`}>
-          {LABELS[s] ?? s}
+        <li key={s} className={`stage ${view.stages[s]}`} aria-current={view.stages[s] === "running" ? "step" : undefined}>
+          {STAGE_NAMES[s]} <span className="state">{STATE_WORDS[view.stages[s]]}</span>
         </li>
       ))}
     </ol>
   );
 }
 
+/** One sentence for where the job stands, announced to screen readers as it changes. */
+function standing(view: JobView, queued: boolean): string {
+  if (queued) return "Waiting its turn: another job runs first.";
+  if (view.phase === "done") return "Done. The report is below.";
+  if (view.phase === "failed") return "The job stopped.";
+  if (view.phase === "awaiting_confirmation") return "Waiting for your review of the roles and metrics.";
+  const running = STAGES.find((s) => view.stages[s] === "running");
+  if (!running) return "Starting…";
+  return `${STAGE_NAMES[running]}…${view.message ? ` ${view.message}` : ""}`;
+}
+
+/** How often a waiting job's status is asked: its stream says nothing until it starts. */
+const QUEUE_POLL_MS = 2000;
+
 export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
-  const [view, dispatch] = useReducer(reduce, undefined, initialView);
+  const [events, dispatch] = useReducer(reduce, undefined, initialView);
+  const [queued, setQueued] = useState(false);
+  const [files, setFiles] = useState<readonly string[]>([]);
+  const view = queued ? queuedView(events) : events;
   const [html, setHtml] = useState<string>();
   const [round, setRound] = useState(0);
   // A stream or report that fails is shown, not swallowed: a frozen all-pending pipeline says nothing.
   const [failure, setFailure] = useState<unknown>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` re-opens the event stream after a confirmation resumes the job
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` re-opens the event stream after a confirmation or resume
   useEffect(() => {
     const ctl = new AbortController();
     setFailure(undefined);
@@ -190,34 +234,87 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
         ctl.signal,
       )
       .then(
-        // A stream that closes before the job reaches a stopping point would leave the page "running" forever.
-        () => {
-          if (!ended && !ctl.signal.aborted)
-            setFailure(new Error("The event stream ended before the job finished. Reload to follow it again."));
+        // A stream that closes before the job reaches a stopping point would leave the page "running" forever: an
+        // interrupted job (the engine restarted) says so in its status.
+        async () => {
+          if (ctl.signal.aborted) return;
+          const status = await api.status(jobId);
+          if (status.status === "failed" && status.error)
+            dispatch({
+              type: "failed",
+              job_id: jobId,
+              // Not from the job's history (nothing was logged), so a replay rule never hides it.
+              seq: -1,
+              at: status.updated_at,
+              error: status.error,
+            });
+          else if (!ended) setFailure(new Error("The event stream ended before the job finished. Reload to follow it again."));
         },
         (err: unknown) => {
           if (!ctl.signal.aborted) setFailure(err);
         },
-      );
+      )
+      .catch(setFailure);
     return () => ctl.abort();
   }, [api, jobId, round]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks again after a confirmation or resume
+  useEffect(() => {
+    let left = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async () => {
+      const waiting = (await api.status(jobId)).status === "queued";
+      if (left) return;
+      setQueued(waiting);
+      if (waiting) timer = setTimeout(() => ask().catch(setFailure), QUEUE_POLL_MS);
+    };
+    ask().catch(setFailure);
+    return () => {
+      left = true;
+      clearTimeout(timer);
+    };
+  }, [api, jobId, round]);
+  useEffect(() => {
+    // Only the heading's name: without it the page shows the job id.
+    api.jobs().then(
+      (jobs) => setFiles(jobs.find((j) => j.job_id === jobId)?.files ?? []),
+      () => setFiles([]),
+    );
+  }, [api, jobId]);
   useEffect(() => {
     if (view.phase === "done") api.reportHtml(jobId).then(setHtml, setFailure);
   }, [api, jobId, view.phase]);
+  /** The job runs on: the view starts again from the events, which the new stream replays. */
+  const again = useCallback(() => {
+    dispatch({ type: "continued" });
+    setRound((r) => r + 1);
+  }, []);
   return (
     <section>
-      <h1>Job {jobId}</h1>
+      <h1>{files.length ? files.join(", ") : `Job ${jobId}`}</h1>
+      {files.length ? <p className="muted">{jobId}</p> : null}
       <Pipeline view={view} />
-      {view.message && view.phase === "running" ? <p className="muted">{view.message}</p> : null}
+      <p className="muted" role="status">
+        {standing(view, queued)}
+      </p>
       {view.warnings.map((w) => (
         <p key={w} className="warning">
           {w}
         </p>
       ))}
-      {view.phase === "failed" ? <p className="error">{view.error}</p> : null}
+      {view.phase === "failed" ? (
+        <p className="error" role="alert">
+          {view.error}
+        </p>
+      ) : null}
       {failure ? <Failure error={failure} /> : null}
-      {view.phase === "awaiting_confirmation" ? <MetricsForm api={api} jobId={jobId} onConfirmed={() => setRound((r) => r + 1)} /> : null}
-      {html ? <iframe title="report" className="report" srcDoc={html} sandbox="allow-scripts" /> : null}
+      {view.phase === "awaiting_confirmation" ? <MetricsForm api={api} jobId={jobId} onConfirmed={again} /> : null}
+      {view.phase !== "running" ? <JobActions api={api} jobId={jobId} failed={view.phase === "failed"} onResumed={again} /> : null}
+      {view.phase === "done" && html ? (
+        <>
+          <AskBox api={api} jobId={jobId} />
+          <ReportView html={html} jobId={jobId} />
+        </>
+      ) : null}
     </section>
   );
 }
@@ -267,11 +364,16 @@ export function MetricsForm({ api, jobId, onConfirmed }: { api: Api; jobId: stri
   };
   const confirm = async (e: FormEvent) => {
     e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
     try {
       await api.confirm(jobId, `${yaml.trimEnd()}\n${rolesBlock(posted, model)}`);
+      // Stays busy: the page moves on and takes this form away.
       onConfirmed();
     } catch (err) {
       setError(errorText(err));
+      setBusy(false);
     }
   };
   if (loadError) return <Failure error={loadError} />;
@@ -285,43 +387,45 @@ export function MetricsForm({ api, jobId, onConfirmed }: { api: Api; jobId: stri
       </p>
       <h3>Column roles</h3>
       {rows.length ? (
-        <table className="roles">
-          <thead>
-            <tr>
-              <th>Column</th>
-              <th>Role</th>
-              <th>Status</th>
-              <th>Evidence</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => {
-              const key = `${r.table}/${r.column}`;
-              return (
-                <tr key={key}>
-                  <td>
-                    {r.table}.{r.label}
-                  </td>
-                  <td>
-                    <select
-                      aria-label={`Role of ${r.table}.${r.label}`}
-                      value={roles[key] ?? r.role}
-                      onChange={(e) => setRoles({ ...roles, [key]: e.target.value })}
-                    >
-                      {data.vocabulary.map((v) => (
-                        <option key={v} value={v}>
-                          {v}
-                        </option>
-                      ))}
-                    </select>
-                  </td>
-                  <td>{r.status}</td>
-                  <td>{r.evidence.join("; ")}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="scroll">
+          <table className="roles">
+            <thead>
+              <tr>
+                <th>Column</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Evidence</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const key = `${r.table}/${r.column}`;
+                return (
+                  <tr key={key}>
+                    <td>
+                      {r.table}.{r.label}
+                    </td>
+                    <td>
+                      <select
+                        aria-label={`Role of ${r.table}.${r.label}`}
+                        value={roles[key] ?? r.role}
+                        onChange={(e) => setRoles({ ...roles, [key]: e.target.value })}
+                      >
+                        {data.vocabulary.map((v) => (
+                          <option key={v} value={v}>
+                            {v}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>{r.status}</td>
+                    <td>{r.evidence.join("; ")}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       ) : (
         <p className="muted">No column has a role.</p>
       )}
@@ -361,11 +465,21 @@ export function MetricsForm({ api, jobId, onConfirmed }: { api: Api; jobId: stri
           <li key={m.id}>{m.text}</li>
         ))}
       </ul>
-      <textarea value={yaml} onChange={(e) => setYaml(e.target.value)} rows={18} spellCheck={false} />
-      <button type="submit" disabled={dirty}>
-        Confirm and continue
+      <textarea
+        aria-label="Metric definitions (YAML)"
+        value={yaml}
+        onChange={(e) => setYaml(e.target.value)}
+        rows={18}
+        spellCheck={false}
+      />
+      <button type="submit" disabled={dirty || busy} aria-busy={busy}>
+        {busy ? "Working…" : "Confirm and continue"}
       </button>
-      {error ? <p className="error">{error}</p> : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
     </form>
   );
 }
