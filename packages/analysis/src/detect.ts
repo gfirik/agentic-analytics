@@ -93,10 +93,14 @@ export function detectInsights(input: DetectInput): Detected {
   }
   for (const [metric, back] of oneOffs) {
     const label = defs.find((d) => d.id === metric)?.label ?? metric;
-    for (const [at, spike] of back)
+    for (const [at, spike] of back) {
+      // A spike that comes every year is said to be seasonal, not a one-off.
+      const s = series.get(metric)?.series;
+      if (s && seasonalMatch(s, spike, grain)) continue;
       openQuestions.push(
         `"${label}" in ${at} went back to about its level before ${spike}, so ${spike} is treated as a one-off and the move back is not reported as a finding.`,
       );
+    }
   }
   for (const [metric, dims] of members) {
     const total = series.get(metric)?.series;
@@ -142,8 +146,8 @@ export function detectInsights(input: DetectInput): Detected {
       let changes = list
         .filter((m) => !isOther(m))
         .flatMap((m) => {
-          const pc = periodChange(m, grain);
-          const undone = pc && spike !== undefined && periodOf(pc.roles.before) === spike && backToLevel(m, pc.period);
+          const pc = periodChange(m, grain, undefined, spike === undefined ? undefined : previous);
+          const undone = pc && spike !== undefined && backToLevel(m, pc.period);
           return pc && !undone ? [pc] : [];
         });
       // A large dimension (hundreds of products) is narrowed to the members that moved the most, never skipped.

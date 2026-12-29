@@ -1,8 +1,9 @@
 // Table-region detection (docs/specs/ingestion-and-profiling.md §3). Real sheets hold titles, notes,
 // several tables, spacer rows, merged headers and totals; this turns a cell grid into clean tables.
 import { addr, colLetter, rangeA1 } from "./a1.ts";
+import { periodLabel } from "./months.ts";
 import { pivot } from "./pivot.ts";
-import { rowLabel, totalFlags, totalLabel } from "./totals.ts";
+import { rowTotal, totalFlags, totalLabel } from "./totals.ts";
 import type { Cell, TableCheck, TableColumn, TableRow } from "./types.ts";
 
 export interface Grid {
@@ -212,7 +213,11 @@ function stringy(view: View, r: number, b: Box): boolean {
   // Three or more date cells over a row with none are month headers, not data.
   const isDate = (row: number) => cols(b.c0, b.c1).filter((c) => view.cell(row, c)?.t === "d").length;
   const months = isDate(r) >= 3 && isDate(r + 1) === 0 ? isDate(r) : 0;
-  const strings = cols(b.c0, b.c1).filter((c) => isString(view.cell(r, c))).length + months;
+  // A year over month names ("2026" over "Jan | Feb | Mar") is a header too, though Excel stores it as a number.
+  const isYear = (c: number) => /^(?:19|20)\d\d$/.test(String(view.cell(r, c)?.v ?? ""));
+  const overMonths = cols(b.c0, b.c1).filter((c) => periodLabel(String(view.cell(r + 1, c)?.v ?? ""))).length >= 3;
+  const years = overMonths ? cols(b.c0, b.c1).filter((c) => view.cell(r, c)?.t === "n" && isYear(c)).length : 0;
+  const strings = cols(b.c0, b.c1).filter((c) => isString(view.cell(r, c))).length + months + years;
   return strings >= 2 && strings / occ >= 0.6;
 }
 
@@ -282,7 +287,7 @@ function titleRows(view: View, b: Box, all: readonly number[], options: DetectOp
  */
 function qualifies(view: View, l: Layout): boolean {
   if (l.dataRows.length < MIN_DATA_ROWS) return false;
-  const detail = l.dataRows.filter((r) => totalLabel(rowLabel(l.cols.map((c) => view.cell(r, c))) ?? "") !== "yes");
+  const detail = l.dataRows.filter((r) => !["yes", "likely"].includes(rowTotal(l.cols.map((c) => view.cell(r, c))).verdict));
   const consistent = l.cols.filter((c) => {
     const types = detail.filter((r) => view.occupied(r, c)).map((r) => view.cell(r, c)?.t ?? "z");
     if (!types.length) return false;

@@ -60,7 +60,7 @@ The newest period has no next neighbour, so it is never judged seasonal: a drop 
 |---|---|---|
 | `period_change.v1` | Latest period vs baseline per metric and per dimension member | Δ, Δ%, materiality test |
 | `trend.v1` | Sustained direction | Theil–Sen slope + Mann–Kendall test (p < 0.05) |
-| `trend_break.v1` | Level shift | Best single split minimizing within-segment SSE; ≥ 3 points per side; mean difference > noise band; only splits whose first period after moved the same way as the level; with 8+ points the split must also fit better than one straight line |
+| `trend_break.v1` | Level shift | Best single split minimizing within-segment SSE; ≥ 3 points per side; mean difference > noise band; only splits whose first period after moved the same way as the level; with 8+ points the split must also fit better than one straight line; the medians of the two sides must differ by more than the band too, so one spike is not a shift |
 | `anomaly.v1` | Unusual period | Robust z of the change vs the series' other changes > 3.5, with the change also ≥ 5% and ≥ 1% of the mean |
 | `top_contributors.v1` | Which members drove a material change | Additive contribution (§4.1) |
 | `concentration.v1` | Dependence on few customers or products | Top-1 share ≥ 30% or HHI ≥ 0.25 |
@@ -73,7 +73,7 @@ The newest period has no next neighbour, so it is never judged seasonal: a drop 
 
 **Flat series.** The robust z divides by 1.4826 × MAD of the other changes. When that MAD is 0, the scale is 1.2533 × their mean absolute deviation from the median. When that is 0 too, any change that differs from them and passes the 5% and 1% tests is an anomaly, with medium confidence and no `robust_z` fact (no finite score exists).
 
-**One-off spikes.** When a period is an anomaly, the next one is an anomaly the other way, and the next value is within 8% of the value before the first, the move back is not a finding. No whole-metric finding compares that period with the spike, members are compared with the period before the spike, and a member that only went back is not reported. An open question says so.
+**One-off spikes.** When a period is an anomaly, the next one is an anomaly the other way, and the next value is within 8% of the value before the first, the move back is not a finding. No whole-metric finding compares that period with the spike, members are compared with the period before the spike, and a member that only went back is not reported. An open question says so, unless the spike comes every year: that one is said to be seasonal.
 
 **Year over year.** A whole-metric `period_change.v1`, `ratio_shift.v1`, `trend_break.v1` or `anomaly.v1` finding also states `yoy_change` (`delta`: its period minus the same period a year earlier) and, on a positive base, `yoy_change_pct` (`pct_change`). They are left out for members, at week and day grain, when the year-ago period has no value or is flagged by profiling, and when the finding is already measured against it.
 

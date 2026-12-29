@@ -1,6 +1,6 @@
 // Months (or quarters) across the columns → one row per label and period (ingestion spec §3.5).
 import { isUzbekMonth, type PeriodLabel, periodLabel } from "./months.ts";
-import { decimalMajority, parseNumber } from "./numbers.ts";
+import { columnDecimal, parseNumber } from "./numbers.ts";
 import { totalLabel } from "./totals.ts";
 import type { Cell, TableCheck, TableColumn, TableRow } from "./types.ts";
 
@@ -65,10 +65,14 @@ function periodColumns(headers: readonly (readonly (Cell | undefined)[])[]): Per
   return months.length >= MIN_PERIODS ? months : kept;
 }
 
+const FULL_DATE = /(?<!\d)(?:\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})(?!\d)/g;
+
 /** The one year the titles and headers name, if the months that lack a year run forward inside it. */
 function sharedYear(input: PivotInput, periods: readonly Period[]): number | undefined {
-  const headerText = input.headers.flatMap((h) => h.map((c) => (c?.t === "s" ? String(c.v) : "")));
-  const years = new Set([...input.notes, ...headerText].flatMap((t) => t.match(/(?<!\d)20\d{2}(?!\d)/g) ?? []));
+  const headerText = input.headers.flatMap((h) => h.map((c) => (c?.t === "s" || c?.t === "n" ? String(c.v) : "")));
+  // One full date in a title is when the file was printed, not what it covers; two are the period it covers.
+  const said = [...input.notes, ...headerText].map((t) => ((t.match(FULL_DATE) ?? []).length === 1 ? t.replace(FULL_DATE, " ") : t));
+  const years = new Set(said.flatMap((t) => t.match(/(?<!\d)20\d{2}(?!\d)/g) ?? []));
   const months = periods.filter((p) => p.year === undefined).map((p) => p.month);
   const forward = months.every((m, i) => m !== undefined && (i === 0 || m > (months[i - 1] ?? 0)));
   return years.size === 1 && forward ? Number([...years][0]) : undefined;
@@ -81,8 +85,9 @@ const periodCell = (p: Period, year: number | undefined): Cell => {
 
 /** The cells' amounts, text written in the sheet's own number style included; anything else counts as nothing. */
 function amounts(rows: readonly (readonly (Cell | undefined)[])[]): number[][] {
-  const texts = rows.flatMap((r) => r.flatMap((c) => (typeof c?.v === "string" ? [c.v] : [])));
-  const decimal = decimalMajority(texts);
+  const { decimal } = columnDecimal(
+    rows.flatMap((r) => r.flatMap((c) => (c?.v === null || c === undefined ? [] : [typeof c.v === "number" ? c.v : String(c.v)]))),
+  );
   return rows.map((r) =>
     r.map((c) => (typeof c?.v === "number" ? c.v : typeof c?.v === "string" ? (parseNumber(c.v, decimal)?.value ?? 0) : 0)),
   );
@@ -125,11 +130,16 @@ function parents(rs: readonly (readonly number[])[]): number[] | undefined {
   return groups >= 2 ? out : undefined;
 }
 
+/** Every row is followed by one with the same figures: parents with a single child each. */
+const inPairs = (rs: readonly (readonly number[])[]): boolean =>
+  rs.length >= 4 && rs.length % 2 === 0 && rs.every((r, i) => i % 2 === 1 || r.every((v, j) => v === rs[i + 1]?.[j]));
+
 /**
- * Some row is the sum of the two or more rows under it: subtotals that could not be told apart from detail. A row with
- * the same figure every month is skipped, since flat fees add up by chance.
+ * Some row is the sum of the two or more rows under it, or the rows come in equal pairs: subtotals that could not be
+ * told apart from detail. A row with the same figure every month is skipped, since flat fees add up by chance.
  */
 function hasSubtotals(rs: readonly (readonly number[])[]): boolean {
+  if (inPairs(rs) && rs.some((r) => r.some((v) => v !== r[0]))) return true;
   const positive = noNegatives(rs);
   return rs.some((p, i) => p.some((v) => v !== p[0]) && (childrenEnd(rs, i, positive) ?? 0) - i > 2);
 }

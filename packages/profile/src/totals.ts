@@ -6,7 +6,7 @@ import type { ColumnIssue } from "./normalize.ts";
 
 /** Columns whose total row is not the sum of the rows: rates, prices, averages, balances, numbers that label. */
 const NOT_ADDITIVE =
-  /price|rate|percent|share|avg|average|balance|year|code|\bid\b|№|%|цена|курс|средн|остат|доля|процент|код|год|narx|qoldiq|o'?rtacha|ulush|yil/i;
+  /price|unit[ _]?cost|(?<!\p{L})per(?!\p{L})|за\s+(?:ед|шт)|rate|percent|share|avg|average|balance|year|code|\bid\b|№|%|цена|курс|средн|остат|доля|процент|код|год|narx|qoldiq|o'?rtacha|ulush|yil/iu;
 const ADDITIVE_TYPES = new Set(["integer", "decimal", "currency"]);
 const MAX_ISSUES = 3;
 

@@ -35,6 +35,8 @@ export function detectCurrency(raw: string): string | undefined {
  * ("0,500") or its thousands are already set off by spaces ("1 234,000"): then it is the decimal one.
  */
 export function decimalEvidence(raw: string): DecimalSeparator | undefined {
+  // "Smith, John" and "5 kg, green" are not numbers, whatever marks they hold.
+  if (!parseNumber(raw, ".") && !parseNumber(raw, ",")) return undefined;
   const s = raw.replace(/[^\d.,]/g, "");
   const lastComma = s.lastIndexOf(",");
   const lastDot = s.lastIndexOf(".");
@@ -61,17 +63,40 @@ export function decimalMajority(samples: readonly string[]): DecimalSeparator | 
 }
 
 /** A value whose one separator is followed by three digits: "12,000" is twelve thousand in one file and twelve in another. */
-const ONE_GROUP = /^[^\d]*[1-9]\d{0,2}[.,](\d{3})(?!\d)[^\d.,]*$/;
+const ONE_GROUP = /^[^\d]*[1-9]\d{0,2}([.,])(\d{3})(?!\d)[^\d.,]*$/;
+
+export interface ColumnDecimal {
+  readonly decimal: DecimalSeparator;
+  /** Nothing in the file settles whether the separators set off thousands or decimals; they are read as thousands. */
+  readonly doubt: boolean;
+}
 
 /**
- * Whether a column with no evidence of its own reads two ways. Thousands grouping leaves values under a thousand
- * without a separator, so only a column where every value has one is in doubt: a count column, or any column whose
- * values all end in ",000" and name no currency.
+ * How a column writes its numbers: its own evidence, else the table's (`fallback`). With neither, a column whose every
+ * separator is followed by three digits could be read two ways. A comma is thousands, and said so when the values
+ * read as naturally either way (a count, or all of them ending in ",000"). A dot is thousands in an amount or a count,
+ * when all end in ".000", or beside plain whole numbers ("1.200" and "950"), and always said so.
  */
-export function ambiguousThousands(samples: readonly string[], isCount: boolean): boolean {
-  const groups = samples.map((s) => ONE_GROUP.exec(s)?.[1]);
-  if (!samples.length || groups.some((g) => g === undefined)) return false;
-  return isCount || (groups.every((g) => g === "000") && !samples.some((s) => detectCurrency(s)));
+export function columnDecimal(
+  cells: readonly (string | number)[],
+  o: { readonly fallback?: DecimalSeparator | undefined; readonly isCount?: boolean; readonly isMoney?: boolean } = {},
+): ColumnDecimal {
+  const texts = cells.filter((c): c is string => typeof c === "string");
+  const known = decimalMajority(texts) ?? o.fallback;
+  if (known) return { decimal: known, doubt: false };
+  const marked = texts.filter((t) => /\d[.,]\d/.test(t));
+  const groups = marked.map((t) => ONE_GROUP.exec(t));
+  const plain = { decimal: ".", doubt: false } as const;
+  if (!marked.length || groups.some((g) => !g)) return plain;
+  const zeros = groups.every((g) => g?.[2] === "000");
+  if (groups.every((g) => g?.[1] === ",")) {
+    // Grouping leaves values under a thousand without a mark, so a column that has some is not in doubt.
+    const all = marked.length === cells.length;
+    return { decimal: ".", doubt: all && (o.isCount === true || (zeros && !marked.some((t) => detectCurrency(t)))) };
+  }
+  const others = cells.filter((c) => !marked.includes(String(c)));
+  const wholes = others.length > 0 && others.every((c) => Number.isInteger(typeof c === "number" ? c : parseNumber(c)?.value));
+  return o.isCount || o.isMoney || zeros || wholes ? { decimal: ",", doubt: true } : plain;
 }
 
 export function parseNumber(raw: string, decimal: DecimalSeparator = "."): ParsedNumber | undefined {

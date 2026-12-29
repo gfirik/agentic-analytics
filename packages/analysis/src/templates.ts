@@ -67,11 +67,15 @@ function baselineRef(s: Series, b: Baseline, calcs: Calc[]): Ref {
 
 // ── period_change.v1 ───────────────────────────────────────────────────────────────────────────────────────
 
-/** Latest period vs its baseline (spec §2): Δ, Δ%, and the three-part materiality test. */
-export function periodChange(s: Series, grain: Grain = "month", minPct = 5): Insight | undefined {
+/** Latest period vs its baseline (spec §2), or vs `against` when the period before is a one-off: Δ, Δ%, and the three-part materiality test. */
+export function periodChange(s: Series, grain: Grain = "month", minPct = 5, against?: string): Insight | undefined {
   const i = s.points.length - 1;
   const last = s.points[i];
-  const base = chooseBaseline(s.points, i, grain);
+  const fixed = s.points.find((p) => p.period === against);
+  const base: Baseline | undefined =
+    fixed && Number.isFinite(fixed.value)
+      ? { method: "previous_period", value: fixed.value, periods: [fixed.period] }
+      : chooseBaseline(s.points, i, grain);
   if (!last || !base || !Number.isFinite(last.value)) return undefined;
   const calcs: Calc[] = [];
   const before = baselineRef(s, base, calcs);
@@ -218,7 +222,11 @@ export function trendBreak(s: Series, minPct = 5): Insight | { readonly skipped:
   const band = noiseBand(pts, best);
   const shiftPct = meanBefore.value !== 0 ? (shift.value / meanBefore.value) * 100 : Number.NaN;
   const beatsLine = pts.length < LINE_TEST_PERIODS || bestSse < lineSse(pts.map((p) => p.value));
-  const material = dated.length > 0 && beatsLine && band !== undefined && Math.abs(shift.value) > band && Math.abs(shiftPct) >= minPct;
+  // One spike lifts a segment's mean but not its median: a level that shifted moves both.
+  const typical = median(right.map((p) => p.value)) - median(left.map((p) => p.value));
+  const standing = Math.sign(typical) === Math.sign(shift.value) && band !== undefined && Math.abs(typical) > band;
+  const material =
+    dated.length > 0 && standing && beatsLine && band !== undefined && Math.abs(shift.value) > band && Math.abs(shiftPct) >= minPct;
   return {
     template: "trend_break.v1",
     series: s.id,

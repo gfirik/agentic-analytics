@@ -5,7 +5,7 @@ import { chooseBaseline } from "../src/baselines.ts";
 import { insightChange } from "../src/rank.ts";
 import { planRow } from "../src/scorecard.ts";
 import { lineSse, outlierZ } from "../src/stats.ts";
-import { anomalies, backToLevel, type Insight, mixShift, newLost, trendBreak, withYoy } from "../src/templates.ts";
+import { anomalies, backToLevel, type Insight, mixShift, newLost, periodChange, trendBreak, withYoy } from "../src/templates.ts";
 import type { Series } from "../src/types.ts";
 import { shiftPeriod, yearAgoPoint } from "../src/windows.ts";
 
@@ -117,6 +117,23 @@ describe("anomaly.v1: percent, one-off spikes and flat series", () => {
 
   it("an even ramp has no unusual step, float noise included", () => {
     expect(list(anomalies(series([1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6])))).toEqual([]);
+  });
+});
+
+describe("one spike near the end", () => {
+  it("is not a level shift: the usual level on both sides is the same", () => {
+    const r = trendBreak(series([100, 102, 99, 101, 100, 103, 98, 101, 100, 400, 101, 99]));
+    expect("skipped" in r ? false : r.material).toBe(false);
+    // The same size of move that stays is one.
+    expect(one(trendBreak(series([100, 102, 99, 101, 100, 103, 98, 101, 100, 400, 401, 399]))).material).toBe(true);
+  });
+
+  it("a member is compared with the period before the spike when one is given", () => {
+    const s = series([4000, 4100, 3900, 4000, 9000, 3300]);
+    expect(calc(periodChange(s), "change")).toBe(-5700); // against the spike
+    const i = periodChange(s, "month", 5, "2025-04");
+    expect(calc(i, "change")).toBe(-700); // 3,300 − 4,000
+    expect(i?.roles.before).toEqual({ kind: "point", series: "revenue", period: "2025-04" });
   });
 });
 

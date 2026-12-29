@@ -7,7 +7,8 @@ export { sha256Hex } from "./hash.ts";
 export { DEFAULT_LIMITS, type IngestLimits, type IngestOptions, ingest } from "./ingest.ts";
 export { century, monthNumber, type PeriodLabel, periodLabel } from "./months.ts";
 export {
-  ambiguousThousands,
+  type ColumnDecimal,
+  columnDecimal,
   type DecimalSeparator,
   decimalEvidence,
   decimalMajority,

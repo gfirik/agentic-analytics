@@ -47,6 +47,8 @@ function toCell(raw: string): Cell | undefined {
   const s = raw.trim();
   if (s === "") return undefined;
   // Past fifteen digits a number loses digits (an account or card number), and "10.2026" is a month, not a decimal.
+  // "1.234" stays as written: it is a decimal in one file and over a thousand in another, which its column tells.
+  if (/^-?[1-9]\d{0,2}\.\d{3}$/.test(s)) return { v: s, t: "s" };
   if (/^-?\d+(\.\d+)?$/.test(s) && !/^-?(0\d|\d{16})/.test(s) && !/^1[0-2]\.(19|20)\d\d$/.test(s)) return { v: Number(s), t: "n" };
   return { v: s, t: "s" };
 }

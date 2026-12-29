@@ -1,8 +1,8 @@
 // Column type inference and normalization (docs/specs/ingestion-and-profiling.md §5–6): ingestion's raw
 // cells become typed values (ISO dates, numbers, booleans, trimmed text) plus a `_period` at the job grain.
 import {
-  ambiguousThousands,
   type Cell,
+  columnDecimal,
   type DecimalSeparator,
   decimalMajority,
   detectCurrency,
@@ -92,8 +92,11 @@ const textsOf = (cells: readonly (Cell | undefined)[]): string[] =>
 export function inferColumn(label: string, cells: readonly (Cell | undefined)[], tableDecimal?: DecimalSeparator): Inferred {
   const filled = cells.filter(isFilled);
   const strings = textsOf(cells);
-  const own = decimalMajority(strings);
-  const decimal = own ?? tableDecimal ?? ".";
+  const money = isMoneyHeader(label);
+  const { decimal, doubt: twoWays } = columnDecimal(
+    filled.map((c) => (c.t === "n" ? (c.v as number) : String(c.v).trim())),
+    { fallback: tableDecimal, isCount: COUNT_NAME.test(label), isMoney: money },
+  );
   const share = (n: number) => (filled.length ? n / filled.length : 0);
   if (!filled.length) return { type: "text", decimal, issues: [] };
 
@@ -149,7 +152,6 @@ export function inferColumn(label: string, cells: readonly (Cell | undefined)[],
     const values = numeric.map((p) => p.value);
     // Excel serials in a date-named column.
     // A money header that names its period ("Выручка за месяц") is still money.
-    const money = isMoneyHeader(label);
     if (DATE_HEADER.test(label) && !money && values.every((v) => Number.isInteger(v) && serialToDate(v)))
       return { type: "date", decimal, issues: [] };
     // `year.month` periods in a date-named column.
@@ -169,21 +171,15 @@ export function inferColumn(label: string, cells: readonly (Cell | undefined)[],
       return { type: "id", decimal, issues: [] };
     const formatPercent = filled.some((c) => typeof c.z === "string" && c.z.includes("%"));
     if (formatPercent || numeric.some((p) => p.percent)) return { type: "percent", decimal, issues: [] };
-    const doubt: Inferred["issues"] =
-      !own &&
-      !tableDecimal &&
-      ambiguousThousands(
-        filled.map((c) => String(c.v).trim()),
-        COUNT_NAME.test(label),
-      )
-        ? [
-            {
-              kind: "ambiguous_number",
-              severity: "medium",
-              message: `values such as "${strings[0]}" could use the separator for thousands or for decimals and nothing in the file decides; read as thousands`,
-            },
-          ]
-        : [];
+    const doubt: Inferred["issues"] = twoWays
+      ? [
+          {
+            kind: "ambiguous_number",
+            severity: "medium",
+            message: `values such as "${strings.find((v) => /[.,]/.test(v)) ?? ""}" could use the separator for thousands or for decimals and nothing in the file decides; read as thousands`,
+          },
+        ]
+      : [];
     const currencies = new Set<string>();
     for (const p of numeric) if (p.currency) currencies.add(p.currency);
     for (const c of filled) {
