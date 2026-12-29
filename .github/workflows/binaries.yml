@@ -11,6 +11,8 @@ on:
       - apps/cli/src/standalone.ts
       - evals/runner/**
       - apps/cli/src/main.ts
+      - apps/cli/src/eval-command.ts
+      - apps/cli/src/runtime.ts
       - .github/workflows/binaries.yml
       - .github/workflows/release.yml
       - package.json

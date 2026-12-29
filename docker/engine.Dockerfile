@@ -11,7 +11,6 @@ COPY evals ./evals
 RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run --filter @agentic-analytics/viewer build
-ENV DATA_DIR=/data
 ENV AA_JOBS_DIR=/data/jobs
 VOLUME ["/data"]
 EXPOSE 8080
