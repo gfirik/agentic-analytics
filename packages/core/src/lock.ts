@@ -45,11 +45,15 @@ function alive(pid: number): boolean {
   }
 }
 
-/** The process's start time in clock ticks since boot, where the system tells it (Linux); else undefined. */
+/**
+ * The process's start time in clock ticks since boot, where the system tells it (Linux); else undefined. A process that
+ * has ended and waits for its parent to notice ("Z", "X") has no start time left: "ended".
+ */
 function startOf(pid: number): string | undefined {
   try {
     // The name, in brackets, may hold spaces: the fields are counted after it. Start time is the 22nd of all.
-    return readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1)?.split(" ")[19];
+    const fields = readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1)?.split(" ");
+    return /^[ZX]/.test(fields?.[0] ?? "") ? "ended" : fields?.[19];
   } catch {
     return undefined;
   }
@@ -74,11 +78,14 @@ export function lockOwner(dir: string, o: LockOptions = {}): LockOwner | undefin
   const owner = { pid: lock.pid, host: lock.host };
   if (held.has(lock.token)) return owner;
   if (lock.host === hostname() && (lock.pid === process.pid || !alive(lock.pid))) return undefined;
+  const silent = Date.now() - Date.parse(lock.at);
   if (lock.host === hostname() && lock.start !== undefined) {
     const start = startOf(lock.pid);
-    if (start !== undefined) return start === lock.start ? owner : undefined;
+    if (start === lock.start) return owner;
+    // Another process has the pid now. A fresh beat still counts: the holder may be in a container of the same host name.
+    if (start !== undefined) return start !== "ended" && silent < 3 * BEAT_MS ? owner : undefined;
   }
-  return Date.now() - Date.parse(lock.at) < staleMs ? owner : undefined;
+  return silent < staleMs ? owner : undefined;
 }
 
 /** Writes the lock only if there is none; the content is whole from the first moment it can be read. */

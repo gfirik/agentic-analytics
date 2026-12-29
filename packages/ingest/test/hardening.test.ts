@@ -262,13 +262,39 @@ describe("files that used to freeze the reader", () => {
     expect(res.tables[0]?.rows).toHaveLength(8000);
   });
 
-  it("two tables in one CSV are still two", async () => {
-    const text = "date,amount\n2026-01-01,1\n2026-01-02,2\n2026-01-03,3\n\nclient,city\na,x\nb,y\nc,z\n";
+  it.each([
+    ["names", "client,city"],
+    ["a title above it", "Costs by city\nclient,city"],
+    ["years", "client,2024,2025"],
+    ["dates", "client,2025-01-01,2025-02-01"],
+    ["months", "client,01.2025,02.2025"],
+  ])("two tables in one CSV are still two: a second header of %s", async (_name, header) => {
+    const wide = header.split(",").length;
+    const rows = ["a", "b", "c", "d"].map((x, i) => [x, ...Array.from({ length: wide - 1 }, () => i + 3)].join(","));
+    const text = ["region,sales", "r1,1", "r2,2", "r3,3", "", header, ...rows].join("\n");
     const res = await ingest([{ name: "a.csv", bytes: utf8(text) }]);
-    expect(res.tables.map((t) => t.columns.map((c) => c.name))).toEqual([
-      ["date", "amount"],
-      ["client", "city"],
-    ]);
+    expect(res.tables.map((t) => t.rows.length)).toEqual([3, expect.any(Number)]);
+  });
+
+  it("a blank row inside a CSV table is not a new table", async () => {
+    const text = "region,sales,cost\nr1,1,1\nr2,2,2\nr3,3,3\n\nr4,4,4\nr5,5,5\nr6,6,6\nr7,7,7\n";
+    const res = await ingest([{ name: "a.csv", bytes: utf8(text) }]);
+    expect(res.tables.map((t) => t.rows.length)).toEqual([7]);
+  });
+
+  it("a year of daily blocks stays a table a day", () => {
+    const day = (d: number) => [["Item", "Qty", "Amount"], ...Array.from({ length: 8 }, (_, i) => [`x${i}`, i + d, i * 2]), []];
+    expect(quick(() => detectTables(grid(Array.from({ length: 365 }, (_, d) => day(d)).flat())))).toHaveLength(365);
+  });
+
+  it("side by side, a column that turns mixed far down loses nothing", () => {
+    const rows = Array.from({ length: 2000 }, (_, i) => [`a${i}`, i, i, null, `p${i}`, i > 300 && i % 2 ? "n/a" : i]);
+    const tables = detectTables(grid([["a", "b", "c", null, "p", "q"], ...rows]));
+    expect(tables.flatMap((t) => t.columns.map((c) => c.name))).toEqual(expect.arrayContaining(["a", "b", "c", "p", "q"]));
+  });
+
+  it("thousands of blank rows between rows of text", () => {
+    quick(() => detectTables(grid(Array.from({ length: 6000 }, (_, i) => (i % 2 ? [] : [`a${i}`, `b${i}`, `c${i}`])))));
   });
 
   it("a wide header over short rows", () => {

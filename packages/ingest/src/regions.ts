@@ -123,8 +123,9 @@ export function hasShortTable(grid: Grid, options: DetectOptions = {}): boolean 
 export function detectTables(grid: Grid, options: DetectOptions = {}): DetectedTable[] {
   const view = new View(grid);
   const out: DetectedTable[] = [];
+  const room = roomFor(view);
   for (const box of components(view)) {
-    for (const part of split(view, box, options)) {
+    for (const part of split(view, box, options, room)) {
       const layout = analyze(view, part, options);
       if (layout && qualifies(view, layout)) out.push(build(view, layout));
     }
@@ -182,50 +183,73 @@ function trim(view: View, b: Box): Box | undefined {
  * column or repeated header names to the right, or its own header row below. A blank spacer column or row
  * inside one table fails those tests and stays joined.
  */
-function split(view: View, box: Box, options: DetectOptions, room = { tables: MAX_SPLITS }): Box[] {
+function split(view: View, box: Box, options: DetectOptions, room: Room): Box[] {
   const b = trim(view, box);
   if (!b) return [];
   const table = (x: Box) => {
-    const layout = analyze(view, { ...x, r1: Math.min(x.r1, x.r0 + SAMPLE_ROWS - 1) }, options);
+    room.cells -= (x.r1 - x.r0 + 1) * (x.c1 - x.c0 + 1);
+    const layout = analyze(view, x, options);
     return layout && qualifies(view, layout) ? layout : undefined;
   };
-  const both = (one: Box, two: Box) => {
-    room.tables--;
-    return [...split(view, one, options, room), ...split(view, two, options, room)];
-  };
-  for (let c = b.c0 + 1; c < b.c1 && room.tables > 0; c++) {
+  for (let c = b.c0 + 1; c < b.c1 && room.cells > 0; c++) {
     if (someRow(b, (r) => view.occupied(r, c))) continue;
     const left = trim(view, { ...b, c1: c - 1 });
     const right = trim(view, { ...b, c0: c + 1 });
     if (!left || !right) continue;
     const L = table(left);
     const R = L && table(right);
-    if (L && R && startsNewTable(view, L, R)) return both(left, right);
+    if (L && R && startsNewTable(view, L, R)) return [...split(view, left, options, room), ...split(view, right, options, room)];
   }
-  for (let r = b.r0 + 1; r < b.r1 && room.tables > 0; r++) {
-    if (occupiedCount(view, r, b) || (options.headerFirstRow && !namesOnly(view, r + 1, b))) continue;
-    const bottom = trim(view, { ...b, r0: r + 1 });
-    const B = bottom && table(bottom);
-    if (!bottom || !B?.headerRows.length) continue;
+  for (let r = b.r0 + 1; r < b.r1 && room.cells > 0; r++) {
+    if (occupiedCount(view, r, b) || !headerBelow(view, r, b, options)) continue;
     const top = trim(view, { ...b, r1: r - 1 });
-    if (top && table(top)) return both(top, bottom);
+    const bottom = trim(view, { ...b, r0: r + 1 });
+    if (top && bottom && table(top) && table(bottom)?.headerRows.length)
+      return [...split(view, top, options, room), ...split(view, bottom, options, room)];
   }
   return [b];
 }
-/** Whether two parts are tables is judged on their first rows, so a long file is read once and not once per blank row. */
-const SAMPLE_ROWS = 200;
-/** More separate tables than this in one region are left joined. */
-const MAX_SPLITS = 100;
+
+/**
+ * What looking for separate tables may still cost, in cells read. Each try reads both sides whole, so a file made of
+ * blank rows and headers would be read thousands of times; past the limit the rest of a region stays one table.
+ */
+interface Room {
+  cells: number;
+}
+const roomFor = (view: View): Room => ({ cells: Math.max(4_000_000, 6 * view.nRows * view.nCols) });
 
 const someRow = (b: Box, test: (r: number) => boolean): boolean => {
   for (let r = b.r0; r <= b.r1; r++) if (test(r)) return true;
   return false;
 };
 
-/** In a delimited file every part has a first row; only one of names, with no number or date, starts a new table. */
-function namesOnly(view: View, r: number, b: Box): boolean {
-  const filled = cols(b.c0, Math.min(b.c1, view.lastCol(r))).filter((c) => view.occupied(r, c));
-  return filled.length >= MIN_COLS && filled.every((c) => kindOf(view.cell(r, c)) === "s" && !isDate(view.cell(r, c)));
+/** Titles, header rows and the first data rows of a table fit in this many rows. */
+const HEAD_ROWS = 30;
+
+/** Whether a header follows this blank row, below any titles: a cheap look before both sides are read whole. */
+function headerBelow(view: View, r: number, b: Box, options: DetectOptions): boolean {
+  const head = trim(view, { ...b, r0: r + 1, r1: Math.min(b.r1, r + HEAD_ROWS) });
+  const row = head && analyze(view, head, options)?.headerRows[0];
+  if (row === undefined) return false;
+  // A delimited file has no styles to go by, and its first row always counts as a header.
+  return !options.headerFirstRow || namesRow(view, row, b);
+}
+
+/**
+ * Whether a row of a delimited file reads as names with data under it: text cells, or a text cell and then years, dates
+ * or periods the next row doesn't have. "Latte,4,4" is data, and so is any row with a blank one after it.
+ */
+function namesRow(view: View, r: number, b: Box): boolean {
+  const filled = (row: number) => cols(b.c0, Math.min(b.c1, view.lastCol(row))).filter((c) => view.occupied(row, c));
+  const isText = (c: number) => kindOf(view.cell(r, c)) === "s" && !isPeriod(r, c);
+  const isPeriod = (row: number, c: number) => {
+    const text = String(view.cell(row, c)?.v ?? "").trim();
+    return isDate(view.cell(row, c)) || /^(?:19|20)\d\d$/.test(text) || periodLabel(text) !== undefined;
+  };
+  const [first, ...rest] = filled(r);
+  if (first === undefined || !rest.length || !isText(first) || !filled(r + 1).length) return false;
+  return rest.every((c) => isText(c) || (isPeriod(r, c) && !isPeriod(r + 1, c)));
 }
 
 function startsNewTable(view: View, left: Layout, right: Layout): boolean {
