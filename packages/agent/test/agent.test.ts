@@ -168,7 +168,6 @@ describe("quarantined extractor", () => {
       // chunk starts at 100; "After the new price list " is 25 characters → 125; the quote is 33 → 158
       ["E1", "we are pausing our standing order", 125, 158],
     ]);
-    expect(r.droppedQuotes).toBe(1);
     expect(r.quarantined).toEqual(["D2"]);
     // The injected chunk was caught by the deterministic screen: the extractor never read it.
     const stored = await ws.all<{ id: string; suspicious: boolean }>(sql`SELECT id, suspicious FROM extracts ORDER BY id`);

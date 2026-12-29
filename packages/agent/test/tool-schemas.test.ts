@@ -4,10 +4,7 @@ import { Budget, buildTools, type OpenQuestionDraft, relinkQuestions, type ToolC
 
 describe("search_documents input", () => {
   // The schema is checked before a tool runs, so a context the tool never touches is enough for these.
-  const tools = buildTools(
-    { found: { extracts: [], quarantined: [], questions: [], scenarios: [] } } as unknown as ToolContext,
-    new Budget(50, 50),
-  );
+  const tools = buildTools({ found: { extracts: [], quarantined: [], questions: [] } } as unknown as ToolContext, new Budget(50, 50));
   const search = tools.search_documents as {
     inputSchema: { safeParse(v: unknown): { success: boolean } };
     execute(i: unknown): Promise<Record<string, unknown>>;

@@ -21,6 +21,12 @@ const CAUSAL: readonly [RegExp, string][] = [
   [/\btriggered\b/gi, "preceded"],
   [/\btriggers\b/gi, "precedes"],
   [/\bbecause\b/gi, "around the time"],
+  [/\bon the back of\b/gi, "alongside"],
+  [/\bthanks to\b/gi, "alongside"],
+  [/\bowing to\b/gi, "alongside"],
+  [/\bon account of\b/gi, "alongside"],
+  [/\bas a consequence of\b/gi, "alongside"],
+  [/\b(?:prompted|sparked|fuell?ed)\b/gi, "preceded"],
   [/из-за/gi, "одновременно с"],
   [/благодаря/gi, "одновременно с"],
   [/стал[оаи]? причиной/gi, "совпало с"],
@@ -36,15 +42,26 @@ const CAUSAL: readonly [RegExp, string][] = [
   [/\bnatijasida\b/gi, "bilan bir vaqtda"],
 ];
 
+/** Quotations are someone else's words: causal wording inside them is neither judged nor rewritten. */
+const QUOTED = /(“[^”]*”|"[^"]*")/;
+
+/** Applies `f` to the text outside quotations. */
+const outside = (text: string, f: (part: string) => string): string =>
+  text
+    .split(QUOTED)
+    .map((part, i) => (i % 2 ? part : f(part)))
+    .join("");
+
 export function isCausal(text: string): boolean {
-  return CAUSAL.some(([re]) => {
-    re.lastIndex = 0;
-    return re.test(text);
-  });
+  const parts = text.split(QUOTED).filter((_, i) => i % 2 === 0);
+  return CAUSAL.some(([re]) =>
+    parts.some((part) => {
+      re.lastIndex = 0;
+      return re.test(part);
+    }),
+  );
 }
 
 export function rewriteCorrelational(text: string): string {
-  let t = text;
-  for (const [re, to] of CAUSAL) t = t.replace(re, to);
-  return t;
+  return outside(text, (part) => CAUSAL.reduce((t, [re, to]) => t.replace(re, to), part));
 }

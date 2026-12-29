@@ -33,15 +33,7 @@ import {
 } from "@agentic-analytics/agent";
 import { analyzeJob, loadAnalysis, readFacts, type StoredInsight } from "@agentic-analytics/analysis";
 import { type IngestResult, type InputFile, ingest } from "@agentic-analytics/ingest";
-import {
-  draftMetrics,
-  draftRecord,
-  type Grain,
-  loadCatalog,
-  parseMetricsYaml,
-  saveMetricDefs,
-  validateMetrics,
-} from "@agentic-analytics/metrics";
+import { draftMetrics, draftRecord, type Grain, loadCatalog, saveMetricDefs } from "@agentic-analytics/metrics";
 import type { ModelClient } from "@agentic-analytics/models";
 import {
   cutoffPeriod,
@@ -64,6 +56,7 @@ import { cleanFileName, MAX_NAME_BYTES } from "./file-name.ts";
 import { CONFIRMED_KEY, currentNotDrafted, currentSemantics, DB, type MetricsOutput, meta, setMeta } from "./jobmeta.ts";
 import { type Logger, silentLogger } from "./log.ts";
 import { type RunResult, runPipeline, type StageContext, type StageDef, StagePause } from "./pipeline.ts";
+import { ENGINE_VERSION } from "./version.ts";
 
 export class JobError extends Error {
   constructor(
@@ -453,7 +446,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
                   },
                 }
               : {}),
-            found: { extracts: [], quarantined: [], questions: [], scenarios: [] },
+            found: { extracts: [], quarantined: [], questions: [] },
           };
           if (opts.web && !deps.web)
             // The job asked for the web lane but this run has no search provider (e.g. resumed without --web).
@@ -470,6 +463,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             log: ctx.log,
             onFinding: (done, total) => ctx.progress(Math.round((done / total) * 100), `finding ${done} of ${total} explained`),
           });
+          for (const w of r.warnings) await ctx.bus.emit({ type: "warning", stage: "EXPLAIN", ...w });
           return {
             ...r,
             questions: toolCtx.found.questions,
@@ -525,13 +519,20 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const noNumbers = noNumbersReason(counts);
           const headline = noNumbers
             ? noNumbersHeadline(noNumbers, counts.filesNotRead > 0)
-            : await writeHeadline(deps.model, ex.findings, small);
+            : await writeHeadline(deps.model, ex.findings, small, async (code) => {
+                await ctx.bus.emit({
+                  type: "warning",
+                  stage: "DECIDE",
+                  code: "HEADLINE_FAILED",
+                  message: `the model could not write the headline (${code}); the first finding's title is used`,
+                });
+              });
           // The roles as they stand after the confirm step (the person's edits), else PROFILE's proposals.
           const semantics = await currentSemantics(ws);
           const report = await buildDraft(ws, {
             jobId: id,
             generatedAt: (deps.now ?? (() => new Date()))().toISOString(),
-            engine: deps.engine ?? { version: "0.0.0", models: [] },
+            engine: deps.engine ?? { version: ENGINE_VERSION, models: [] },
             period: m.range,
             objective: { text: objectiveText(opts), source: opts.objective ? "user" : "default" },
             defs: m.defs,

@@ -4,12 +4,12 @@
 // numerals the report asserts (report-schema §3).
 import type { StoredDecomposition, StoredInsight } from "@agentic-analytics/analysis";
 import type { Claim, Fact, Finding, MetricDef } from "@agentic-analytics/schema";
+import { q } from "./text-rules.ts";
 
-/** Data text inside quotation marks; curly quotes inside are flattened so the quoting stays balanced. */
-export const q = (s: string | null | undefined): string => `“${String(s ?? "(none)").replace(/[“”"]/g, "'")}”`;
+export { q };
 
 /** A label as prose, quoted when it carries digits that must not read as free numerals. */
-export const label = (s: string): string => (/\d/.test(s) ? q(s) : s);
+export const label = (s: string): string => (/\d|\{\{/.test(s) ? q(s) : s);
 
 const PERIOD = /_(\d{4}(?:-\d{2}){0,2}|\d{4}-[QW]\d{1,2})$/;
 /** The period a measured fact is for ("revenue_2026-03" → "2026-03"). */
@@ -37,6 +37,16 @@ export function observedClaim(i: StoredInsight, defs: readonly MetricDef[], fact
     if (f.latest && f.change_since && f.latest !== f.after) {
       text += ` It stood at ${ph(f.latest)} in ${periodOf(facts.get(f.latest)) ?? "the latest period"}.`;
       ids.push(f.latest);
+    }
+    // Year over year, when the analysis computed it: sizes of the change (`yoy_magnitude`, made by EXPLAIN), so the
+    // direction is in the words.
+    const yoy = f.yoy_change ? facts.get(f.yoy_change) : undefined;
+    const size = f.yoy_magnitude;
+    const then = (yoy?.computation.inputs ?? []).map((id) => periodOf(facts.get(id))).sort()[0];
+    if (yoy && size && then && yoy.value !== 0) {
+      const share = f.yoy_magnitude_pct;
+      text += ` Compared with ${then}, it is ${yoy.value < 0 ? "down" : "up"} ${ph(size)}${share ? ` (${ph(share)})` : ""}.`;
+      ids.push(size, ...(share ? [share] : []));
     }
     return make(text, ids);
   }
@@ -184,7 +194,7 @@ export function decompositionClaims(ds: readonly StoredDecomposition[], facts: R
     if (d.method === "pvm.v1" && f.price && f.volume && f.mix) {
       const extra = [
         f.new ? `new items ${ph(f.new)}` : "",
-        f.lost ? `lost items ${ph(f.lost)}` : "",
+        f.lost ? `items no longer sold ${ph(f.lost)}` : "",
         f.unpriced ? `items without quantity ${ph(f.unpriced)}` : "",
       ]
         .filter(Boolean)

@@ -75,6 +75,27 @@ describe("V2 on the scorecard (§12)", () => {
   });
 });
 
+describe("the material flag on a negative base (§12)", () => {
+  it("reads the change against the size of the base when no change % is stated", () => {
+    // −10,000 → −5,000: change +5,000, 50% of |base|; above the band 100 and 1% of the mean 7,500.
+    const facts = [fact("A", -5000), fact("Z", -10000), fact("D2", 5000, "delta", ["A", "Z"]), fact("B2", 100), fact("M2", -7500)];
+    const card: Report["scorecard"] = {
+      period: "2026-06",
+      rows: [
+        {
+          metric_id: "profit",
+          value: "A",
+          vs_base: { method: "previous_period", periods: ["2026-05"], change: "D2" },
+          yoy: { na: "too_few_periods" },
+          material: true,
+          materiality_inputs: { band: "B2", mean: "M2" },
+        },
+      ],
+    };
+    expect(recheckMaterial(card, new Map(facts.map((f) => [f.id, f])))[0]).toMatchObject({ computed: true, ok: true });
+  });
+});
+
 describe("V1 on Analyses not run (§13)", () => {
   const entry = (reason: string): NotRun => ({ analysis: "yoy", reason_code: "too_few_periods", reason, needs: [] });
 

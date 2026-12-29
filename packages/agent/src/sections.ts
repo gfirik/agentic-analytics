@@ -36,7 +36,7 @@ export function reportSections(
 export function sectionFactIds(s: Pick<Report, "scorecard" | "concentration">): string[] {
   const ids: (string | undefined)[] = [];
   for (const r of s.scorecard?.rows ?? []) {
-    ids.push(r.value, r.materiality_inputs?.band, r.materiality_inputs?.mean);
+    ids.push(r.value, r.materiality_inputs?.band, r.materiality_inputs?.mean, ...(r.series ?? []).map((p) => p.fact));
     for (const part of [r.vs_base, r.yoy]) if (!("na" in part)) ids.push(part.change, part.change_pct);
   }
   for (const c of s.concentration ?? []) {

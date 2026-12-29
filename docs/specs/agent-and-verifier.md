@@ -95,6 +95,16 @@ The planner must also record **alternatives considered and rejected**, with the 
 
 Drops and downgrades go to `verification.claims_dropped/claims_downgraded` already in the draft. The verifier (§7) re-checks everything.
 
+**Year over year.** When the analysis gives a change against the same period a year earlier (`yoy_change`, `yoy_change_pct`), EXPLAIN stores their sizes as `abs` facts and the observed claim adds one sentence: "Compared with 2025-04, it is down {{N}} ({{M}})."
+
+**Chart data** (report-schema §5c). The finding carries its insight's `history` as `series` (at most 36 points) and the contribution split's total as `drivers_total`; the draft keeps those facts and the scorecard rows' `series`.
+
+**A failed model step does not fail the job.** An invalid answer, a timeout, a rate limit or a provider error while explaining a finding leaves its code-written claims and title, with a confidence reason that says so and an `EXPLAIN_FAILED` warning; after a rate limit the later findings are not asked about. A failed headline uses the first finding's title (`HEADLINE_FAILED`). A failed document search is a `SEARCH_FAILED` warning. Configuration errors still fail the job.
+
+**One reading per chunk and task.** Within a job the extractor's answer for a chunk and task is reused.
+
+**Braces in data.** A name from the data that holds `{{` or `}}` is written with a zero-width space between the braces, so it shows as typed and is never a placeholder.
+
 **Which findings are explained.** EXPLAIN takes the ranked top (analysis-library §6) with whole-metric changes first and single-member changes (one customer, one product) after, up to 5 findings (3 in small-model mode). Rate metrics have small impact shares, and a refund rate tripling must not lose its slot to one customer's good month.
 
 ## 6. DECIDE
@@ -123,7 +133,9 @@ Any recommendation without at least one verified finding is invalid. In the draf
 - its check threshold is an unknown fact, or measures a metric with no definition other than the one the check names;
 - its check date is not after the data, or its rationale names unknown ids.
 
-Candidates are ranked by |impact midpoint| × confidence (1 / 0.6 / 0.3) ÷ effort (1 / 1.5 / 2).
+Code also drops a candidate with nothing real to act on: `recover_share` needs a loss (a fall, its size, or a lost member's value), `remove_excess_rate` a current rate above the baseline, `price_change` and `retain_at_risk` a positive amount; a range of zero; and a check the latest period already meets. The range is stored low first. A recommendation's confidence is never above that of any finding it rests on.
+
+Candidates are ranked by the signed impact midpoint × confidence (1 / 0.6 / 0.3) ÷ effort (1 / 1.5 / 2), money before any other unit. A DECIDE call that fails (invalid, timeout, rate limit, provider) gives `recommendations_note: step_failed`.
 
 ## 7. Verifier passes (`packages/verify`)
 
@@ -140,10 +152,20 @@ All passes run on the draft report. Results are written to the `verification` ta
 | V7 grounding | Every recommendation cites verified findings; impact facts exist; check date is in the future; every finding has at least one verified claim | deterministic |
 | V8 external | Every web-derived claim cites an external source and is rendered as external | deterministic |
 
+**Support rule.** A claim ships only if its text shows a fact placeholder or it has a quote found in its source. A fact that is listed but not shown, and a citation without a quote, support nothing.
+
+**What the words say** (`meaning.ts`, part of V1 and V4; quoted text is never judged):
+- numbers written as words are refused ("halved", "three", "twenty percent"), except "one", "one of", "the two", "first half", "half-year", "double-check";
+- a word of rise or fall must agree with the sign of the change fact (or of what a size is the size of) in the same clause;
+- a month or quarter named beside a placeholder must be the fact's period or one it was computed from;
+- "from A to B" must run forwards in time, and a direction word there must agree with B − A.
+
+**Titles and headline.** A model title is kept only if it passes the claim rules and every word of it is a plain reporting word, a metric, member or driver name, a month, the direction of the finding's own change, or a word of one of its quotes. Otherwise code writes it from metric, member, direction, period and top driver: "Revenue fell in 2026-04, mostly “wholesale”". The headline is held to the same rule over all findings and falls back to the first finding's title. `not_advised`, `risk`, confidence reasons and open questions pass the claim form rules; one that breaks them is left out (the risk reads "No risk was stated."). The words of an action or `not_advised` are not checked against the findings: they are proposals.
+
 **How each pass works (v0.1):**
 
-- **V2** re-runs every SQL fact with its stored parameters. It recomputes every function fact from its input facts through a registry that mirrors the analysis functions:
-  - `robust_z` and `share_shift` are checked by membership: the value must equal one of the candidates the inputs give;
+- **V2** re-runs every SQL fact with its stored parameters (several at a time; facts that share a statement and its parameters share the run). It recomputes every function fact from its input facts through a registry that mirrors the analysis functions:
+  - `robust_z` is recomputed with the analysis's `outlierZ` for the change into the fact's period; `share_shift` is checked by membership: the value must equal one of the candidates the inputs give;
   - `pvm.v1` and `ratemix.v1` read their inputs in groups of four;
   - impact ranges are recomputed from their amount and parameter facts;
   - `scenario_param` is checked against the scenario's bounds;
@@ -157,10 +179,10 @@ All passes run on the draft report. Results are written to the `verification` ta
     - `pareto_class`, `top_n_share` and `hhi` on the `sql` facts of `pareto.sql.ts` and `concentration.sql.ts`. Besides re-running the template, V2 reads the member totals (the fact's SQL returns a row per member with its plain group-by total) and recomputes the class counts and values, the top-N shares and the HHI in TypeScript, so a bug in the template's window logic is a mismatch (analysis-library §11). As built (PR 9): `packages/verify/src/concentration-check.ts`, keyed by `params.stat` on the fact; the trend slope and p-value are `theil_sen` and `mann_kendall` function facts over the per-period facts;
     - `noise_band`: 2 × 1.4826 × MAD of the inputs' consecutive changes, the last change left out (analysis-library §2, §12);
     - the scorecard's `material` flag: recomputed with baselines.ts `materiality()` from the row's change, change %, band and mean facts; a different flag is a mismatch.
-    - As built (PR 10): `noise_band` in `recompute.ts`; the flag in `sections-check.ts` (`recheckMaterial`), a `RECOMPUTE_MISMATCH` when it differs, `null` expected when the row has no band or no baseline change; an absent change % counts as no % (not material). V1 drops a not-run entry whose reason has a free numeral or a placeholder and lists it under `claims_dropped` (`checkNotRun`).
+    - As built (PR 10): `noise_band` in `recompute.ts`; the flag in `sections-check.ts` (`recheckMaterial`), a `RECOMPUTE_MISMATCH` when it differs, `null` expected when the row has no band or no baseline change; when no change % is stated (a base that is not positive), the change is read against the size of the base (`relativeChangePct` of the change and the change fact's second input); a base of 0 gives no % (not material). V1 drops a not-run entry whose reason has a free numeral or a placeholder and lists it under `claims_dropped` (`checkNotRun`).
   A function without a rule counts as a mismatch. Cited input rows must exist in their table.
 - **V3** re-derives the headline measures, i.e. total facts of sum/count metrics referenced by finding claims or the headline. The alternate path is the metric grouped by its first dimension, summed in code. Ratios with metric numerator and denominator are re-derived the same way. Member-level facts are checked by V2 only.
-- **V1**'s claim rules (free numerals, unknown placeholders, digits in quotes, the decline sign, "more than the whole") also hold for every other text the report shows: a finding title that breaks them is replaced by a neutral title, an action drops its recommendation, a `not_advised` is left out, and a broken headline falls back to the first finding title that kept its wording. A free numeral is any decimal digit in any script that isn't a placeholder, quoted source text or a date. A date has a month next to it ("March 15, 2026", "12th April", "MAY 2026"; "may" alone is a verb), or an ISO, quarter, half or week form ("2026-04", "2025-Q4", "Q1 2026", "2025-W51"), or the Russian/Uzbek year forms. A bare year ("in 2026", "2025 vs 2026") is a date only if it is one of the job's own period years, read from the period part of its fact labels (`periodYears`); the agent's own checks, which don't know the job, accept no bare year, and the prompts say so.
+- **V1**'s claim rules (free numerals, unknown placeholders, digits in quotes, the decline sign, "more than the whole") also hold for every other text the report shows: a finding title that breaks them is replaced by the code-written title, an action drops its recommendation, a `not_advised` is left out, and a broken headline falls back to the first finding's title. A free numeral is any decimal digit in any script that isn't a placeholder, quoted source text or a date. A date has a month next to it ("March 15, 2026", "12th April", "MAY 2026"; "may" alone is a verb), or an ISO, quarter, half or week form ("2026-04", "2025-Q4", "Q1 2026", "2025-W51"), or the Russian/Uzbek year forms. A bare year ("in 2026", "2025 vs 2026") is a date only if it is one of the job's own period years, read from the period part of its fact labels (`periodYears`); the agent's own checks, which don't know the job, accept no bare year, and the prompts say so.
 - **V1** drops a claim that says "more than the whole" unless it cites an `abs_exceeds` fact equal to 1 whose first input is the change of the member quoted just before the phrase. V1 also refuses digits inside quotation marks unless the quoted text comes from a cited source (its text, the quote, or the source's file name) or is a whole name in the data (a member value in a fact label, `metric[dim=value]_…` or `… by dim:kind:value`).
 - **V4:**
   - each fact's metric exists with the same unit and currency;
@@ -170,20 +192,20 @@ All passes run on the draft report. Results are written to the `verification` ta
   - a function fact that carries a derived or ratio `metric_id` (`gross_margin`, `gross_margin_pct`) must have inputs measured from that definition's terms, for the same period and member. Otherwise it is a violation (M15).
   - **role check (M15):** a claim that names margin must read a cost role. The margin lexicon is EN margin, gross profit, markup; RU маржа, маржинальность, валовая прибыль; UZ marja, yalpi foyda. At least one of the claim's facts, followed back through its inputs, must be measured from a metric whose definition reads a column with role `unit_cost` or `cost_amount` and status `confirmed` or `assumed` (semantics §5). A margin claim on a table with no cost role, or on a cost column the user dropped, is a violation and the claim is dropped. This is the engine side of the "no cost column" golden traps. As built (PR 8, `packages/verify/src/margin-check.ts`): the cost-role metrics are the definitions whose columns (following ratio terms and derived references) include a column stored in `profile_roles` with role `unit_cost` or `cost_amount`; a role the user dropped is stored as `none` and counts for nothing, and a proposed role counts as assumed. The lexicon also covers the inflected forms (`margins`, `marja…`, `маржинальн…`). The function-fact check compares each term's metric id and its member-and-period suffix with the margin fact's.
 - **V5:**
-  - a fact's cited rows must be rows its metric actually reads for that period and member, found again with the metric's own row query (an engine bug otherwise, like V2);
+  - a fact's cited rows (compared as distinct rows) must be rows its metric actually reads for that period and member, found again with the metric's own row query (an engine bug otherwise, like V2);
   - every quote must occur in its source's stored text;
-  - claims with quotes go to the judge (`prompts/judge.md`, yes/no) when a judge model is configured;
-  - otherwise, or when the judge provider fails (timeout, rate limit, unreachable), the judge step is skipped for that claim and the check row says so ("judge not configured" / "judge unavailable"; after a rate limit the judge isn't asked again in that report). A judge answer that never validates counts as not supported (its own drop reason); any other error stops VERIFY;
+  - claims with quotes go to the judge (`prompts/judge.md`, yes/no); a claim that is already the code-written quotation line is not judged;
+  - with no judge configured, or when the judge provider fails (timeout, rate limit, unreachable), the model's sentence does not ship: it is replaced by the code-written «“file” says: “quote”», graded `correlated`, listed in `claims_downgraded`, and the check row is marked failed with "judge unavailable" or "judge not configured" (after a rate limit the judge isn't asked again in that report). A judge answer that never validates counts as not supported (its own drop reason); any other error stops VERIFY;
   - a quoted span of the claim that the screen flags is sent to the judge as “withheld” (security §3).
 - **V6:**
   - a `document_supported` or stronger grade without a document or email citation is downgraded to `correlated`;
-  - causal wording in a claim below that grade is rewritten (EN "because of" → "around the time of", "due to" → "alongside", "caused" → "coincided with"; RU "из-за" → "одновременно с"; UZ "sababli" → "bilan bir vaqtda").
+  - causal wording in a claim below that grade is rewritten (EN "because of" → "around the time of", "on the back of" and "thanks to" → "alongside", "due to" → "alongside", "caused" → "coincided with"; RU "из-за" → "одновременно с"; UZ "sababli" → "bilan bir vaqtda").
   - the lexicon also covers bare "because", "driven by", "drove", "triggered", "stemmed from", RU "благодаря", "повлекло", "стало причиной", and UZ "sabab bo'ldi";
   - titles, the headline, actions and `not_advised` get the same rewrite unless their finding has a document-supported claim. The headline's finding is the one whose facts its placeholders use (or whose title it fell back to; with neither, the top finding).
   - Everything rewritten or downgraded is listed in `claims_downgraded`.
 - **Recommendations note (pre-tag 3).** `decide` returns a `note` when there are findings and no recommendation: `step_failed` (invalid answer after the retries, or `INPUT_TOO_LARGE`) or `none_passed` (candidates came back, all dropped). It becomes `recommendations_note` (report-schema §1); VERIFY sets `none_passed` when it drops the last recommendation and keeps the note otherwise. The "(candidate actions)" entry in `verification.claims_dropped` stays.
 - **No numbers (pre-tag 1).** When no metric was computed, DECIDE writes the headline itself (`noNumbersHeadline`, no model call) and sets `summary.no_numbers` (report-schema §1); VERIFY keeps both. A headline of "No material changes" means numbers were read and nothing material changed.
-- **V7** keeps a recommendation only when at least one of its findings survived, its impact facts exist, its check threshold is a fact, its check date is after the data, and (when it had any) at least one rationale claim survived. The cascade also removes an engine caveat assumption (`Assumption.caveat`) left with no live finding, and the seasonal one from a finding that no longer has a November-to-December claim (the caveat follows its justifying claim); it prunes assumption `affects` and open-question `would_change` references to dropped items. The headline falls back to the first surviving finding's title when its placeholders no longer resolve.
+- **V7** keeps a recommendation only when at least one of its findings survived, its impact facts exist, its check threshold is a fact, and its check date is after the data. When none of its rationale survives, the first finding's own code-written claim replaces it and the recommendation stays. The cascade also removes an engine caveat assumption (`Assumption.caveat`) left with no live finding, and the seasonal one from a finding that no longer has a November-to-December claim (the caveat follows its justifying claim); it prunes assumption `affects` and open-question `would_change` references to dropped items. The headline falls back to the first surviving finding's title when its placeholders no longer resolve.
 
 **Failure policy:**
 

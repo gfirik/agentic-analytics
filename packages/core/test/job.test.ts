@@ -66,7 +66,8 @@ describe("end-to-end coffee-roaster job with FakeModel (M7 acceptance)", () => {
 
   it("finds the revenue drop (P1) and the refund-rate rise (P2), with the right evidence", () => {
     const titles = report.findings.map((f) => f.title);
-    expect(titles).toContain("Revenue fell after March, driven by wholesale");
+    // Old value: "Revenue fell after March, driven by wholesale". No number or quote states that cause, so code writes it.
+    expect(titles).toContain("Revenue fell in 2026-04, mostly “wholesale”");
     expect(titles).toContain("Refund rate rose after the packaging supplier switch");
     const p1 = report.findings.find((f) => f.title.startsWith("Revenue fell")) as Report["findings"][number];
     const doc = p1.claims.find((c) => c.causal_grade === "document_supported");

@@ -3,22 +3,22 @@
 // alternatives it rejected. Its text is checked here before it enters the draft: placeholders must name known
 // facts, extract ids must be ones it was shown, and document_supported needs a cited document.
 // In small-model mode there is no tool loop: code runs one document search and the model fills a strict form.
-import type { StoredDecomposition, StoredInsight } from "@agentic-analytics/analysis";
-import type { ModelClient, ToolSet } from "@agentic-analytics/models";
-import { type Citation, type Claim, type Fact, type Finding, findFreeNumerals, placeholders } from "@agentic-analytics/schema";
+import { nextFactNumber, persistFacts, type StoredDecomposition, type StoredInsight } from "@agentic-analytics/analysis";
+import { type ModelClient, ModelError, type ToolSet } from "@agentic-analytics/models";
+import { type Citation, type Claim, type Fact, type Finding, placeholders } from "@agentic-analytics/schema";
 import { z } from "zod";
 import { contributionDrivers, decompositionClaims, findingType, observedClaim, q, severity, topDrivers } from "./claims.ts";
+import { STEP_FAILURES } from "./decide.ts";
 import type { Extract } from "./extractor.ts";
 import { type FactSheet, sheetFact } from "./factsheet.ts";
 import { data, renderPrompt } from "./prompts.ts";
 import { findingSections } from "./sections.ts";
+import { GRADE_RANK, NUMERALS, noNumerals } from "./text-rules.ts";
+import { codeTitle } from "./titles.ts";
 import type { Budget, OpenQuestionDraft, ToolContext } from "./tools.ts";
 import { siteOf } from "./web.ts";
 import { withheld, withheldMember } from "./withhold.ts";
 
-const noNumerals = (s: string) => findFreeNumerals(s).length === 0;
-const NUMERALS =
-  "write numbers only as {{N…}} fact placeholders; no other digits except dates (2026-04, March 2026, 2025-Q4; never a bare year) and quoted source text";
 const Text = z.string().min(3).max(600).refine(noNumerals, NUMERALS);
 const NO_PLACEHOLDERS = "no numbers or {{N…}} placeholders here; numbers belong in the explanations";
 /** Titles, alternatives and reasons: plain words only. Numbers live in claims, where they are checked. */
@@ -67,6 +67,8 @@ export interface ExplainResult {
   readonly downgraded: Downgraded[];
   /** Which top insight each finding explains (finding id → insight id). */
   readonly insightOf: Record<string, string>;
+  /** Model steps that failed and were done without, for the job's events: one per kind of failure. */
+  readonly warnings: { readonly code: "EXPLAIN_FAILED" | "SEARCH_FAILED"; readonly message: string }[];
 }
 
 export interface ExplainOptions {
@@ -77,8 +79,6 @@ export interface ExplainOptions {
   /** Called after each finding (done, total), e.g. to emit stage progress. */
   readonly onFinding?: (done: number, total: number) => Promise<void>;
 }
-
-const RANK: Record<string, number> = { observed: 0, correlated: 1, document_supported: 2, intervention_supported: 3 };
 
 function citationOf(e: Extract): Citation {
   return { source_id: e.citation.source_id, quote: e.citation.quote };
@@ -107,7 +107,7 @@ function checkClaim(
     return undefined;
   }
   let grade = c.causal_grade ?? "correlated";
-  if ((RANK[grade] ?? 0) >= (RANK.document_supported ?? 2) && c.extract_ids.length === 0) {
+  if (GRADE_RANK[grade] >= GRADE_RANK.document_supported && c.extract_ids.length === 0) {
     downgraded.push({ claim: c.text, from: grade, to: "correlated", reason: "no source document cited" });
     grade = "correlated";
   }
@@ -118,6 +118,46 @@ function checkClaim(
     causal_grade: grade,
     verified: false,
   };
+}
+
+/** A finding the model could not explain says so in its confidence reasons. */
+const NOT_WRITTEN =
+  "No explanation was written for this change because the model step failed; the numbers above are computed by code. Run the job again to try for one.";
+
+/** The longest series a chart draws (report-schema §5c). */
+const SERIES_POINTS = 36;
+
+/**
+ * The sizes of a year-over-year change, as facts, so the sentence can say "down" and state the size. Absent when the
+ * analysis computed no such change.
+ */
+async function yearOverYear(ws: ToolContext["ws"], insight: StoredInsight, facts: ReadonlyMap<string, Fact>): Promise<StoredInsight> {
+  const roles: Record<string, string> = {};
+  const made: Fact[] = [];
+  let next: number | undefined;
+  for (const [role, source] of [
+    ["yoy_magnitude", insight.facts.yoy_change],
+    ["yoy_magnitude_pct", insight.facts.yoy_change_pct],
+  ] as const) {
+    const of = source ? facts.get(source) : undefined;
+    if (!of) continue;
+    next ??= await nextFactNumber(ws);
+    const { metric_id: _metric, ...rest } = of;
+    const fact: Fact = {
+      ...rest,
+      id: `N${next++}`,
+      label: `${of.label}:magnitude`,
+      value: Math.abs(of.value),
+      computation: { kind: "function", fn: "abs", inputs: [of.id] },
+      citations: [],
+      verified: false,
+    };
+    made.push(fact);
+    roles[role] = fact.id;
+  }
+  if (!made.length) return insight;
+  await persistFacts(ws, made);
+  return { ...insight, facts: { ...insight.facts, ...roles } };
 }
 
 /** Event words for a quality rate (refunds, returns, defects): what usually moves one is a supplier or quality change. */
@@ -175,13 +215,21 @@ export async function explainFindings(
   const dropped: Dropped[] = [];
   const downgraded: Downgraded[] = [];
   const insightOf: Record<string, string> = {};
+  const warnings: ExplainResult["warnings"] = [];
+  const warn = (code: ExplainResult["warnings"][number]["code"], message: string) => {
+    if (!warnings.some((w) => w.code === code)) warnings.push({ code, message });
+  };
+  const searchFailed = () => warn("SEARCH_FAILED", "a document search failed, so some findings may cite no document; run the job again");
+  /** Set once the provider is out of quota: later findings are not asked about. */
+  let down: string | undefined;
   for (const insight of top.slice(0, options.maxFindings)) {
     budget.startFinding();
     const id = `F${findings.length + 1}`;
     const def = ctx.defs.find((d) => d.id === insight.metric);
     const ds = decompositions.filter((d) => d.insight === insight.id);
+    const withYoy = await yearOverYear(ctx.ws, insight, await facts());
     const before = await facts();
-    const observed = [observedClaim(insight, ctx.defs, before), ...decompositionClaims(ds, before)].filter(
+    const observed = [observedClaim(withYoy, ctx.defs, before), ...decompositionClaims(ds, before)].filter(
       (c): c is Claim => c !== undefined,
     );
     // The finding's own scorecard row and concentration facts (M15, §2), not the whole sections: the request stays small.
@@ -205,105 +253,135 @@ export async function explainFindings(
     const known = new Set(ctx.found.extracts.map((e) => e.id));
     const askedBefore = ctx.found.questions.length;
 
-    if (!options.small) {
-      const run = await model.generateWithTools({
-        role: "planner",
-        system: renderPrompt("explain", { finding: brief, factsheet: data(findingSheet), budget: String(budget.perFinding) }),
-        messages: [
-          { role: "user", content: `Investigate finding ${insight.id} (${insight.template}, ${insight.metric}, ${insight.period}).` },
-        ],
-        tools,
-        maxSteps: budget.perFinding,
-      });
-      // Tool errors went back to the planner as data; they are also logged so a failing tool is visible.
-      for (const step of run.steps)
-        for (const t of step.toolCalls) {
-          const err =
-            t.error ??
-            (t.output && typeof t.output === "object" && "error" in t.output ? String((t.output as { error: unknown }).error) : undefined);
-          if (err) options.log?.warn("tool call failed", { finding: id, tool: t.toolName, error: err });
+    let claims: Claim[] = [...observed];
+    let title = "";
+    let confidence: Finding["confidence"] = insight.confidence;
+    let reasons: string[] = [];
+    let read = 0;
+    let failed = down;
+    try {
+      if (!failed) {
+        if (!options.small) {
+          const run = await model.generateWithTools({
+            role: "planner",
+            system: renderPrompt("explain", { finding: brief, factsheet: data(findingSheet), budget: String(budget.perFinding) }),
+            messages: [
+              { role: "user", content: `Investigate finding ${insight.id} (${insight.template}, ${insight.metric}, ${insight.period}).` },
+            ],
+            tools,
+            maxSteps: budget.perFinding,
+          });
+          // Tool errors went back to the planner as data; they are also logged so a failing tool is visible.
+          for (const step of run.steps)
+            for (const t of step.toolCalls) {
+              const err =
+                t.error ??
+                (t.output && typeof t.output === "object" && "error" in t.output
+                  ? String((t.output as { error: unknown }).error)
+                  : undefined);
+              if (err) {
+                options.log?.warn("tool call failed", { finding: id, tool: t.toolName, error: err });
+                if (t.toolName.startsWith("search_") && !/budget/.test(err)) searchFailed();
+              }
+            }
+        } else {
+          // Small models call tools unreliably (§8): code runs the one search that matters.
+          const query = smallModeQuery(def ?? { id: insight.metric }, topDrivers(ds, before), insight.period);
+          const found = await (tools.search_documents as { execute(i: unknown): Promise<{ error?: string }> }).execute({ query });
+          if (found.error) {
+            options.log?.warn("document search failed", { finding: id, error: found.error });
+            searchFailed();
+          }
         }
-    } else {
-      // Small models call tools unreliably (§8): code runs the one search that matters.
-      const query = smallModeQuery(def ?? { id: insight.metric }, topDrivers(ds, before), insight.period);
-      await (tools.search_documents as { execute(i: unknown): Promise<unknown> }).execute({ query });
+        const evidence = ctx.found.extracts.filter((e) => !known.has(e.id));
+        read = evidence.length;
+        const extracts = new Map(evidence.map((e) => [e.id, e]));
+        const after = await facts();
+        const newFacts = [...after.values()].filter((f) => !before.has(f.id)).map(sheetFact);
+        const evidenceText = data({
+          extracts: evidence.map((e) => ({
+            id: e.id,
+            kind: e.kind,
+            // Web extracts show their site only (a URL path is attacker-controlled text) and are marked external.
+            ...(e.external ? { site: siteOf(e.file), external: true } : { file: withheld(e.file) }),
+            date: e.date,
+            actor: e.actor,
+            text: e.text,
+            quote: e.quote,
+          })),
+          new_facts: newFacts,
+        });
+
+        if (!options.small) {
+          const { object } = await model.generateObject({
+            role: "planner",
+            schema: ExplainOutput,
+            system: renderPrompt("explain-write", { finding: brief, factsheet: data(findingSheet), evidence: evidenceText }),
+            prompt: `Write the explanation for finding ${insight.id}.`,
+          });
+          title = object.title;
+          for (const e of object.explanations) {
+            const c = checkClaim({ ...e, causal_grade: e.causal_grade }, after, extracts, dropped, downgraded);
+            if (c) claims.push(c);
+          }
+          for (const a of object.alternatives_rejected) reasons.push(`Considered and rejected: ${a.explanation} (${a.reason})`);
+          reasons.push(...object.confidence_reasons);
+          confidence = lower(confidence, object.confidence);
+        } else {
+          const { object } = await model.generateObject({
+            role: "planner",
+            schema: SmallExplainOutput,
+            system: renderPrompt("explain-form", { finding: brief, factsheet: data(findingSheet), evidence: evidenceText }),
+            prompt: `Fill the form for finding ${insight.id}: a title, and which extracts (by id) relate to the change.`,
+          });
+          title = object.title;
+          for (const l of object.links) {
+            const e = extracts.get(l.extract_id);
+            const text = e ? `${q(e.file)} says: ${q(e.quote)}` : l.extract_id;
+            const c = checkClaim(
+              { text, facts: [], extract_ids: [l.extract_id], causal_grade: l.causal_grade },
+              after,
+              extracts,
+              dropped,
+              downgraded,
+            );
+            if (c) claims.push(c);
+          }
+          confidence = lower(confidence, object.confidence);
+        }
+      }
+    } catch (err) {
+      if (!(err instanceof ModelError && STEP_FAILURES.has(err.code))) throw err;
+      failed = err.code;
+      if (err.code === "RATE_LIMITED") down = err.code;
+      options.log?.warn("explanation failed", { finding: id, error: err.message });
     }
     // Questions asked while investigating this finding are about it.
     for (let k = askedBefore; k < ctx.found.questions.length; k++) {
       const q = ctx.found.questions[k];
       if (q && !q.finding) ctx.found.questions[k] = { ...q, finding: id };
     }
-    const evidence = ctx.found.extracts.filter((e) => !known.has(e.id));
-    const extracts = new Map(evidence.map((e) => [e.id, e]));
-    const after = await facts();
-    const newFacts = [...after.values()].filter((f) => !before.has(f.id)).map(sheetFact);
-    const evidenceText = data({
-      extracts: evidence.map((e) => ({
-        id: e.id,
-        kind: e.kind,
-        // Web extracts show their site only (a URL path is attacker-controlled text) and are marked external.
-        ...(e.external ? { site: siteOf(e.file), external: true } : { file: withheld(e.file) }),
-        date: e.date,
-        actor: e.actor,
-        text: e.text,
-        quote: e.quote,
-      })),
-      new_facts: newFacts,
-    });
-
-    let claims: Claim[] = [...observed];
-    let title: string;
-    let confidence: Finding["confidence"] = insight.confidence;
-    const reasons: string[] = [];
-    if (!options.small) {
-      const { object } = await model.generateObject({
-        role: "planner",
-        schema: ExplainOutput,
-        system: renderPrompt("explain-write", { finding: brief, factsheet: data(findingSheet), evidence: evidenceText }),
-        prompt: `Write the explanation for finding ${insight.id}.`,
-      });
-      title = object.title;
-      for (const e of object.explanations) {
-        const c = checkClaim({ ...e, causal_grade: e.causal_grade }, after, extracts, dropped, downgraded);
-        if (c) claims.push(c);
-      }
-      for (const a of object.alternatives_rejected) reasons.push(`Considered and rejected: ${a.explanation} (${a.reason})`);
-      reasons.push(...object.confidence_reasons);
-      confidence = lower(confidence, object.confidence);
-    } else {
-      const { object } = await model.generateObject({
-        role: "planner",
-        schema: SmallExplainOutput,
-        system: renderPrompt("explain-form", { finding: brief, factsheet: data(findingSheet), evidence: evidenceText }),
-        prompt: `Fill the form for finding ${insight.id}: a title, and which extracts (by id) relate to the change.`,
-      });
-      title = object.title;
-      for (const l of object.links) {
-        const e = extracts.get(l.extract_id);
-        const text = e ? `${q(e.file)} says: ${q(e.quote)}` : l.extract_id;
-        const c = checkClaim(
-          { text, facts: [], extract_ids: [l.extract_id], causal_grade: l.causal_grade },
-          after,
-          extracts,
-          dropped,
-          downgraded,
-        );
-        if (c) claims.push(c);
-      }
-      confidence = lower(confidence, object.confidence);
-    }
     if (insight.notes.length) reasons.push(...insight.notes.filter(noNumerals));
     claims = claims.filter((c) => c.text.length > 0);
-    const drivers = contributionDrivers(ds, after)
-      ?.drivers.slice(0, 3)
-      .map((d) => ({ ...d, label: q(d.label) }));
+    const split = contributionDrivers(ds, await facts());
+    const drivers = split?.drivers.slice(0, 3).map((d) => ({ ...d, label: q(d.label) }));
+    const type = findingType(insight, def);
+    if (failed) {
+      claims = [...observed];
+      reasons = [NOT_WRITTEN, ...insight.notes.filter(noNumerals)];
+      title = codeTitle({ claims: observed, type, ...(drivers ? { drivers } : {}) }, await facts(), ctx.defs) ?? "A change worth a look";
+      warn("EXPLAIN_FAILED", "the model could not explain some findings; their numbers are computed by code. Run the job again");
+    }
+    const total = split?.decomposition.facts.total;
+    const series = insight.history?.slice(-SERIES_POINTS);
     const finding: Finding = {
       id,
-      type: findingType(insight, def),
+      type,
       severity: severity(insight.score),
       title,
       claims,
-      ...(drivers?.length ? { drivers } : {}),
+      ...(drivers?.length ? { drivers, ...(total ? { drivers_total: total } : {}) } : {}),
+      ...(series?.length ? { series: [...series] } : {}),
       method: ds[0]?.method ?? insight.template,
       confidence,
       confidence_reasons: reasons.length
@@ -314,7 +392,7 @@ export async function explainFindings(
     findings.push(finding);
     insightOf[id] = insight.id;
     await options.onFinding?.(findings.length, Math.min(top.length, options.maxFindings));
-    options.log?.info("finding explained", { finding: id, insight: insight.id, claims: claims.length, extracts: evidence.length });
+    options.log?.info("finding explained", { finding: id, insight: insight.id, claims: claims.length, extracts: read });
   }
   // A source quarantined by a later finding's search also takes back what earlier findings cited from it.
   const clean = withoutQuarantined(findings, ctx.found.quarantined);
@@ -329,7 +407,7 @@ export async function explainFindings(
     const insight = insightOf[f.id];
     if (insight) kept[`F${i + 1}`] = insight;
   });
-  return { findings: renumbered, dropped: [...dropped, ...clean.dropped], downgraded, insightOf: kept };
+  return { findings: renumbered, dropped: [...dropped, ...clean.dropped], downgraded, insightOf: kept, warnings };
 }
 
 /** Drops claims citing a quarantined source (security §3: the whole source is excluded), recording each drop. */

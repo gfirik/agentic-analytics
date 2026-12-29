@@ -65,7 +65,8 @@ Model profiles (`packages/models/src/profiles.ts`) record per-model facts: conte
 
 ## 5. Reliability
 
-- **Structured output:** validated by Zod. On failure, retry up to 2 times with the validation error fed back. After that, the stage degrades gracefully (fewer findings) and logs it.
+- **Structured output:** validated by Zod. On failure, retry up to 2 times with the validation error fed back. After that, the stage degrades gracefully and logs it: a finding keeps its code-written claims and title, the headline is the first finding's title, and DECIDE ships no recommendations (agent-and-verifier §5, §6).
+- **Wrapped JSON.** An answer that is JSON inside one leading `<think>…</think>` block, one code fence, or both, is read without a retry, then validated like any other. An empty answer (for example, the output limit spent on thinking) is an invalid answer and is retried, not a provider failure.
 - **Timeouts:** 120s per call by default, longer for local CPU models (`MODEL_TIMEOUT_MS`, a whole number of milliseconds; anything else is a CONFIG error at startup).
 - **Roles and providers** are checked at startup: planner, extractor and judge can't use `transformers`; the embedder is `transformers` or `ollama`; the reranker is `transformers`.
 - **Usage:** tokens and latency are recorded per role in job events, so evals can report cost and speed.

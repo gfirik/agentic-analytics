@@ -25,7 +25,8 @@ describe("aa run", () => {
     expect(code).toBe(0);
     expect(lines).toContain("▸ Explaining the changes");
     expect(lines.some((l) => /^✓ Choosing actions \(\d+ ms\)$/.test(l))).toBe(true);
-    expect(lines, lines.join("\n")).toContain("  F1 Revenue fell after March, driven by wholesale");
+    // Old value: "Revenue fell after March, driven by wholesale". No number or quote states that cause, so code writes it.
+    expect(lines, lines.join("\n")).toContain("  F1 Revenue fell in 2026-04, mostly “wholesale”");
     expect(lines).toContain(`report (verified): ${join(dir, "report.json")}`);
     expect(lines).toContain(`html: ${join(dir, "report.html")}`);
   }, 180_000);
