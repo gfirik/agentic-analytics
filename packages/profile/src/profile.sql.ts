@@ -159,7 +159,11 @@ export const refundMarkerCount = (table: string, column: string, pattern: string
 export const futureDateRows = (table: string, column: string, today: string): Sql =>
   sql`SELECT _row FROM ${ident(table)} WHERE ${fragment(detail)} AND ${ident(column)}::DATE > ${today}::DATE ORDER BY _row`;
 
-export const similarity = (a: string, b: string): Sql => sql`SELECT jaro_winkler_similarity(${a}, ${b}) AS s`;
+/** Jaro–Winkler similarity of each pair, in the order given. */
+export const similarities = (pairs: readonly (readonly [string, string])[]): Sql =>
+  sql`SELECT jaro_winkler_similarity(a, b) AS s
+      FROM (SELECT unnest(${JSON.stringify(pairs.map((p) => p[0]))}::VARCHAR[]) AS a, unnest(${JSON.stringify(pairs.map((p) => p[1]))}::VARCHAR[]) AS b,
+        generate_subscripts(${JSON.stringify(pairs.map((p) => p[0]))}::VARCHAR[], 1) AS i) ORDER BY i`;
 
 /** Rate-named plain-number columns hold percentage points, so above 100 is implausible. */
 export const aboveHundredRows = (table: string, column: string): Sql =>

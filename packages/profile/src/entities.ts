@@ -2,7 +2,7 @@
 // columns and files. Exact match after normalization, else Jaro–Winkler ≥ 0.92 (DuckDB) plus token overlap.
 import { type NormalizedTable, tableName, type Workspace } from "@agentic-analytics/store";
 import { transliterate } from "./names.ts";
-import { distinctValues, similarity as similarityOf, similarPairs } from "./profile.sql.ts";
+import { distinctValues, similarities, similarPairs } from "./profile.sql.ts";
 
 export type EntityKind = "customer" | "supplier" | "product";
 
@@ -125,7 +125,6 @@ export interface Entity {
 }
 
 export async function matchEntities(ws: Workspace, tables: readonly NormalizedTable[]): Promise<Entity[]> {
-  type Raw = { source_id: string; column: string; raw: string; n: number; normalized: string };
   const byKind = new Map<EntityKind, Raw[]>();
   for (const t of tables) {
     for (const c of t.columns) {
@@ -166,25 +165,21 @@ export async function matchEntities(ws: Workspace, tables: readonly NormalizedTa
       else groups.set(root, [r]);
     }
 
-    for (const members of [...groups.values()].sort((a, b) => (a[0]?.normalized ?? "").localeCompare(b[0]?.normalized ?? ""))) {
-      // Canonical name: the most frequent raw spelling (ties: the longer, then alphabetical).
-      const totals = new Map<string, number>();
-      for (const m of members) totals.set(m.raw, (totals.get(m.raw) ?? 0) + m.n);
-      const canonical =
-        [...totals.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length || a[0].localeCompare(b[0]))[0]?.[0] ?? "";
-      const canonicalNorm = normalizeEntity(canonical);
+    const named = [...groups.values()]
+      .sort((a, b) => (a[0]?.normalized ?? "").localeCompare(b[0]?.normalized ?? ""))
+      .map((members) => ({ members, ...canonicalOf(members) }));
+    // Confidence: 1 for the canonical spelling, 0.99 for the same normalized name, otherwise the Jaro–Winkler
+    // similarity to the canonical name, computed directly (not inherited through other members), in one query.
+    const pairs = named.flatMap((g) =>
+      g.members.filter((m) => m.normalized !== g.normalized).map((m) => [m.normalized, g.normalized] as const),
+    );
+    const scores = pairs.length ? await ws.all<{ s: number }>(similarities(pairs)) : [];
+    let next = 0;
+    for (const { members, canonical, normalized } of named) {
       const id = `E${entities.length + 1}`;
-      // Confidence: 1 for the canonical spelling, 0.99 for the same normalized name, otherwise the Jaro–Winkler
-      // similarity to the canonical name, computed directly (not inherited through other members).
-      const links: EntityLink[] = [];
-      for (const m of members) {
-        const confidence =
-          m.raw === canonical
-            ? 1
-            : m.normalized === canonicalNorm
-              ? 0.99
-              : ((await ws.one<{ s: number }>(similarityOf(m.normalized, canonicalNorm)))?.s ?? 0);
-        links.push({
+      const links = members.map((m): EntityLink => {
+        const confidence = m.normalized !== normalized ? (scores[next++]?.s ?? 0) : m.raw === canonical ? 1 : 0.99;
+        return {
           entity_id: id,
           source_id: m.source_id,
           column: m.column,
@@ -192,8 +187,8 @@ export async function matchEntities(ws: Workspace, tables: readonly NormalizedTa
           normalized: m.normalized,
           confidence,
           row_count: m.n,
-        });
-      }
+        };
+      });
       entities.push({ id, kind, canonical_name: canonical, links });
     }
   }
@@ -207,4 +202,16 @@ export async function matchEntities(ws: Workspace, tables: readonly NormalizedTa
     entities.flatMap((e) => e.links.map((l) => [l.entity_id, l.source_id, l.column, l.raw_value, l.normalized, l.confidence, l.row_count])),
   );
   return entities;
+}
+
+/** One spelling as a column holds it, with its row count. */
+type Raw = { source_id: string; column: string; raw: string; n: number; normalized: string };
+
+/** The group's canonical name: the most frequent raw spelling (ties: the longer, then alphabetical). */
+function canonicalOf(members: readonly Raw[]): { canonical: string; normalized: string } {
+  const totals = new Map<string, number>();
+  for (const m of members) totals.set(m.raw, (totals.get(m.raw) ?? 0) + m.n);
+  const canonical =
+    [...totals.entries()].sort((a, b) => b[1] - a[1] || b[0].length - a[0].length || a[0].localeCompare(b[0]))[0]?.[0] ?? "";
+  return { canonical, normalized: normalizeEntity(canonical) };
 }
