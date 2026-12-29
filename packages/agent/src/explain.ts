@@ -4,7 +4,7 @@
 // facts, extract ids must be ones it was shown, and document_supported needs a cited document.
 // In small-model mode there is no tool loop: code runs one document search and the model fills a strict form.
 import { nextFactNumber, persistFacts, type StoredDecomposition, type StoredInsight } from "@agentic-analytics/analysis";
-import type { ModelClient, ToolSet } from "@agentic-analytics/models";
+import { type ModelClient, ModelError, type ModelErrorCode, type ToolSet } from "@agentic-analytics/models";
 import { type Citation, type Claim, type Fact, type Finding, placeholders } from "@agentic-analytics/schema";
 import { z } from "zod";
 import { contributionDrivers, decompositionClaims, findingType, observedClaim, q, severity, topDrivers } from "./claims.ts";
@@ -224,7 +224,11 @@ export async function explainFindings(
   const warn = (code: ExplainResult["warnings"][number]["code"], message: string) => {
     if (!warnings.some((w) => w.code === code)) warnings.push({ code, message });
   };
-  const searchFailed = () => warn("SEARCH_FAILED", "a document search failed, so some findings may cite no document; run the job again");
+  const searchFailed = (error: string) => {
+    const code = /^(RATE_LIMITED|PROVIDER|TIMEOUT)\b/.exec(error)?.[1] as ModelErrorCode | undefined;
+    if (options.strict && code) throw new ModelError(code, `a document search failed: ${error}`);
+    warn("SEARCH_FAILED", "a document search failed, so some findings may cite no document; run the job again");
+  };
   /** Set once the provider is out of quota: later findings are not asked about. */
   let down: string | undefined;
   for (const insight of top.slice(0, options.maxFindings)) {
@@ -287,7 +291,7 @@ export async function explainFindings(
                   : undefined);
               if (err) {
                 options.log?.warn("tool call failed", { finding: id, tool: t.toolName, error: err });
-                if (t.toolName.startsWith("search_") && !/budget/.test(err)) searchFailed();
+                if (t.toolName.startsWith("search_") && !/budget/.test(err)) searchFailed(err);
               }
             }
         } else {
@@ -296,7 +300,7 @@ export async function explainFindings(
           const found = await (tools.search_documents as { execute(i: unknown): Promise<{ error?: string }> }).execute({ query });
           if (found.error) {
             options.log?.warn("document search failed", { finding: id, error: found.error });
-            searchFailed();
+            searchFailed(found.error);
           }
         }
         const evidence = ctx.found.extracts.filter((e) => !known.has(e.id));

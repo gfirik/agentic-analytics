@@ -64,6 +64,7 @@ describe("degrade, don't die", () => {
       ["DECIDE", (a) => a.prompt === "Propose the candidate actions."],
       ["DECIDE", (a) => a.prompt === "Write the headline."],
     ];
+    cases.push(["VERIFY", (a) => a.role === "judge"], ["EXPLAIN", (a) => a.role === "extractor"]);
     for (const [stage, hit] of cases)
       await expect(run((a) => (hit(a) ? fail("RATE_LIMITED") : undefined), {}, undefined, true)).rejects.toMatchObject({
         message: expect.stringContaining(stage),

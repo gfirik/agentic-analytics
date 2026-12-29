@@ -213,9 +213,8 @@ describe("seeded bad drafts (M9 acceptance)", () => {
     // Old value: "Retail revenue rose around the time of the spring campaign". No finding mentions a campaign, so the
     // whole title is replaced by the code one rather than reworded.
     expect(r.report.findings.find((f) => f.id === other.id)?.title).toBe("Refund rate rose in 2026-04");
-    // Old value: F1's drafted "… driven by wholesale" kept its wording. "driven" is a cause no number or quote states,
-    // so the code title stands even beside a document.
-    expect(f1(r.report).title).toBe("Revenue fell in 2026-04, mostly “wholesale”");
+    // Wholesale is the driver the decomposition found, and F1 has a document, so its drafted title stands.
+    expect(f1(r.report).title).toBe("Revenue fell after March, driven by wholesale");
   });
 
   it("a decline followed by a signed value is dropped (state the magnitude)", async () => {

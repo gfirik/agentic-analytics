@@ -107,10 +107,12 @@ describe("a member beyond the whole change is stated in magnitudes (M14a, analys
       [top[0]]: [top[1], top[2]],
       ...(offset ? { [offset[0]]: [offset[1], (offset[1] / total) * 100] } : {}),
     });
-    const add = (id: string, value: number) => s.facts.set(id, { value } as unknown as Fact);
+    const add = (id: string, value: number, inputs: string[] = []) =>
+      s.facts.set(id, { value, computation: { inputs } } as unknown as Fact);
     add("T", total);
     add("M1", Math.abs(top[1]));
-    add("E1", 1);
+    add("D1", top[1]);
+    add("E1", 1, ["D1", "T"]);
     const refs: Record<string, string> = { ...s.d.facts, total: "T", [`magnitude:${top[0]}`]: "M1", [`exceeds:${top[0]}`]: "E1" };
     if (offset) {
       add("M2", Math.abs(offset[1]));
@@ -126,6 +128,12 @@ describe("a member beyond the whole change is stated in magnitudes (M14a, analys
       text: "By channel, “wholesale” fell {{M1}}, more than the whole drop; “retail” rose {{M2}}.",
       facts: ["M1", "M2", "E1"],
     });
+  });
+
+  it("a top member that moved against the total is said to, with its own direction", () => {
+    // Tea +36, the others −60: the total fell 24.
+    const b = beyond(-24, ["Tea", 36, -150]);
+    expect(decompositionClaims([b.d], b.facts)[0]?.text).toBe("By channel, “Tea” rose {{M1}} while the total fell.");
   });
 
   it("a rise, with no offset named when none moved against it", () => {

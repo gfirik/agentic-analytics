@@ -34,6 +34,12 @@ export function dataNames(label: string): string[] {
   ].map(flat);
 }
 
+/** A sentence without its opening "By <column>,", when the facts were split by that column: a column may be called "half". */
+export function withoutDimension(text: string, labels: readonly string[]): string {
+  const split = /^By ([^,]+),/.exec(text)?.[1]?.replace(/^“|”$/g, "");
+  return split !== undefined && labels.some((l) => l.includes(` by ${split}:`)) ? text.slice(text.indexOf(",") + 1) : text;
+}
+
 /** Text inside quotation marks (“…” or "…"). */
 export function quotedSpans(text: string): string[] {
   return (text.match(QUOTED) ?? []).map((span) => span.slice(1, -1));

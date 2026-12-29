@@ -153,6 +153,13 @@ function beyondClaim(
   const total = facts.get(f.total ?? "")?.value;
   if (!exceeds || !size || facts.get(exceeds)?.value !== 1 || total === undefined || total === 0) return undefined;
   const down = total < 0;
+  // The member that moved the most can have moved against the total: then nothing is "more than the whole drop".
+  const own = facts.get(facts.get(exceeds)?.computation.inputs?.[0] ?? "")?.value;
+  if (own !== undefined && own < 0 !== down)
+    return {
+      text: `By ${label(d.dimension)}, ${q(member)} ${down ? "rose" : "fell"} ${ph(size)} while the total ${down ? "fell" : "rose"}.`,
+      facts: [size, exceeds],
+    };
   const offsetKey = Object.keys(f)
     .filter((k) => k.startsWith("magnitude:") && k !== `magnitude:${member}`)
     .map((k) => k.slice("magnitude:".length))[0];

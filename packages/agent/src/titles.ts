@@ -13,6 +13,13 @@ const PERIOD = /(?:_| )(\d{4}(?:-\d{2}){0,2}|\d{4}-[QW]\d{1,2})(?=$|:| by )/;
 /** How a concentration claim opens (claims.ts): the member, the metric and the period; its share fact names no metric. */
 const TOP_SHARE = /“([^”]*)” made up \{\{N\d+\}\} of (.+?) in (\d{4}(?:-[\dQW-]+)?)/;
 
+/** A decomposition's fact for one member ("… by channel:delta:wholesale"). */
+const PART = / by [^:]+:delta:(.+)$/;
+const measuredMember = (label: string): string | undefined => MEMBERS.map((r) => r.exec(label)?.[1]).find((m) => m !== undefined);
+
+/** The member a fact's label names, when it is for one. */
+export const labelMember = (label: string): string | undefined => measuredMember(label) ?? PART.exec(label)?.[1];
+
 /** The period a fact's label names, when it names one. */
 export const labelPeriod = (label: string): string | undefined => PERIOD.exec(label)?.[1];
 
@@ -39,7 +46,7 @@ export function codeTitle(
   const source = measured(change ?? list[0], facts);
   const def = defs.find((d) => d.id === source?.metric_id);
   if (!source || !def) return undefined;
-  const member = MEMBERS.map((r) => r.exec(source.label)?.[1]).find((m) => m !== undefined);
+  const member = measuredMember(source.label);
   const what = `${label(def.label)}${member ? ` for ${q(member)}` : ""}`;
   const period = labelPeriod((change ?? source).label);
   const when = period ? ` in ${period}` : "";

@@ -592,7 +592,15 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               grain: m.range.grain,
               periodEnd: m.periodEnd,
               judge: deps.model,
+              ...(deps.strictModel ? { strict: true } : {}),
             });
+            if (r.unjudged)
+              await ctx.bus.emit({
+                type: "warning",
+                stage: "VERIFY",
+                code: "JUDGE_UNAVAILABLE",
+                message: `${r.unjudged} sentence(s) could not be checked against their source and were replaced by the quotation; run the job again`,
+              });
             await persistChecks(ws, r.checks);
             // Excerpts of what the shipped claims and facts cite, so the HTML report can show them offline.
             const evidence = await buildEvidence(ws, r.report);

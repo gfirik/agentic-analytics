@@ -3,7 +3,8 @@
 // Quoted text is someone else's words and is never judged here.
 import { labelPeriod } from "@agentic-analytics/agent";
 import { type Fact, placeholders, QUOTED } from "@agentic-analytics/schema";
-import { DOWN, UP } from "./directions.ts";
+import { directionWords, plainApostrophes } from "./directions.ts";
+import { about, namedPeriods, periodsOf } from "./periods.ts";
 
 /** The text without its quotations. */
 export const unquoted = (text: string): string => text.replace(QUOTED, " ");
@@ -21,146 +22,132 @@ export function withoutNames(text: string, names: readonly string[]): string {
 
 const ALLOWED = /\b(?:first|second|other) half\b|\bhalf[- ]year\p{L}*|\bdouble[- ]check\p{L}*|\b(?:between )?the two\b|\bone of\b/giu;
 const NUMBER_WORDS =
-  /(?<![\p{L}'])(?:zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|dozens?|half|halved|halves|halving|double[ds]?|doubling|triple[ds]?|tripling|quadrupled|twice|thrice|(?:a|one) (?:third|quarter|fifth) of|два|две|три|четыре|пять|десять|сто|вдвое|втрое|половин\p{L}*|ikki|uch|to'rt|besh|yarmi)(?![\p{L}'])/iu;
+  /(?<![\p{L}'])(?:zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|dozens?|half|halved|halves|halving|double[ds]?|doubling|triple[ds]?|tripling|quadrupled|twice|thrice|(?:a|one) (?:third|quarter|fifth|tenth) of|by (?:a|one) (?:third|quarter|fifth|tenth)|(?:two|three|four|five|six|seven|eight|nine|ten|hundred)fold|два|две|двух|двум\p{L}*|три|трех|трёх|четыре|четыр[её]х|пять|пяти|шесть|шести|семь|семи|восемь|восьми|девять|девяти|десять|десяти|двадцат\p{L}*|тридцат\p{L}*|сорок|пятьдесят|сто|тысяч\p{L}*|миллион\p{L}*|вдвое|втрое|удво\p{L}*|утро(?:ил|ен)\p{L}*|трет[ьи]|четверт[ьи]|половин\p{L}*|ikki|uch|uchta|to'rt|besh|olti|yetti|sakkiz|to'qqiz|o'n|yigirma|o'ttiz|qirq|ellik|yarmi|(?:ikki|to'rt|besh|olti|yetti|sakkiz|to'qqiz|o'n|yigirma|o'ttiz|qirq|ellik)ta)(?![\p{L}'])/iu;
+
+const spelled = (text: string): string | undefined => NUMBER_WORDS.exec(plainApostrophes(text).replace(ALLOWED, " "))?.[0];
 
 /** The first number written as a word outside quotations, if any. */
-export const numberWord = (text: string): string | undefined => NUMBER_WORDS.exec(unquoted(text).replace(ALLOWED, " "))?.[0];
+export const numberWord = (text: string): string | undefined => spelled(unquoted(text));
 
-/** "made up" is a share, and "a price increase" is an event, not the direction of the number beside it. */
-const NOT_A_DIRECTION = /\bmade up\b|\b(?:price|cost)s?[ -](?:increase|rise|cut|drop)s?\b/giu;
+/** Whether a quotation holds a number, in digits or in words: only a source or the data may say it. */
+export const statesNumber = (quotation: string): boolean => /\p{Nd}/u.test(quotation) || spelled(quotation) !== undefined;
 
-const CLAUSE =
-  /[;,.!?()—]|\s(?:and|while|but|whereas|after|because|as|when|with|following|followed|amid|despite|before|since|coincid\p{L}*|alongside|around|versus|vs|than|и|но|а|после)\s/iu;
+/** Names from the data that can be taken out of a sentence: not one that is itself a word the rules look for ("Growth"). */
+export const plainNames = (names: readonly string[]): string[] =>
+  names.filter((n) => n.length > 2 && (/[\s-]/.test(n) || !(spelled(n) || directionWords(n).length || namedPeriods(`in ${n}`).length)));
+
+/** Clause ends. A comma before "by", "to" or "from" carries on: "rose in April, by {{N1}}". */
+export const CLAUSE =
+  /,(?!\s*(?:by|to|from)\s)|[;.!?()—]|\s(?:and|while|but|whereas|after|because|as|when|with|following|followed|amid|despite|before|since|coincid\p{L}*|alongside|around|versus|vs|than|и|но|а|после)\s/iu;
 
 /** Signed changes: their sign is the direction. Anything else is a level, which has none. */
-const CHANGE_FNS = new Set(["delta", "pct_change", "theil_sen", "share_shift", "pvm.v1", "pvm_margin.v1", "ratemix.v1"]);
+const CHANGE_FNS: ReadonlySet<string> = new Set([
+  "delta",
+  "pct_change",
+  "theil_sen",
+  "share_shift",
+  "pvm.v1",
+  "pvm_margin.v1",
+  "ratemix.v1",
+]);
 
-/** The direction a fact stands for: a change's sign, or for a magnitude (`abs`) the sign of what it is the size of. */
-function directionOf(f: Fact | undefined, facts: ReadonlyMap<string, Fact>): { sign: number; magnitude: boolean } | undefined {
-  if (!f) return undefined;
-  if (f.computation.fn === "abs") {
-    const of = facts.get(f.computation.inputs?.[0] ?? "");
-    return of ? { sign: Math.sign(of.value), magnitude: true } : undefined;
-  }
-  return CHANGE_FNS.has(f.computation.fn ?? "") ? { sign: Math.sign(f.value), magnitude: false } : undefined;
+/** The signs a fact can stand for: a change's own, or for a magnitude (`abs`) that of what it is the size of. */
+function signsOf(f: Fact | undefined, facts: ReadonlyMap<string, Fact>): number[] {
+  if (!f) return [];
+  if (f.computation.fn === "abs") return signsOf(facts.get(f.computation.inputs?.[0] ?? ""), facts);
+  return CHANGE_FNS.has(f.computation.fn ?? "") && f.value !== 0 ? [Math.sign(f.value)] : [];
 }
+
+/** For "rose to {{level}}": the signs of the changes measured into that level. */
+const signsInto = (id: string, facts: ReadonlyMap<string, Fact>): number[] =>
+  [...facts.values()]
+    .filter((f) => f.computation.fn === "delta" && f.computation.inputs?.[0] === id && f.value !== 0)
+    .map((f) => Math.sign(f.value));
+
+/** A verb between the word and the number that makes the number about something else: "growth accounted for {{N1}}". */
+const OTHER_VERB = /(?<!\p{L})(?:offset|account|contribut|explain|cushion|soften|outweigh|compensat|despite|against)\p{L}*/iu;
+const wordsIn = (s: string): number => s.match(/\p{L}+/gu)?.length ?? 0;
+
+/** The direction word a number belongs to: the nearest before it ("fell by about {{N1}}"), or right after ("{{N1}} lower"). */
+function directionFor(clause: string, start: number, end: number): { readonly sign: number; readonly to: boolean } | undefined {
+  const words = directionWords(clause);
+  const before = words.filter((w) => w.end <= start).at(-1);
+  if (before) {
+    const between = clause.slice(before.end, start);
+    if (wordsIn(between) <= 6 && !OTHER_VERB.test(between))
+      return { sign: before.sign, to: /(?<!\p{L})(?:to|до)\s+(?:about\s+|around\s+|just\s+)?$/iu.test(between) };
+  }
+  const after = words.find((w) => w.start >= end);
+  return after && wordsIn(clause.slice(end, after.start)) <= 1 ? { sign: after.sign, to: false } : undefined;
+}
+
+const PLACEHOLDER = /\{\{(N\d+)\}\}/g;
+const named = (sign: number): string => (sign < 0 ? "of a fall" : "of a rise");
 
 function wrongDirection(text: string, facts: ReadonlyMap<string, Fact>): string | undefined {
-  for (const clause of unquoted(text).replace(NOT_A_DIRECTION, " ").split(CLAUSE)) {
-    const down = DOWN.test(clause);
-    if (down === UP.test(clause)) continue;
-    for (const id of placeholders(clause)) {
-      const d = directionOf(facts.get(id), facts);
-      if (d && d.sign !== 0 && d.sign !== (down ? -1 : 1))
-        return `the direction word ${down ? "of a fall" : "of a rise"} disagrees with {{${id}}}`;
+  for (const clause of unquoted(text).split(CLAUSE)) {
+    for (const m of clause.matchAll(PLACEHOLDER)) {
+      const id = m[1] ?? "";
+      const said = directionFor(clause, m.index, m.index + m[0].length);
+      if (!said) continue;
+      const own = signsOf(facts.get(id), facts);
+      // "from {{A}} to {{B}}" is held to its own two numbers (wrongOrder), not to other changes into B.
+      const signs = own.length || !said.to || /\bfrom\s+\{\{/i.test(clause) ? own : signsInto(id, facts);
+      if (signs.length && !signs.includes(said.sign)) return `the direction word ${named(said.sign)} disagrees with {{${id}}}`;
     }
   }
   return undefined;
 }
 
-// ── Periods ────────────────────────────────────────────────────────────────────────────────────────────
-
-const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-/** Russian and Uzbek months take endings ("в апреле", "aprelda"), so they are matched by stem. */
-const MONTH_STEMS = [
-  "январ|yanvar",
-  "феврал|fevral",
-  "март|mart(?:da|dan|ni|ning|gacha)?(?!\\p{L})",
-  "апрел|aprel",
-  "ма[йяе](?!\\p{L})",
-  "июн|iyun",
-  "июл|iyul",
-  "август|avgust",
-  "сентябр|sent[ya]+br",
-  "октябр|okt[ya]+br",
-  "ноябр|noyabr",
-  "декабр|dekabr",
-];
-
-interface Named {
-  readonly year?: number;
-  readonly month?: number;
-  readonly quarter?: number;
-}
-
-/** The months and quarters a text names; "may" is a month only next to a year or after in/since/until/from/to. */
-function namedPeriods(text: string): Named[] {
-  const out: Named[] = [];
-  const add = (p: Named) => out.push(p);
-  for (const m of text.matchAll(/(?<![\d-])(\d{4})-(\d{2})(?!\d)/g)) add({ year: Number(m[1]), month: Number(m[2]) });
-  for (const m of text.matchAll(/(?<![\d-])(\d{4})-Q([1-4])/g)) add({ year: Number(m[1]), quarter: Number(m[2]) });
-  for (const [i, name] of MONTHS.entries()) {
-    const re = new RegExp(`(?<!\\p{L})(${name})(?!\\p{L})(?:\\s+\\d{1,2}(?!\\d),?)?(?:\\s+(\\d{4}))?`, "giu");
-    for (const m of text.matchAll(re)) {
-      const year = m[2] ? Number(m[2]) : undefined;
-      if (name === "may" && !year && !/(?:^|\s)(?:in|since|until|from|to)\s$/i.test(text.slice(0, m.index))) continue;
-      add({ month: i + 1, ...(year ? { year } : {}) });
-    }
-  }
-  for (const [i, stem] of MONTH_STEMS.entries()) if (new RegExp(`(?<!\\p{L})(?:${stem})`, "iu").test(text)) add({ month: i + 1 });
-  return out;
-}
-
-const parsed = (period: string): Named | undefined => {
-  const month = /^(\d{4})-(\d{2})/.exec(period);
-  if (month) return { year: Number(month[1]), month: Number(month[2]) };
-  const quarter = /^(\d{4})-Q([1-4])$/.exec(period);
-  return quarter ? { year: Number(quarter[1]), quarter: Number(quarter[2]) } : undefined;
-};
-
-/** A fact's own period and, for a derived one, its inputs' periods (a change is about both months). */
-function periodsOf(f: Fact, facts: ReadonlyMap<string, Fact>): string[] {
-  // Two steps down: the size of a change, the change, its two months.
-  const inputs = (x: Fact) => (x.computation.inputs ?? []).flatMap((id) => facts.get(id) ?? []);
-  const near = inputs(f);
-  return [f, ...near, ...near.flatMap(inputs)].flatMap((x) => labelPeriod(x.label) ?? []);
-}
-
-/** Whether a named month or quarter can be compared with the period, and if so whether they agree. */
-function agrees(named: Named, period: Named): boolean | undefined {
-  const key = named.month !== undefined ? "month" : "quarter";
-  if (period[key] === undefined) return undefined;
-  return period[key] === named[key] && (named.year === undefined || named.year === period.year);
-}
-
-const SENTENCE_PART = /[;.!?()]|\s(?:and|to|while|but|whereas|versus|vs|than|up from|down from)\s/iu;
+// A next word that is a period on its own: "since January", but not "since the price increase in February".
+const PERIOD_NEXT = "\\s+(?:\\p{Lu}\\p{L}+|\\d{4}-\\d{2})(?:\\s+\\d{4})?\\s*(?:[,.;!?)]|$)";
+/** Where the period of one number ends: "after the price rise in February" dates the rise, not the number. */
+const DATED_PART = new RegExp(
+  `[;,.!?()]|\\s(?:and|to|while|but|whereas|versus|vs|than|above|below|up from|down from)\\s|(?<!\\p{L})(?:after|following|since|before|despite)(?!${PERIOD_NEXT})(?=\\s)`,
+  "u",
+);
+/** "In June 2026, revenue was …": the comma after an opening date does not cut it off. */
+const DATE_COMMA = /((?:^|[;.!?,])\s*(?:in|during|for|as of)\s+[^,.;{}]{1,20}),/giu;
 
 function wrongPeriod(text: string, facts: ReadonlyMap<string, Fact>): string | undefined {
-  for (const part of unquoted(text).split(SENTENCE_PART)) {
-    const named = namedPeriods(part);
-    if (!named.length) continue;
+  for (const part of unquoted(text).replace(DATE_COMMA, "$1").split(DATED_PART)) {
+    const said = namedPeriods(part);
+    if (!said.length) continue;
     for (const id of placeholders(part)) {
       const f = facts.get(id);
-      if (!f) continue;
-      const own = periodsOf(f, facts).flatMap((p) => parsed(p) ?? []);
-      const compared = named.flatMap((n) => own.map((p) => agrees(n, p))).filter((x) => x !== undefined);
-      if (compared.length && !compared.includes(true)) return `the period named beside {{${id}}} is not its period`;
+      if (f && about(said, periodsOf(f, facts)) === false) return `the period named beside {{${id}}} is not its period`;
     }
   }
   return undefined;
 }
 
-/** "from A to B" (and "to B from A"): A is the earlier level, and a direction word agrees with B − A. */
+const PAIR =
+  /\bfrom\s+\{\{(N\d+)\}\}(?:(?!\bfrom\b).)*?\bto\s+\{\{(N\d+)\}\}|\bto\s+\{\{(N\d+)\}\}(?:(?!\bto\b).)*?\bfrom\s+\{\{(N\d+)\}\}/giu;
+
+/** Every "from A to B" (and "to B from A"): A is the earlier level, and the direction word of its clause agrees with B − A. */
 function wrongOrder(text: string, facts: ReadonlyMap<string, Fact>): string | undefined {
-  for (const sentence of unquoted(text)
-    .replace(NOT_A_DIRECTION, " ")
-    .split(/[;.!?]/)) {
-    const forward = /\bfrom\s+\{\{(N\d+)\}\}.*?\bto\s+\{\{(N\d+)\}\}/iu.exec(sentence);
-    const backward = /\bto\s+\{\{(N\d+)\}\}.*?\bfrom\s+\{\{(N\d+)\}\}/iu.exec(sentence);
-    const ids = forward ? [forward[1], forward[2]] : backward ? [backward[2], backward[1]] : undefined;
-    if (!ids) continue;
-    const [a, b] = ids.map((id) => facts.get(id ?? ""));
-    if (!a || !b || CHANGE_FNS.has(a.computation.fn ?? "") || CHANGE_FNS.has(b.computation.fn ?? "")) continue;
-    const [pa, pb] = [labelPeriod(a.label), labelPeriod(b.label)];
-    if (pa && pb && pa > pb) return `before and after are swapped: {{${a.id}}} is later than {{${b.id}}}`;
-    const down = DOWN.test(sentence);
-    if (down !== UP.test(sentence) && a.value !== b.value && b.value < a.value !== down)
-      return `the direction word disagrees with {{${a.id}}} to {{${b.id}}}`;
+  for (const sentence of unquoted(text).split(/[;.!?]/)) {
+    let done = 0;
+    for (const m of sentence.matchAll(PAIR)) {
+      const lead = sentence.slice(done, m.index);
+      done = m.index + m[0].length;
+      const [a, b] = [m[1] ?? m[4], m[2] ?? m[3]].map((id) => facts.get(id ?? ""));
+      if (!a || !b || CHANGE_FNS.has(a.computation.fn ?? "") || CHANGE_FNS.has(b.computation.fn ?? "")) continue;
+      const [pa, pb] = [labelPeriod(a.label), labelPeriod(b.label)];
+      if (pa && pb && pa > pb) return `before and after are swapped: {{${a.id}}} is later than {{${b.id}}}`;
+      // The word of the pair's own clause ("revenue rose from …"), else one in apposition ("from … to …, a rise").
+      const own = directionWords(lead.split(CLAUSE).at(-1) ?? "");
+      const said = own.length ? own : directionWords(/^[\s,(—–-]*an?\s[^,.;(){}]{0,40}/iu.exec(sentence.slice(done))?.[0] ?? "");
+      const signs = new Set(said.map((w) => w.sign));
+      if (signs.size === 1 && a.value !== b.value && !signs.has(b.value < a.value ? -1 : 1))
+        return `the direction word disagrees with {{${a.id}}} to {{${b.id}}}`;
+    }
   }
   return undefined;
 }
 
 /** The reason a text says something its numbers do not show, else undefined. */
 export function meaningProblem(text: string, facts: ReadonlyMap<string, Fact>): string | undefined {
-  return wrongOrder(text, facts) ?? wrongDirection(text, facts) ?? wrongPeriod(text, facts);
+  const plain = plainApostrophes(text);
+  return wrongOrder(plain, facts) ?? wrongDirection(plain, facts) ?? wrongPeriod(plain, facts);
 }

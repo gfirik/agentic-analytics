@@ -27,15 +27,15 @@ import { z } from "zod";
 import { liveAssumptions, noteAfterVerify, withoutLostCaveats } from "./cascade.ts";
 import { isCausal, rewriteCorrelational } from "./causal.ts";
 import type { CheckRow } from "./check-row.ts";
-import { FALL_BY, FALL_WORDS, RISE_WORDS } from "./directions.ts";
+import { FALL_BY } from "./directions.ts";
 import { checkFactRows, rederive } from "./fact-checks.ts";
-import { dataNames, parseMeasured, quotedSpans } from "./labels.ts";
+import { dataNames, parseMeasured, quotedSpans, withoutDimension } from "./labels.ts";
 import { lexiconProblem } from "./lexicon.ts";
 import { costRoleMetrics, marginClaimProblem, marginFactProblem } from "./margin-check.ts";
-import { meaningProblem, numberWord, withoutNames } from "./meaning.ts";
+import { meaningProblem, numberWord, plainNames, statesNumber, withoutNames } from "./meaning.ts";
 import { queryOf, type Recomputed, recomputeFacts, VerifyError } from "./recompute.ts";
 import { checkNotRun, verifyMaterial } from "./sections-check.ts";
-import { unsupportedWords } from "./supported.ts";
+import { titleProblem } from "./title-check.ts";
 
 export interface VerifyContext {
   readonly ws: Workspace;
@@ -46,11 +46,15 @@ export interface VerifyContext {
   readonly periodEnd: string;
   /** The judge role (V5 entailment); without it the judge step is skipped and counted as such. */
   readonly judge?: ModelClient;
+  /** A judge the provider cuts off fails the pass instead of leaving claims unjudged (evals: §5). */
+  readonly strict?: boolean;
 }
 
 export interface VerifyResult {
   readonly report: Report;
   readonly checks: CheckRow[];
+  /** How many model sentences were replaced by their quotation because the judge's provider was unavailable. */
+  readonly unjudged: number;
 }
 
 /** V4 for money: a fact states the currency and scale of the metric it measures (report-schema §3); a mismatch would misstate the unit. */
@@ -174,6 +178,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
   let citationsUnsupported = 0;
   /** Claims whose judge step was skipped because the provider failed; after a rate limit the judge isn't asked again. */
   let judgeSkipped = 0;
+  let judgeLost = 0;
   let judgeDown: string | undefined;
 
   /**
@@ -195,11 +200,16 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     if (free.length) return ["V1", `free numeral(s) ${free.join(", ")}`];
     const unknown = placeholders(text).find((id) => !factIds.has(id) || !facts.includes(id));
     if (unknown) return ["V1", `placeholder {{${unknown}}} is not a listed fact`];
-    const said = withoutNames(text, metricNames);
+    // Names are the owner's words, not statements: the metrics', and those of the members the facts are for.
+    const labels = facts.map((id) => all.get(id)?.label ?? "");
+    const said = withoutNames(withoutDimension(text, labels), [
+      ...metricNames,
+      ...plainNames(labels.flatMap((l) => dataNames(l).slice(1))),
+    ]);
     const spelled = numberWord(said);
     if (spelled) return ["V1", `number word “${spelled}” (write numbers as fact placeholders)`];
-    // Quoted text may hold digits only when it really is quoted: from a cited source, or a name from the data.
-    for (const span of quotedSpans(text).filter((q) => /\p{Nd}/u.test(q))) {
+    // Quoted text may hold a number only when it really is quoted: from a cited source, or a name from the data.
+    for (const span of quotedSpans(text).filter(statesNumber)) {
       // From a cited source: its text, the quote, or the source's own file name ("“email-0412.eml” says: …", which
       // code writes in small-model mode).
       const fromSource = citations.some(
@@ -215,7 +225,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     }
     // A decline is stated as a magnitude (report-schema §5a): "fell {{N}}" with a negative N reads as a double
     // negative ("fell −7,900") or an increase, depending on the renderer.
-    for (const m of text.matchAll(FALL_BY)) {
+    for (const m of said.matchAll(FALL_BY)) {
       const v = all.get(m[1] ?? "")?.value ?? 0;
       if (v < 0) return ["V4", `a word of decline is followed by the signed value {{${m[1]}}} (state the magnitude)`];
     }
@@ -332,7 +342,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
             citationsUnsupported++;
             return drop("V5", "the judge's answer did not validate; treated as not supported");
           }
-          if (!["TIMEOUT", "RATE_LIMITED", "PROVIDER"].includes(err.code)) throw err;
+          if (ctx.strict || !["TIMEOUT", "RATE_LIMITED", "PROVIDER"].includes(err.code)) throw err;
           unjudged = `judge unavailable (${err.code})`;
           if (err.code === "RATE_LIMITED") judgeDown = err.code;
         }
@@ -345,6 +355,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     if (unjudged) {
       // The model's sentence was not judged, so it does not ship: the evidence does, as a quotation.
       judgeSkipped++;
+      if (ctx.judge) judgeLost++;
       const line = quoteLine(quoted);
       checks.push({
         check: "V5",
@@ -418,25 +429,17 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     checks.push({ check: "V6", passed: false, where, detail: `${where}: reworded` });
     return reworded;
   };
-  /** Why a title or headline is not supported by these findings' facts and quotes, else undefined. */
+  /** Why a title or headline is not supported by these findings, else undefined. */
   const unsupported = (text: string, about: readonly Finding[]): readonly [CheckRow["check"], string] | undefined => {
-    const facts = about.flatMap((f) => f.claims.flatMap((c) => c.facts));
-    const citations = about.flatMap((f) => f.claims.flatMap((c) => c.citations));
-    const broken = ruleBreak(text, facts, citations);
+    const claims = about.flatMap((f) => f.claims);
+    const broken = ruleBreak(
+      text,
+      claims.flatMap((c) => c.facts),
+      claims.flatMap((c) => c.citations),
+    );
     if (broken) return broken;
-    const measured = [...new Set(facts)];
-    const changes = measured.map((id) => all.get(id)).filter((f) => f?.computation.fn === "delta");
-    const names = [
-      ...measured.flatMap((id) => [...metricsOf(id)]).flatMap((m) => [m, ctx.defs.find((d) => d.id === m)?.label ?? ""]),
-      ...measured.flatMap((id) => dataNames(all.get(id)?.label ?? "").slice(1)),
-      ...about.flatMap((f) => (f.drivers ?? []).map((d) => d.label)),
-      ...citations.map((c) => c.quote ?? ""),
-      // Only the directions the findings' own changes show.
-      changes.some((f) => (f?.value ?? 0) < 0) ? FALL_WORDS : "",
-      changes.some((f) => (f?.value ?? 0) > 0) ? RISE_WORDS : "",
-    ];
-    const extra = unsupportedWords(text, names);
-    return extra.length ? ["V5", "not supported by the finding's facts or quotes"] : undefined;
+    const problem = titleProblem(text, about, { facts: all, defs: ctx.defs, metricsOf });
+    return problem ? ["V5", problem] : undefined;
   };
   for (const [k, f] of findings.entries()) {
     // A title is text the reader sees like a claim. One that its own claims don't support is replaced by the title
@@ -611,7 +614,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     throw new VerifyError("UNVERIFIABLE", `the verified report breaks integrity: ${integrity[0]?.path} ${integrity[0]?.message}`, {
       integrity,
     });
-  return { report, checks };
+  return { report, checks, unjudged: judgeLost };
 }
 
 function dedupe<T>(xs: readonly T[]): T[] {
