@@ -22,14 +22,14 @@ export function parseMeasured(label: string): { metric: string; where: string | 
 
 /**
  * The names a fact label carries from the data (V1's quoted-digits rule): the whole label, member values of
- * `metric[dim=value]_period`, and the member of a decomposition fact `… by dim:kind:value`.
+ * `metric[dim=value]_period`, and the column and member of a decomposition fact `… by dim:kind:value`.
  */
 export function dataNames(label: string): string[] {
   // As a claim quotes them: braces pulled apart and inner quotes flattened (agent `flat`).
   return [
     label,
     ...[...label.matchAll(/\[[^=\]]+=([^\]]+)\]/g)].map((m) => m[1] ?? ""),
-    ...[...label.matchAll(/ by [^:]+:[a-z_]+:(.+)$/g)].map((m) => m[1] ?? ""),
+    ...[...label.matchAll(/ by ([^:]+):[a-z_]+:(.+)$/g)].flatMap((m) => [m[1] ?? "", m[2] ?? ""]),
   ].map(flat);
 }
 

@@ -61,7 +61,7 @@ export function smokeJobs(only?: string): AblationJob[] {
       (
         await runJob(
           { dir, jobId: ds.id, files: filesOf(ds.files), options: { today: ds.answers.today, currency: ds.answers.currency } },
-          deps,
+          { ...deps, strictModel: true },
         )
       ).report,
     ask: askJob,
@@ -76,7 +76,12 @@ export function coffeeGoldenJob(goldenDir = GOLDEN_DIR): AblationJob {
     files: filesOf(coffeeRoasterFiles()),
     items: set.items,
     runEngine: async (dir, deps) =>
-      (await runJob({ dir, files: filesOf(coffeeRoasterFiles()), options: { today: "2026-07-01", currency: "USD" } }, deps)).report,
+      (
+        await runJob(
+          { dir, files: filesOf(coffeeRoasterFiles()), options: { today: "2026-07-01", currency: "USD" } },
+          { ...deps, strictModel: true },
+        )
+      ).report,
     ask: askJob,
   };
 }

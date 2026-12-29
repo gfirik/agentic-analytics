@@ -1,10 +1,10 @@
 // The report headline (report-schema §1): one sentence on the most important finding. The planner writes it with
 // placeholders from the findings only; small-model mode, or no findings, uses the first finding's title.
-import { type ModelClient, ModelError } from "@agentic-analytics/models";
+import type { ModelClient } from "@agentic-analytics/models";
 import { FILE_NOT_READ_KINDS, type Finding, placeholders, type Report } from "@agentic-analytics/schema";
 import { sql, type Workspace } from "@agentic-analytics/store";
 import { z } from "zod";
-import { STEP_FAILURES } from "./decide.ts";
+import { lostStep } from "./degrade.ts";
 import { data, renderPrompt } from "./prompts.ts";
 import { noNumerals } from "./text-rules.ts";
 import { withheld } from "./withhold.ts";
@@ -63,8 +63,12 @@ export async function writeHeadline(
   model: ModelClient,
   findings: readonly Finding[],
   small: boolean,
-  /** Told when the model step failed and the first finding's title stands in. */
-  onFail?: (code: string) => void | Promise<void>,
+  options: {
+    /** Told when the model step failed and the first finding's title stands in. */
+    readonly onFail?: (code: string) => void | Promise<void>;
+    /** A model failure is thrown instead (`lostStep`). */
+    readonly strict?: boolean;
+  } = {},
 ): Promise<string> {
   const first = findings[0];
   if (!first) return "No material changes were found in this period.";
@@ -93,8 +97,7 @@ export async function writeHeadline(
   try {
     return (await written).object.headline;
   } catch (err) {
-    if (!(err instanceof ModelError && STEP_FAILURES.has(err.code))) throw err;
-    await onFail?.(err.code);
+    await options.onFail?.(lostStep(err, options.strict));
     return first.title;
   }
 }

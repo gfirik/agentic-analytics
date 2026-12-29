@@ -7,6 +7,17 @@ import { type Fact, placeholders } from "@agentic-analytics/schema";
 /** The text without its quotations. */
 export const unquoted = (text: string): string => text.replace(/“[^”]*”|"[^"]*"/g, " ");
 
+/**
+ * The text without the metrics' own names, which are the owner's words and not a statement: "Card spending (NZD
+ * million)" states no million, and "Lost customers rose" no fall.
+ */
+export function withoutNames(text: string, names: readonly string[]): string {
+  const known = names.filter((n) => n.trim() !== "").sort((a, b) => b.length - a.length);
+  if (!known.length) return text;
+  const any = known.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:${any})(?![\\p{L}\\p{N}])`, "giu"), " ");
+}
+
 const ALLOWED = /\b(?:first|second|other) half\b|\bhalf[- ]year\p{L}*|\bdouble[- ]check\p{L}*|\b(?:between )?the two\b|\bone of\b/giu;
 const NUMBER_WORDS =
   /(?<![\p{L}'])(?:zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|dozens?|half|halved|halves|halving|double[ds]?|doubling|triple[ds]?|tripling|quadrupled|twice|thrice|(?:a|one) (?:third|quarter|fifth) of|два|две|три|четыре|пять|десять|сто|вдвое|втрое|половин\p{L}*|ikki|uch|to'rt|besh|yarmi)(?![\p{L}'])/iu;

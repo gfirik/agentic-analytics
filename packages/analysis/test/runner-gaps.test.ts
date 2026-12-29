@@ -50,11 +50,10 @@ beforeAll(async () => {
 afterAll(() => ws.close());
 
 describe("runner: periods and zero changes", () => {
-  it("a material level shift whose edge points are equal (May 120 = June 120) is not split by member: no NaN share, no crash", () => {
-    // Before the fix the zero total change made every member share 0/0 and FactBook.calc threw NO_VALUE.
+  it("a level shift is dated to a month that moved (July), not to one with equal edges (May 120 = June 120)", () => {
+    // Dated to June, its zero total change once made every member share 0/0 and FactBook.calc threw NO_VALUE.
     const shift = result.insights.find((i) => i.template === "trend_break.v1" && i.metric === "revenue" && !i.member);
-    expect(shift).toMatchObject({ period: "2026-06", material: true });
-    expect(result.decompositions.some((d) => d.insight === shift?.id)).toBe(false);
+    expect(shift?.period).not.toBe("2026-06");
     expect(result.facts.every((f) => Number.isFinite(f.value))).toBe(true);
   });
 

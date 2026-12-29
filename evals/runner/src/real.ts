@@ -227,8 +227,9 @@ export async function runRealJob(
   answersDir: string,
   bytes: Uint8Array,
   dir: string,
-  deps: { readonly model: ModelClient; readonly embedder: Embedder },
+  engine: { readonly model: ModelClient; readonly embedder: Embedder },
 ): Promise<Report> {
+  const deps = { ...engine, strictModel: true };
   const options: JobOptions = {
     today: answers.options.today,
     ...(answers.options.currency ? { currency: answers.options.currency } : {}),

@@ -17,7 +17,12 @@ afterAll(() => {
 
 type Override = (a: GenerateObjectArgs<unknown>, base: () => Promise<unknown>) => Promise<unknown> | undefined;
 
-async function run(override: Override, options: Partial<JobOptions> = {}, input?: { name: string; bytes: Uint8Array }[]) {
+async function run(
+  override: Override,
+  options: Partial<JobOptions> = {},
+  input?: { name: string; bytes: Uint8Array }[],
+  strictModel = false,
+) {
   const dir = mkdtempSync(join(tmpdir(), "aa-degrade-"));
   dirs.push(dir);
   const base = coffeePlanner();
@@ -31,7 +36,7 @@ async function run(override: Override, options: Partial<JobOptions> = {}, input?
   const events: JobEvent[] = [];
   const out = await runJob(
     { dir, files, options: { today: "2026-07-01", currency: "USD", ...options } },
-    { model, embedder: hashEmbedder(), onEvent: (e) => events.push(e) },
+    { model, embedder: hashEmbedder(), strictModel, onEvent: (e) => events.push(e) },
   );
   return { ...out, events };
 }
@@ -51,6 +56,19 @@ describe("degrade, don't die", () => {
     expect(f?.claims.every((c) => c.causal_grade === "observed")).toBe(true);
     expect(f?.confidence_reasons.join(" ")).toMatch(/model step failed/);
     expect(warnings(r.events)).toEqual(expect.arrayContaining(["EXPLAIN_FAILED", "HEADLINE_FAILED"]));
+  }, 180_000);
+
+  it("with a strict model a provider failure in any step fails the job: an eval must not score a cut-short run", async () => {
+    const cases: [string, (a: GenerateObjectArgs<unknown>) => boolean][] = [
+      ["EXPLAIN", (a) => a.prompt.startsWith("Write the explanation")],
+      ["DECIDE", (a) => a.prompt === "Propose the candidate actions."],
+      ["DECIDE", (a) => a.prompt === "Write the headline."],
+    ];
+    for (const [stage, hit] of cases)
+      await expect(run((a) => (hit(a) ? fail("RATE_LIMITED") : undefined), {}, undefined, true)).rejects.toMatchObject({
+        message: expect.stringContaining(stage),
+        cause: { code: "RATE_LIMITED" },
+      });
   }, 180_000);
 
   it("a rate limit in EXPLAIN and a timeout in DECIDE still give a report", async () => {

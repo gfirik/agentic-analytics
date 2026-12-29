@@ -16,6 +16,7 @@ import {
 import type { Workspace } from "@agentic-analytics/store";
 import { z } from "zod";
 import { type BudgetedRequest, type DecideFinding, fitToBudget } from "./budget.ts";
+import { lostStep } from "./degrade.ts";
 import type { Dropped } from "./explain.ts";
 import type { Extract } from "./extractor.ts";
 import type { FactSheet } from "./factsheet.ts";
@@ -160,6 +161,8 @@ export interface DecideInput {
   readonly maxRecommendations: number;
   /** Input budget in estimated tokens (SMALL_MODEL_INPUT_BUDGET in small-model mode, §8.1); none by default. */
   readonly maxInputTokens?: number;
+  /** A provider failure is thrown instead of costing only the recommendations (`lostStep`). */
+  readonly strict?: boolean;
 }
 
 /** What DECIDE sends, the request's estimated size before and after trimming, and the trimming steps applied. */
@@ -198,8 +201,6 @@ export function decideRequest(input: {
 
 const CONF = { high: 1, medium: 0.6, low: 0.3 } as const;
 const LEVEL = { low: 0, medium: 1, high: 2 } as const;
-/** Model failures that cost the recommendations and not the report; anything else is a configuration or engine fault. */
-export const STEP_FAILURES: ReadonlySet<string> = new Set(["INVALID_OUTPUT", "TIMEOUT", "RATE_LIMITED", "PROVIDER", "INPUT_TOO_LARGE"]);
 const EFFORT = { low: 1, medium: 1.5, high: 2 } as const;
 
 export async function decide(input: DecideInput): Promise<{
@@ -247,9 +248,11 @@ export async function decide(input: DecideInput): Promise<{
   } catch (err) {
     // The model couldn't give candidate actions: no valid answer after the retries (models §5), or the provider was
     // down, slow or out of quota. The findings still stand: the report ships with no recommendations.
-    if (!(err instanceof Error && "code" in err && STEP_FAILURES.has(String(err.code)))) throw err;
-    const what = err.code === "INVALID_OUTPUT" ? "failed validation" : "could not be produced";
-    dropped.push({ claim: "(candidate actions)", reason: `the model's candidate actions ${what}: ${err.message.slice(0, 200)}` });
+    const invalid = err instanceof Error && "code" in err && err.code === "INVALID_OUTPUT";
+    lostStep(err, input.strict && !invalid);
+    const what = invalid ? "failed validation" : "could not be produced";
+    const message = err instanceof Error ? err.message : String(err);
+    dropped.push({ claim: "(candidate actions)", reason: `the model's candidate actions ${what}: ${message.slice(0, 200)}` });
     return { recommendations: [], dropped, note: "step_failed", request };
   }
   const findingIds = new Set(input.findings.map((f) => f.id));

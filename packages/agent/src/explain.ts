@@ -4,11 +4,11 @@
 // facts, extract ids must be ones it was shown, and document_supported needs a cited document.
 // In small-model mode there is no tool loop: code runs one document search and the model fills a strict form.
 import { nextFactNumber, persistFacts, type StoredDecomposition, type StoredInsight } from "@agentic-analytics/analysis";
-import { type ModelClient, ModelError, type ToolSet } from "@agentic-analytics/models";
+import type { ModelClient, ToolSet } from "@agentic-analytics/models";
 import { type Citation, type Claim, type Fact, type Finding, placeholders } from "@agentic-analytics/schema";
 import { z } from "zod";
 import { contributionDrivers, decompositionClaims, findingType, observedClaim, q, severity, topDrivers } from "./claims.ts";
-import { STEP_FAILURES } from "./decide.ts";
+import { lostStep } from "./degrade.ts";
 import type { Extract } from "./extractor.ts";
 import { type FactSheet, sheetFact } from "./factsheet.ts";
 import { data, renderPrompt } from "./prompts.ts";
@@ -73,6 +73,8 @@ export interface ExplainResult {
 
 export interface ExplainOptions {
   readonly small: boolean;
+  /** A model failure is thrown instead of costing only the explanation (`lostStep`). */
+  readonly strict?: boolean;
   /** At most this many findings (5, or 3 in small-model mode). */
   readonly maxFindings: number;
   readonly log?: { info(msg: string, fields?: Record<string, unknown>): void; warn(msg: string, fields?: Record<string, unknown>): void };
@@ -351,10 +353,9 @@ export async function explainFindings(
         }
       }
     } catch (err) {
-      if (!(err instanceof ModelError && STEP_FAILURES.has(err.code))) throw err;
-      failed = err.code;
-      if (err.code === "RATE_LIMITED") down = err.code;
-      options.log?.warn("explanation failed", { finding: id, error: err.message });
+      failed = lostStep(err, options.strict);
+      if (failed === "RATE_LIMITED") down = failed;
+      options.log?.warn("explanation failed", { finding: id, error: err instanceof Error ? err.message : String(err) });
     }
     // Questions asked while investigating this finding are about it.
     for (let k = askedBefore; k < ctx.found.questions.length; k++) {

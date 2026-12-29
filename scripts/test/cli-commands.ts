@@ -8,8 +8,10 @@ import { join } from "node:path";
 export const ROOT = join(import.meta.dirname, "..", "..");
 
 // ── The CLI, read from its source (main.ts runs the CLI on import, so it is parsed, not imported) ──
-const main = readFileSync(join(ROOT, "apps", "cli", "src", "main.ts"), "utf8");
 const cliSrc = join(ROOT, "apps", "cli", "src");
+const main = readFileSync(join(cliSrc, "main.ts"), "utf8");
+/** The eval command lives in a file of its own. */
+const evalCommand = readFileSync(join(cliSrc, "eval-command.ts"), "utf8");
 /** The body of `export const NAME = { … } as const;` in one of the CLI's source files, or "". */
 function argGroup(name: string): string {
   for (const f of readdirSync(cliSrc).filter((x) => x.endsWith(".ts"))) {
@@ -19,7 +21,7 @@ function argGroup(name: string): string {
   return "";
 }
 export const commands = new Map<string, Set<string>>();
-for (const chunk of main.split("defineCommand(").slice(1)) {
+for (const chunk of [main, evalCommand].flatMap((source) => source.split("defineCommand(").slice(1))) {
   const name = /meta:\s*\{\s*name:\s*"([\w-]+)"/.exec(chunk)?.[1];
   if (!name || name === "aa") continue;
   const own = chunk.split(/subCommands:/)[0] ?? chunk;

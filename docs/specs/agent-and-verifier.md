@@ -99,7 +99,7 @@ Drops and downgrades go to `verification.claims_dropped/claims_downgraded` alrea
 
 **Chart data** (report-schema §5c). The finding carries its insight's `history` as `series` (at most 36 points) and the contribution split's total as `drivers_total`; the draft keeps those facts and the scorecard rows' `series`.
 
-**A failed model step does not fail the job.** An invalid answer, a timeout, a rate limit or a provider error while explaining a finding leaves its code-written claims and title, with a confidence reason that says so and an `EXPLAIN_FAILED` warning; after a rate limit the later findings are not asked about. A failed headline uses the first finding's title (`HEADLINE_FAILED`). A failed document search is a `SEARCH_FAILED` warning. Configuration errors still fail the job.
+**A failed model step does not fail the job.** An invalid answer, a timeout, a rate limit or a provider error while explaining a finding leaves its code-written claims and title, with a confidence reason that says so and an `EXPLAIN_FAILED` warning; after a rate limit the later findings are not asked about. A failed headline uses the first finding's title (`HEADLINE_FAILED`). A failed document search is a `SEARCH_FAILED` warning. Configuration errors still fail the job. Evals run with `strictModel`, where a failed step does fail the job: a score must measure the model, and a run cut short by a quota has to be resumed, not published.
 
 **One reading per chunk and task.** Within a job the extractor's answer for a chunk and task is reused.
 

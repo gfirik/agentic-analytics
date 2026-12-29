@@ -28,7 +28,7 @@ import { isCausal, rewriteCorrelational } from "./causal.ts";
 import { dataNames, parseMeasured, quotedSpans } from "./labels.ts";
 import { lexiconProblem } from "./lexicon.ts";
 import { costRoleMetrics, marginClaimProblem, marginFactProblem } from "./margin-check.ts";
-import { meaningProblem, numberWord } from "./meaning.ts";
+import { meaningProblem, numberWord, withoutNames } from "./meaning.ts";
 import { type Recomputed, recomputeFacts, same, VerifyError } from "./recompute.ts";
 import { checkNotRun, verifyMaterial } from "./sections-check.ts";
 import { FALL_WORDS, RISE_WORDS, unsupportedWords } from "./supported.ts";
@@ -199,6 +199,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
   // The job's own period years (from its facts' period labels and the data's end): a bare year in report text is a
   // date only if it is one of them (findFreeNumerals).
   const jobYears = periodYears([...[...all.values()].map((f) => f.label), ctx.periodEnd.slice(0, 7)]);
+  const metricNames = ctx.defs.flatMap((d) => [d.label, d.id]);
   const ruleBreak = (
     text: string,
     facts: readonly string[],
@@ -209,7 +210,8 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     if (free.length) return ["V1", `free numeral(s) ${free.join(", ")}`];
     const unknown = placeholders(text).find((id) => !factIds.has(id) || !facts.includes(id));
     if (unknown) return ["V1", `placeholder {{${unknown}}} is not a listed fact`];
-    const spelled = numberWord(text);
+    const said = withoutNames(text, metricNames);
+    const spelled = numberWord(said);
     if (spelled) return ["V1", `number word “${spelled}” (write numbers as fact placeholders)`];
     // Quoted text may hold digits only when it really is quoted: from a cited source, or a name from the data.
     for (const span of quotedSpans(text).filter((q) => /\p{Nd}/u.test(q))) {
@@ -248,7 +250,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
       });
       if (!backed) return ["V1", "“more than the whole” is not backed by a comparison fact for the member it names"];
     }
-    const meaning = meaningProblem(text, all);
+    const meaning = meaningProblem(said, all);
     if (meaning) return ["V4", meaning];
     return undefined;
   };

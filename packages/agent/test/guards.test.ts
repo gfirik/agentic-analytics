@@ -1,7 +1,7 @@
-import type { Fact } from "@agentic-analytics/schema";
+import type { Fact, MetricDef } from "@agentic-analytics/schema";
 import { describe, expect, it } from "vitest";
 import { observedClaim } from "../src/claims.ts";
-import { checkAlreadyMet, literalBraces, scenarioProblem } from "../src/index.ts";
+import { checkAlreadyMet, codeTitle, literalBraces, scenarioProblem } from "../src/index.ts";
 
 const fact = (id: string, value: number, extra: Partial<Fact> = {}, fn?: string, inputs?: string[]): Fact => ({
   id,
@@ -83,5 +83,31 @@ describe("year over year in the observed claim (agent-and-verifier §5)", () => 
     const c = observedClaim(insight, [], facts);
     expect(c?.text).toContain("Compared with 2025-06, it is down {{M}} ({{P}}).");
     expect(c?.facts).toEqual(["A", "B", "D", "M", "P"]);
+  });
+});
+
+describe("code-written titles (agent-and-verifier §7)", () => {
+  const claim = (text: string) => ({ text, facts: ["N1"], citations: [], causal_grade: "observed" as const, verified: true });
+
+  it("names the member a change is about: one country's fall is not the total's", () => {
+    const facts = map(
+      fact("N1", -500, {
+        metric_id: "revenue",
+        label: "I3 period_change.v1 revenue|country=Denmark 2011-11:change",
+        computation: { kind: "function", fn: "delta" },
+      }),
+    );
+    const defs = [{ id: "revenue", label: "Revenue" }] as MetricDef[];
+    expect(codeTitle({ claims: [claim("x")], type: "regression" }, facts, defs)).toBe("Revenue for “Denmark” fell in 2011-11");
+  });
+
+  it("names the top member, the metric and the period of a concentration finding", () => {
+    // The share fact is SQL over all members: it names no metric, so the claim's own words do.
+    const facts = map(fact("N1", 48.3, { label: "top1_share.product_2026-06", unit: "percent" }));
+    const title = (text: string) => codeTitle({ claims: [claim(text)], type: "concentration_risk" }, facts, []);
+    expect(title("“Espresso” made up {{N1}} of Revenue in 2026-06.")).toBe("Revenue depends heavily on “Espresso” in 2026-06");
+    expect(title("“Espresso” made up {{N1}} of Units sold in 2026-Q2, up from last year.")).toBe(
+      "Units sold depends heavily on “Espresso” in 2026-Q2",
+    );
   });
 });

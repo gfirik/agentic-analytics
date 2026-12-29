@@ -80,6 +80,14 @@ describe("a break has to beat a straight line (8+ periods)", () => {
   it("a real step over 8 months still is one", () => {
     expect(one(trendBreak(series([100, 101, 100, 101, 130, 131, 130, 131]))).material).toBe(true);
   });
+
+  it("a fall in the last two periods is not dated to the flat or rising period before them", () => {
+    // The best split with three periods on each side starts at the fifth value, which did not fall.
+    expect(one(trendBreak(series([4, 4, 4, 4, 4, 3, 3]))).material).toBe(false);
+    expect(one(trendBreak(series([100, 102, 101, 103, 104, 70, 69]))).material).toBe(false);
+    // Dated to the period it really fell in, it is still found.
+    expect(one(trendBreak(series([100, 102, 101, 103, 70, 69, 70]))).material).toBe(true);
+  });
 });
 
 describe("anomaly.v1: percent, one-off spikes and flat series", () => {

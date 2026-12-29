@@ -3,8 +3,12 @@
 import type { Claim, Fact, Finding, MetricDef } from "@agentic-analytics/schema";
 import { q } from "./text-rules.ts";
 
-const MEMBER = /\[[^=\]]+=(.*)\]_[^\]]*$/;
+/** The member a fact is for: a measured one ("revenue[country=Denmark]_2011-11") or its change ("revenue|country=Denmark 2011-11:change"). */
+const MEMBERS = [/\[[^=\]]+=(.*)\]_[^\]]*$/, /\|[^=|]+=(.*) \S+:\w+$/];
 const PERIOD = /(?:_| )(\d{4}(?:-\d{2}){0,2}|\d{4}-[QW]\d{1,2})(?=$|:| by )/;
+
+/** How a concentration claim opens (claims.ts): the member, the metric and the period; its share fact names no metric. */
+const TOP_SHARE = /“([^”]*)” made up \{\{N\d+\}\} of (.+?) in (\d{4}(?:-[\dQW-]+)?)/;
 
 /** The period a fact's label names, when it names one. */
 export const labelPeriod = (label: string): string | undefined => PERIOD.exec(label)?.[1];
@@ -27,17 +31,17 @@ export function codeTitle(
   const observed = finding.claims.filter((c: Claim) => c.causal_grade === "observed" && c.facts.length > 0);
   const first = observed[0];
   if (!first) return undefined;
+  const share = finding.type === "concentration_risk" ? TOP_SHARE.exec(first.text) : null;
+  if (share) return `${share[2]} depends heavily on ${q(share[1])} in ${share[3]}`;
   const list = first.facts.map((id) => facts.get(id)).filter((f): f is Fact => f !== undefined);
   const change = list.find((f) => f.computation.fn === "delta");
   const source = measured(change ?? list[0], facts);
   const def = defs.find((d) => d.id === source?.metric_id);
   if (!source || !def) return undefined;
-  const member = MEMBER.exec(source.label)?.[1];
+  const member = MEMBERS.map((r) => r.exec(source.label)?.[1]).find((m) => m !== undefined);
   const what = `${label(def.label)}${member ? ` for ${q(member)}` : ""}`;
   const period = labelPeriod((change ?? source).label);
   const when = period ? ` in ${period}` : "";
-  const top = /“([^”]*)” made up /.exec(first.text)?.[1];
-  if (finding.type === "concentration_risk" && top !== undefined) return `${what} depends heavily on ${q(top)}${when}`;
   if (change) {
     const direction = change.value < 0 ? "fell" : change.value > 0 ? "rose" : "did not change";
     const driver = finding.drivers?.find((d) => d.label !== "“(other)”");

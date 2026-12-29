@@ -101,6 +101,11 @@ export interface JobDeps {
   readonly web?: { readonly provider: SearchProvider; readonly fetchPage?: (url: string) => Promise<FetchedPage> };
   /** Called with every job event as it is emitted (live views, SSE). */
   readonly onEvent?: (e: JobEvent) => void;
+  /**
+   * A model that fails (out of quota, down, no valid answer) fails the job, which can be resumed, instead of costing
+   * only its own text. For evals: a score must measure the model.
+   */
+  readonly strictModel?: boolean;
 }
 
 export interface RunJobInput {
@@ -459,6 +464,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const tools = buildTools(toolCtx, budget);
           const r = await explainFindings(toolCtx, tools, budget, deps.model, top, analysis.decompositions, sheet, factMap, {
             small,
+            ...(deps.strictModel ? { strict: true } : {}),
             maxFindings: small ? 3 : 5,
             log: ctx.log,
             onFinding: (done, total) => ctx.progress(Math.round((done / total) * 100), `finding ${done} of ${total} explained`),
@@ -505,6 +511,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             extracts: await readExtracts(ws),
             periodEnd: m.periodEnd,
             maxRecommendations: small ? 2 : 5,
+            ...(deps.strictModel ? { strict: true } : {}),
             // Small-model mode fits the whole request into free tiers' input-token limits (agent-and-verifier §8.1).
             ...(small ? { maxInputTokens: opts.budget?.inputTokens ?? SMALL_MODEL_INPUT_BUDGET } : {}),
           });
@@ -519,13 +526,16 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const noNumbers = noNumbersReason(counts);
           const headline = noNumbers
             ? noNumbersHeadline(noNumbers, counts.filesNotRead > 0)
-            : await writeHeadline(deps.model, ex.findings, small, async (code) => {
-                await ctx.bus.emit({
-                  type: "warning",
-                  stage: "DECIDE",
-                  code: "HEADLINE_FAILED",
-                  message: `the model could not write the headline (${code}); the first finding's title is used`,
-                });
+            : await writeHeadline(deps.model, ex.findings, small, {
+                ...(deps.strictModel ? { strict: true } : {}),
+                onFail: async (code) => {
+                  await ctx.bus.emit({
+                    type: "warning",
+                    stage: "DECIDE",
+                    code: "HEADLINE_FAILED",
+                    message: `the model could not write the headline (${code}); the first finding's title is used`,
+                  });
+                },
               });
           // The roles as they stand after the confirm step (the person's edits), else PROFILE's proposals.
           const semantics = await currentSemantics(ws);

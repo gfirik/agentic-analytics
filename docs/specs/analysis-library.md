@@ -60,7 +60,7 @@ The newest period has no next neighbour, so it is never judged seasonal: a drop 
 |---|---|---|
 | `period_change.v1` | Latest period vs baseline per metric and per dimension member | Δ, Δ%, materiality test |
 | `trend.v1` | Sustained direction | Theil–Sen slope + Mann–Kendall test (p < 0.05) |
-| `trend_break.v1` | Level shift | Best single split minimizing within-segment SSE; ≥ 3 points per side; mean difference > noise band; with 8+ points the split must also fit better than one straight line |
+| `trend_break.v1` | Level shift | Best single split minimizing within-segment SSE; ≥ 3 points per side; mean difference > noise band; only splits whose first period after moved the same way as the level; with 8+ points the split must also fit better than one straight line |
 | `anomaly.v1` | Unusual period | Robust z of the change vs the series' other changes > 3.5, with the change also ≥ 5% and ≥ 1% of the mean |
 | `top_contributors.v1` | Which members drove a material change | Additive contribution (§4.1) |
 | `concentration.v1` | Dependence on few customers or products | Top-1 share ≥ 30% or HHI ≥ 0.25 |

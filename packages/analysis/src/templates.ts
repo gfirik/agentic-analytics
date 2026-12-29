@@ -157,15 +157,16 @@ export function trendBreak(s: Series, minPct = 5): Insight | { readonly skipped:
   const pts = s.points.filter((p) => Number.isFinite(p.value));
   const side = MIN_PERIODS.break_side;
   if (pts.length < 2 * side) return { skipped: `Trend-break test needs ${side}+ periods on each side; ${s.metric} has ${pts.length}.` };
-  let best = -1;
-  let bestSse = Number.POSITIVE_INFINITY;
-  for (let k = side; k <= pts.length - side; k++) {
-    const total = sse(pts.slice(0, k).map((p) => p.value)) + sse(pts.slice(k).map((p) => p.value));
-    if (total < bestSse) {
-      bestSse = total;
-      best = k;
-    }
-  }
+  const values = pts.map((p) => p.value);
+  const splits = Array.from({ length: pts.length - 2 * side + 1 }, (_, i) => side + i).map((k) => {
+    const [a, b] = [values.slice(0, k), values.slice(k)];
+    const edge = (values[k] as number) - (values[k - 1] as number);
+    return { k, sse: sse(a) + sse(b), atBreak: Math.sign(edge) === Math.sign(mean(b) - mean(a)) };
+  });
+  // The finding says what happened in the break's own period, so that change must go the way the level did: with three
+  // periods needed on each side, a shift in the last two would otherwise be dated to a flat or rising month before it.
+  const dated = splits.filter((x) => x.atBreak);
+  const { k: best, sse: bestSse } = (dated.length ? dated : splits).reduce((a, b) => (b.sse < a.sse ? b : a));
   const left = pts.slice(0, best);
   const right = pts.slice(best);
   const lastBefore = left[left.length - 1] as Point;
@@ -217,7 +218,7 @@ export function trendBreak(s: Series, minPct = 5): Insight | { readonly skipped:
   const band = noiseBand(pts, best);
   const shiftPct = meanBefore.value !== 0 ? (shift.value / meanBefore.value) * 100 : Number.NaN;
   const beatsLine = pts.length < LINE_TEST_PERIODS || bestSse < lineSse(pts.map((p) => p.value));
-  const material = beatsLine && band !== undefined && Math.abs(shift.value) > band && Math.abs(shiftPct) >= minPct;
+  const material = dated.length > 0 && beatsLine && band !== undefined && Math.abs(shift.value) > band && Math.abs(shiftPct) >= minPct;
   return {
     template: "trend_break.v1",
     series: s.id,
