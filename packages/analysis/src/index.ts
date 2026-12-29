@@ -7,6 +7,7 @@ export {
   MIN_PERIODS,
   materiality,
   noiseBand,
+  relativeChangePct,
 } from "./baselines.ts";
 export { concentrationSql, windowStatsSql } from "./concentration.sql.ts";
 export { ConcentrationFacts, DIMENSION_ROLES, dimensionLabels, statLabel } from "./concentration-facts.ts";
@@ -35,9 +36,6 @@ export {
   type Contribution,
   contribution,
   contributionCalcs,
-  type DiffCombination,
-  diff,
-  type EventGroup,
   type MemberChange,
   type Pvm,
   type PvmItem,
@@ -118,20 +116,35 @@ export {
   type ScenarioResult,
   scenarioFacts,
 } from "./slice.ts";
-export { hhi, MAD_SCALE, mad, mannKendall, mean, median, normalCdf, robustZ, sse, theilSen, twoProportionZ } from "./stats.ts";
+export {
+  hhi,
+  lineSse,
+  MAD_SCALE,
+  MEAN_AD_SCALE,
+  mad,
+  mannKendall,
+  mean,
+  median,
+  normalCdf,
+  outlierZ,
+  robustZ,
+  sse,
+  theilSen,
+} from "./stats.ts";
 export {
   anomalies,
+  backToLevel,
   benchmarkGap,
   type Insight,
   mixShift,
   newLost,
   periodChange,
-  type RatioCounts,
   ratioShift,
   type TemplateId,
   topContributors,
   trend,
   trendBreak,
+  withYoy,
 } from "./templates.ts";
 export {
   type Calc,
@@ -147,4 +160,4 @@ export {
   type StatRef,
   type Unit,
 } from "./types.ts";
-export { completeYears, shiftPeriod, trailingWindows, type Window, YEAR_LENGTH } from "./windows.ts";
+export { completeYears, shiftPeriod, trailingWindows, type Window, YEAR_LENGTH, yearAgoPoint } from "./windows.ts";

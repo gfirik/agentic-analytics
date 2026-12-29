@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hhi, mad, mannKendall, mean, median, normalCdf, robustZ, sse, theilSen, twoProportionZ } from "../src/stats.ts";
+import { hhi, mad, mannKendall, mean, median, normalCdf, robustZ, sse, theilSen } from "../src/stats.ts";
 
 describe("stats (hand-computed)", () => {
   it("mean, median, MAD, robust z", () => {
@@ -39,13 +39,6 @@ describe("stats (hand-computed)", () => {
     const mk = mannKendall([1, 2, 2, 3]);
     expect(mk.s).toBe(5);
     expect(mk.variance).toBeCloseTo(7.6667, 3);
-  });
-
-  it("two-proportion z-test", () => {
-    // 12/1000 vs 34/1000: pooled 46/2000 = 0.023; se = √(0.023 · 0.977 · 0.002) = 0.0067039; z = 0.022 / 0.0067039 = 3.2817
-    const t = twoProportionZ(12, 1000, 34, 1000);
-    expect(t.z).toBeCloseTo(3.2817, 3);
-    expect(t.p).toBeCloseTo(0.00103, 4);
   });
 
   it("HHI and SSE", () => {

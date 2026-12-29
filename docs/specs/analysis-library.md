@@ -23,7 +23,7 @@ Every series has a point for each job period (a period where any metric has data
 
 **Baselines.** Use the first one that applies:
 
-1. Same period last year. Needs 13 or more months of data.
+1. Same period last year: the same calendar month 12 months back, so the data must span 13 or more months (month grain only). The month is found by its label, never by position, so a missing month or quarterly rows can't pair the wrong periods. When that month has no value, rule 2 applies. The scorecard's last-year column finds its period the same way (`yearAgoPoint`).
 2. The previous period.
 3. The trailing mean of the last 3 periods.
 
@@ -51,7 +51,7 @@ The newest period has no next neighbour, so it is never judged seasonal: a drop 
 |---|---|
 | Trend | 4+ periods |
 | Anomaly | 6+ periods |
-| Year-over-year | 13+ months |
+| Year-over-year | a span of 13+ months |
 | Trend break | 3+ periods on each side |
 
 ## 3. Insight templates (`InsightTemplate`)
@@ -60,18 +60,32 @@ The newest period has no next neighbour, so it is never judged seasonal: a drop 
 |---|---|---|
 | `period_change.v1` | Latest period vs baseline per metric and per dimension member | Δ, Δ%, materiality test |
 | `trend.v1` | Sustained direction | Theil–Sen slope + Mann–Kendall test (p < 0.05) |
-| `trend_break.v1` | Level shift | Best single split minimizing within-segment SSE; ≥ 3 points per side; mean difference > noise band |
-| `anomaly.v1` | Unusual period | Robust z of the residual vs baseline > 3.5 |
+| `trend_break.v1` | Level shift | Best single split minimizing within-segment SSE; ≥ 3 points per side; mean difference > noise band; with 8+ points the split must also fit better than one straight line |
+| `anomaly.v1` | Unusual period | Robust z of the change vs the series' other changes > 3.5, with the change also ≥ 5% and ≥ 1% of the mean |
 | `top_contributors.v1` | Which members drove a material change | Additive contribution (§4.1) |
 | `concentration.v1` | Dependence on few customers or products | Top-1 share ≥ 30% or HHI ≥ 0.25 |
-| `new_lost.v1` | Members that appeared or disappeared | Present in baseline and absent now (and the reverse); value at risk |
-| `mix_shift.v1` | Share changes between members | Δ share in percentage points, material if ≥ 3 pp |
-| `ratio_shift.v1` | Change in a rate metric | Two-proportion z-test when counts are known (p < 0.05); else noise band |
+| `new_lost.v1` | Members that appeared or disappeared | Present in baseline and absent now (and the reverse); value at risk. Material when the larger of lost and new is ≥ 1% of the series mean; ranked by that larger value |
+| `mix_shift.v1` | Share changes between members | Δ share in percentage points, material if ≥ 3 pp. Not stated when a member is negative in either period |
+| `ratio_shift.v1` | Change in a rate metric | Noise band |
 | `benchmark_gap.v1` | Own figure vs external range | Only with web extracts; always labelled external |
+
+**Line test.** With 8 or more points, a level shift is material only when its squared error (both segments around their own means) is smaller than that of one least-squares straight line over the same points. Without it, steady growth reads as a shift: the noise band measures month-to-month changes, while the test compares segment means. Below 8 points the test is not applied.
+
+**Flat series.** The robust z divides by 1.4826 × MAD of the other changes. When that MAD is 0, the scale is 1.2533 × their mean absolute deviation from the median. When that is 0 too, any change that differs from them and passes the 5% and 1% tests is an anomaly, with medium confidence and no `robust_z` fact (no finite score exists).
+
+**One-off spikes.** When a period is an anomaly, the next one is an anomaly the other way, and the next value is within 8% of the value before the first, the move back is not a finding. No whole-metric finding compares that period with the spike, members are compared with the period before the spike, and a member that only went back is not reported. An open question says so.
+
+**Year over year.** A whole-metric `period_change.v1`, `ratio_shift.v1`, `trend_break.v1` or `anomaly.v1` finding also states `yoy_change` (`delta`: its period minus the same period a year earlier) and, on a positive base, `yoy_change_pct` (`pct_change`). They are left out for members, at week and day grain, when the year-ago period has no value or is flagged by profiling, and when the finding is already measured against it.
+
+**Large dimensions.** A dimension with more than 20 members gets member findings for the 20 whose change is largest in size, never for "(other)".
+
+**Chart points.** Every stored insight carries `history`: its own series' measured points (whole metric or member), oldest first, at most the last 36, each a fact. Each scorecard row with a mean carries `series`, the same facts the mean reads.
 
 Data-quality findings come from profiling, not from these templates. A change produced by a cell that profiling flagged as a unit error (×10, ×100, ×1000) is withheld from the findings. This applies to every metric that reads the flagged column, directly, through a ratio term or through a derived metric, whenever the insight compares or reports the flagged period. An open question says what was withheld and why, and the data-quality item stays in the report.
 
 ## 4. Decomposition (`Decomposer`)
+
+Several templates often detect one change (the same series, earlier period and later period). It is split once, and every insight on that change carries the split. Two baselines for one period (the previous period and last year) have separate splits; the second one's fact labels name its baseline.
 
 ### 4.1 Additive contribution (`contribution.v1`)
 
@@ -116,18 +130,7 @@ Mix + Rate + Entering + Exiting + Unattributed = r₁ − r₀ exactly. Effects 
 
 **Simpson guard:** when the overall rate moves in the opposite direction to most segment rates, emit a `simpson_risk` flag. The finding must then present the segment-level story.
 
-### 4.4 Risk-ratio explanation (`diff.v1`, after MacroBase DIFF)
-
-Used for anomalies in counts or rates. Compare the anomalous period A against the baseline B over attribute combinations of 1–2 dimensions:
-
-- support = share of A's events with the combination;
-- risk ratio = (a / (a + b)) / (c / (c + d)).
-
-Report combinations with support ≥ 5% and risk ratio ≥ 2, with at most 5 combinations ranked by support × log(RR).
-
-**Not wired yet.** `diff` is implemented and tested, but no stage calls it, and it returns bare numbers (support, risk ratio) without `Calc` records. It needs those records, inputs and facts before a finding may use it (rule 1).
-
-### 4.5 Shapley attribution (`shapley.v1`)
+### 4.4 Shapley attribution (`shapley.v1`)
 
 For non-additive formulas such as ratios of sums or products of 6 factors or fewer, use exact Shapley values over the factor changes. This is P1 and may ship after v0.1.
 
@@ -401,7 +404,7 @@ The scorecard is a report section built by code at no model cost, including in s
   - **Value:** the measured fact for the period.
   - **vs baseline:** the change against the previous period, or the trailing mean of 3 when the previous period has no value (§2's rules 2 and 3), and the method. The change Δ is `delta`. Δ% is `pct_change`, stated only when the base is positive (§2). Same-period-last-year is not used here because it has its own column.
   - **vs same period last year:** Δ and Δ% against the period 12 months earlier at month grain, 4 at quarter grain, or 1 at year grain. Otherwise it is n/a with a reason code: `too_few_periods` (fewer than 13 months, 5 quarters or 2 years), or `grain_not_comparable` at week and day grain.
-  - **Material:** baselines.ts `materiality()` applied to the baseline change, using the noise band (a fact: `fn: noise_band`, inputs the series' points, the last change left out) and the series mean (a fact: `fn: mean`). It is `null` with fewer than 6 periods (no band). It is a flag, not a number: V2 recomputes it from those facts (agent-and-verifier §7).
+  - **Material:** baselines.ts `materiality()` applied to the baseline change, using the noise band (a fact: `fn: noise_band`, inputs the series' points, the last change left out) and the series mean (a fact: `fn: mean`). It is `null` with fewer than 6 periods (no band). On a negative base no Δ% is stated, so the test reads |Δ| ÷ |base| × 100. It is a flag, not a number: V2 recomputes it from those facts (agent-and-verifier §7).
 
 **Hand-computed** on coffee-roaster-v1 (`evals/datasets/coffee-roaster-v1/answers.yaml`, months 2026-01 … 2026-06; the last is 2026-06):
 
@@ -429,7 +432,7 @@ Working for the refund rate:
 - **Rows.** The pack KPIs are matched by id (`revenue`, `orders`, `units`, `aov`, `customers`, `new_customers`, `returning_customers`, `refund_rate`, `cancellation_rate`, `discount_rate`), then `gross_margin` and `gross_margin_pct`, then every other `sum`, `count` or `ratio` metric in the job's order, 12 at most. The margin pack's helper `costed_revenue` has no row. A metric with no value in the period (a ratio over nothing, or a series that ends earlier, such as new customers after the first month) has no row.
 - **Period.** The last of the job's periods (the report's `period.to` once a part-month is left out).
 - **Baseline.** `chooseBaseline` with `sameLastYear: false`: the previous period, else the trailing mean of 3 (a `trailing_mean_3` fact). With neither, `vs_base` is `{ na: "too_few_periods" }` and `material` is `null`.
-- **Band and mean.** Both are computed over the series' finite points up to the period, at most the last 36 of them (`BAND_PERIODS`, the cap of §11.3, so a daily series doesn't cite every day of the data). Those points are the facts' inputs, so V2 recomputes them from the same list; the band is 2 × 1.4826 × the MAD of the changes between consecutive known points, the last one (the change into the period) left out. With a previous-period base, that change is the one being tested. With a trailing-mean base (the previous period has no value), the change tested is the value against the mean, which is not a change between points and never enters the band, and the change left out is the one into the period from the last known point across the gap. Either way, no change into the tested period widens its own band (§2). Hand-computed in `scorecard.test.ts`: 10, 12, 11, 15, 13, 14, —, 20 gives the base (15 + 13 + 14) ÷ 3 = 14, the change +6, the band over +2, −1, +4, −2, +1 (+6 left out) = 2 × 1.4826 × 2 = 5.9304, and material. With fewer than 6 finite points there is no band and `material` is `null`. Δ% is passed to `materiality()` only when it is stated (a positive base); otherwise the change is not material.
+- **Band and mean.** Both are computed over the series' finite points up to the period, at most the last 36 of them (`BAND_PERIODS`, the cap of §11.3, so a daily series doesn't cite every day of the data). Those points are the facts' inputs, so V2 recomputes them from the same list; the band is 2 × 1.4826 × the MAD of the changes between consecutive known points, the last one (the change into the period) left out. With a previous-period base, that change is the one being tested. With a trailing-mean base (the previous period has no value), the change tested is the value against the mean, which is not a change between points and never enters the band, and the change left out is the one into the period from the last known point across the gap. Either way, no change into the tested period widens its own band (§2). Hand-computed in `scorecard.test.ts`: 10, 12, 11, 15, 13, 14, —, 20 gives the base (15 + 13 + 14) ÷ 3 = 14, the change +6, the band over +2, −1, +4, −2, +1 (+6 left out) = 2 × 1.4826 × 2 = 5.9304, and material. With fewer than 6 finite points there is no band and `material` is `null`. `materiality()` gets the stated Δ% on a positive base; on a negative base it gets Δ ÷ |base| × 100 (`relativeChangePct`, never a fact); from 0 the change is not material.
 - **Year-on-year.** `yoyGap`: `grain_not_comparable` at week and day, `too_few_periods` when the calendar span from the job's first period to the last is shorter than a year plus one (13 months, 5 quarters, 2 years). The span counts calendar periods, not periods with data, so a month with no data inside the range doesn't hide the comparison. A year-ago point with no value is `too_few_periods` too.
 - **Labels.** `scorecard.<metric>.<vs_base|vs_base_pct|yoy|yoy_pct|band|mean>_<p>` with the metric's own id; the value is the measured fact (`revenue_2026-06`), and a trailing-mean base is `scorecard <metric> <p>:base`.
 - On coffee-roaster-v1 the engine's scorecard gives the table above exactly (`packages/analysis/test/scorecard.test.ts`).

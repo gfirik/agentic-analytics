@@ -1,5 +1,5 @@
 // MEASURE over the job's periods and DECOMPOSE on a zero total change (analysis-library §1, §3), on a small
-// hand-built workspace. Revenue by month (Jan–Aug 2026) is 120, 100, 110, 110, 120, 120, 180, 180: store B has no
+// hand-built workspace. Revenue by month (Feb–Aug 2026) is 100, 110, 110, 120, 120, 180, 180: store B has no
 // rows in February (its 0 there is covered in periods.test.ts), and costs alone run into September.
 import { ingest } from "@agentic-analytics/ingest";
 import { loadCatalog } from "@agentic-analytics/metrics";
@@ -9,9 +9,9 @@ import { Workspace } from "@agentic-analytics/store";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { type AnalysisResult, analyzeJob } from "../src/index.ts";
 
-const months = ["01", "02", "03", "04", "05", "06", "07", "08"];
-const a = [60, 100, 55, 55, 60, 70, 90, 90];
-const b = [60, null, 55, 55, 60, 50, 90, 90];
+const months = ["02", "03", "04", "05", "06", "07", "08"];
+const a = [100, 55, 55, 60, 70, 90, 90];
+const b = [null, 55, 55, 60, 50, 90, 90];
 const orders = [
   "date,store,amount",
   ...months.flatMap((m, i) => [`2026-${m}-10,A,${a[i]}`, ...(b[i] === null ? [] : [`2026-${m}-12,B,${b[i]}`])]),

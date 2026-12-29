@@ -21,10 +21,23 @@ import type { PvmMargin } from "./pvm-margin.ts";
 import { flaggedPeriods, touchesFlagged } from "./quality-guard.ts";
 import { insightChange, type Ranked, rankInsights, TEMPLATE_PRIORITY, topForExplain } from "./rank.ts";
 import { anyColumnWithRole } from "./roles.sql.ts";
-import { planScorecard, scorecardFacts } from "./scorecard.ts";
+import { BAND_PERIODS, planScorecard, scorecardFacts, yoyGap } from "./scorecard.ts";
 import { seasonalMatch, touchesSeason } from "./seasonal.ts";
-import { anomalies, type Insight, mixShift, newLost, periodChange, ratioShift, topContributors, trend, trendBreak } from "./templates.ts";
-import type { Series } from "./types.ts";
+import {
+  anomalies,
+  backToLevel,
+  type Insight,
+  mixShift,
+  newLost,
+  periodChange,
+  ratioShift,
+  topContributors,
+  trend,
+  trendBreak,
+  withYoy,
+} from "./templates.ts";
+import { isOther, type Series } from "./types.ts";
+import { shiftPeriod } from "./windows.ts";
 
 export interface AnalyzeOptions {
   readonly from: string;
@@ -34,7 +47,7 @@ export interface AnalyzeOptions {
   readonly objectiveMetric?: string;
   /** Members per dimension before the rest is folded into "other" (spec §1: 50). */
   readonly maxMembers?: number;
-  /** Dimensions with more members than this get member-level series but no per-member templates. */
+  /** A dimension with more members than this gets member findings only for this many: the largest changes. */
   readonly maxTemplateMembers?: number;
   /** The KPIs the sales pack could not draft from the roles (metrics `salesKpiPack`), for "Analyses not run" (§13). */
   readonly notDrafted?: readonly NotDrafted[];
@@ -55,6 +68,8 @@ export interface StoredInsight {
   readonly facts: Readonly<Record<string, string>>;
   readonly details: Readonly<Record<string, unknown>>;
   readonly notes: readonly string[];
+  /** Its series' measured points up to the last period, oldest first, at most 36: what a chart draws. */
+  readonly history?: readonly { readonly period: string; readonly fact: string }[];
 }
 
 export interface StoredDecomposition {
@@ -129,21 +144,53 @@ export async function analyzeJob(
 
   // DETECT (spec §3).
   const found: Insight[] = [];
+  // Periods distorted by a flagged data error: never compared against, and their findings are withheld below.
+  const flagged = await flaggedPeriods(ws, defs);
+  // Per metric, the periods that only undo a one-off spike or dip, each with the period of the spike.
+  const oneOffs = new Map<string, Map<string, string>>();
   for (const s of totals) {
     const def = series.get(s.id)?.def;
     // Spec §2: the same-period-last-year baseline needs 13+ months; say so rather than skip it silently.
     const known = s.points.filter((p) => Number.isFinite(p.value)).length;
-    if (grain === "month" && known < MIN_PERIODS.yoy_months)
+    const values = s.points.filter((p) => Number.isFinite(p.value));
+    if (grain === "month" && yoyGap(grain, values[0]?.period, values.at(-1)?.period))
       openQuestions.push(`Year-over-year for ${s.metric} needs ${MIN_PERIODS.yoy_months}+ months; only ${known} available.`);
-    const change = def?.type === "ratio" ? ratioShift(s, undefined, grain) : periodChange(s, grain);
-    if (change) found.push(change);
+    const own: Insight[] = [];
+    const change = def?.type === "ratio" ? ratioShift(s, grain) : periodChange(s, grain);
+    if (change) own.push(change);
     for (const r of [trend(s), trendBreak(s)]) {
       if ("skipped" in r) openQuestions.push(r.skipped);
-      else found.push(r);
+      else own.push(r);
     }
     const a = anomalies(s);
     if ("skipped" in a) openQuestions.push(a.skipped);
-    else found.push(...a);
+    else {
+      // The period after an unusual one that moves the other way, back to the earlier level, is the same event.
+      const back = new Map<string, string>();
+      for (const spike of a) {
+        const next = a.find((x) => periodOf(x.roles.before) === spike.period && x.direction !== spike.direction);
+        if (next && backToLevel(s, next.period)) back.set(next.period, spike.period);
+      }
+      oneOffs.set(s.metric, back);
+      own.push(
+        ...a.map((i) => {
+          const at = [...back].find(([, spike]) => spike === i.period)?.[0];
+          return at ? { ...i, notes: [...i.notes, `Back to about the earlier level in ${at}.`] } : i;
+        }),
+      );
+    }
+    for (const i of own) {
+      const spike = oneOffs.get(s.metric)?.get(i.period);
+      if (spike !== undefined && periodOf(i.roles.before) === spike) continue;
+      found.push(withYoy(i, s, grain, flagged.get(s.metric)?.periods));
+    }
+  }
+  for (const [metric, back] of oneOffs) {
+    const label = defs.find((d) => d.id === metric)?.label ?? metric;
+    for (const [at, spike] of back)
+      openQuestions.push(
+        `"${label}" in ${at} went back to about its level before ${spike}, so ${spike} is treated as a one-off and the move back is not reported as a finding.`,
+      );
   }
   for (const [metric, dims] of members) {
     const total = series.get(metric)?.series;
@@ -151,7 +198,9 @@ export async function analyzeJob(
     if (!total || isGrossMargin(series.get(metric)?.def, defs)) continue;
     const periods = total.points.map((p) => p.period);
     const latest = periods[periods.length - 1];
-    const previous = periods[periods.length - 2];
+    // When the latest period only undoes a one-off, members are compared with the period before the one-off.
+    const spike = latest ? oneOffs.get(metric)?.get(latest) : undefined;
+    const previous = spike === undefined ? periods[periods.length - 2] : shiftPeriod(spike, grain, -1);
     for (const { dimension, series: list } of dims) {
       const split = perPeriod.get(`${metric}|${dimension}`);
       const now = latest ? (split?.get(latest) ?? []) : [];
@@ -184,18 +233,25 @@ export async function analyzeJob(
         const mx = mixShift(metric, total, list, previous, latest, dimension);
         if (mx) found.push(mx);
       }
-      if (list.length <= maxTemplateMembers) {
-        for (const m of list) {
+      let changes = list
+        .filter((m) => !isOther(m))
+        .flatMap((m) => {
           const pc = periodChange(m, grain);
-          if (pc?.material) found.push(pc);
-        }
+          const undone = pc && spike !== undefined && periodOf(pc.roles.before) === spike && backToLevel(m, pc.period);
+          return pc && !undone ? [pc] : [];
+        });
+      // A large dimension (hundreds of products) is narrowed to the members that moved the most, never skipped.
+      if (list.length > maxTemplateMembers) {
+        const size = (i: Insight) => Math.abs(insightChange(i)?.value ?? 0);
+        changes = changes.sort((a, b) => size(b) - size(a)).slice(0, maxTemplateMembers);
       }
+      found.push(...changes.filter((i) => i.material));
     }
   }
 
   // DECOMPOSE (spec §4): every material change of an additive total is split over each dimension;
   // a break also gets the new/lost and mix checks across it.
-  const decompositions: {
+  interface Split {
     insight: Insight;
     method: StoredDecomposition["method"];
     dimension: string;
@@ -203,10 +259,11 @@ export async function analyzeJob(
     pvm?: Pvm;
     pvmMargin?: PvmMargin;
     ratemix?: RateMix;
-  }[] = [];
-  // One decomposition per (series, before, after): several templates often detect the same change, and the
-  // highest-priority one (trend break, then anomaly, …) carries it.
-  const decomposed = new Set<string>();
+  }
+  const decompositions: Split[] = [];
+  // Several templates often detect one change (series, before, after): it is split once, by the highest-priority one
+  // (trend break, then anomaly, …), and every one of them carries that split.
+  const decomposed = new Map<string, Split[]>();
   const byPriority = [...found].sort((a, b) => TEMPLATE_PRIORITY.indexOf(a.template) - TEMPLATE_PRIORITY.indexOf(b.template));
   for (const insight of byPriority) {
     if (
@@ -219,8 +276,13 @@ export async function analyzeJob(
     const after = periodOf(insight.roles.after);
     if (!before || !after) continue;
     const once = `${insight.series}:${before}:${after}`;
-    if (decomposed.has(once)) continue;
-    decomposed.add(once);
+    const done = decomposed.get(once);
+    if (done) {
+      decompositions.push(...done.map((d) => ({ ...d, insight })));
+      continue;
+    }
+    const splits: Split[] = [];
+    decomposed.set(once, splits);
     const def = series.get(insight.series)?.def;
     if (!def) continue;
     const marginTerm = isGrossMargin(def, allDefs) ? marginTerms(def, allDefs) : undefined;
@@ -247,7 +309,7 @@ export async function analyzeJob(
         // A level shift can be material while its two edge points are equal (spec §3): with no change between them
         // there is nothing to split into shares. The other splits (new and lost members, mix, PVM) still run.
         if (!cancelsOut(changes))
-          decompositions.push({
+          splits.push({
             insight,
             method: "contribution.v1",
             dimension,
@@ -260,7 +322,7 @@ export async function analyzeJob(
           if (mx) found.push(mx);
         }
         const p = await pvmFor(ws, allDefs, register, catalog, def, dimension, list, before, after, range, series);
-        if (p) decompositions.push({ insight, method: "pvm.v1", dimension, pvm: p });
+        if (p) splits.push({ insight, method: "pvm.v1", dimension, pvm: p });
         const items = members.get(marginTerm?.revenue ?? "")?.find((x) => x.dimension === dimension)?.series;
         const marginSeries = series.get(def.id)?.series;
         if (marginTerm && items && marginSeries && dimension === itemDimension) {
@@ -278,14 +340,15 @@ export async function analyzeJob(
             range,
             series,
           );
-          if (pm) decompositions.push({ insight, method: "pvm_margin.v1", dimension, pvmMargin: pm });
+          if (pm) splits.push({ insight, method: "pvm_margin.v1", dimension, pvmMargin: pm });
         }
       }
     }
     if (def.type === "ratio") {
       const r = await rateMixFor(ws, allDefs, register, catalog, def, before, after, range, series);
-      if (r) decompositions.push({ insight, method: "ratemix.v1", dimension: r.dimension, ratemix: r.result });
+      if (r) splits.push({ insight, method: "ratemix.v1", dimension: r.dimension, ratemix: r.result });
     }
+    decompositions.push(...splits);
   }
 
   // A spike or dip that recurs in the same calendar period of another year is seasonal, not a finding.
@@ -311,7 +374,6 @@ export async function analyzeJob(
   }
 
   // Changes that a flagged data error produces (a ×1000 cell) are data quality, not business findings.
-  const flagged = await flaggedPeriods(ws, defs);
   const withheld = found.filter((i) => touchesFlagged(i, flagged));
   if (withheld.length) {
     found.splice(0, found.length, ...found.filter((i) => !withheld.includes(i)));
@@ -371,12 +433,19 @@ export async function analyzeJob(
     idOf.set(insight, id);
   }
   const storedDecomp: StoredDecomposition[] = [];
+  // Per split label, the baseline it was first stated for: the same period against another baseline (last year, not
+  // the previous period) has other numbers, so its label names that baseline too.
+  const baselineOf = new Map<string, string>();
   for (const d of decompositions) {
     const insightId = idOf.get(d.insight);
     if (!insightId) continue;
     const id = `X${storedDecomp.length + 1}`;
-    // A margin split names its baseline too: two splits of one later period against different baselines are different facts.
-    const baseline = d.pvmMargin ? ` from ${periodOf(d.insight.roles.before) ?? ""}` : "";
+    const before = periodOf(d.insight.roles.before) ?? "";
+    const plain = `${d.method} ${d.insight.series} ${d.insight.period} by ${d.dimension}`;
+    const first = baselineOf.get(plain) ?? before;
+    baselineOf.set(plain, first);
+    // A margin split always names its baseline: its own labels are fixed (§14).
+    const baseline = d.pvmMargin || before !== first ? ` from ${before}` : "";
     const context = `${d.method} ${d.insight.series} ${d.insight.period}${baseline} by ${d.dimension}`;
     const facts: Record<string, string> = {};
     let details: Record<string, unknown> = {};
@@ -441,9 +510,17 @@ export async function analyzeJob(
   const byLabel = new Map(book.facts.map((f) => [f.label, f.id]));
   const dependent = new Map(stored.filter((i) => i.template === "dependence.v1").map((i) => [String(i.details.dimension), i.id]));
   const sales = setup.pack ? await pvmReadiness(ws, catalog, setup.pack) : undefined;
+  // The points each finding's chart draws, recorded last so they never renumber the facts above.
+  const insights: StoredInsight[] = [];
+  for (const i of stored) {
+    const points = (series.get(i.series)?.series.points ?? []).filter((p) => Number.isFinite(p.value)).slice(-BAND_PERIODS);
+    const history: { period: string; fact: string }[] = [];
+    for (const p of points) history.push({ period: p.period, fact: await book.point(i.series, p.period) });
+    insights.push({ ...i, history });
+  }
   const result: AnalysisResult = {
     facts: book.facts,
-    insights: stored,
+    insights,
     decompositions: storedDecomp,
     top,
     topScores,

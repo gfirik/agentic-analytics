@@ -135,7 +135,8 @@ export class ConcentrationFacts implements StatResolver {
     const row = (await this.ws.all<Record<string, number | null>>(windowStatsSql(source, dimension, this.cuts)))[0] ?? {};
     const values = new Map<string, number>();
     for (const [part, v] of Object.entries(row)) if (v !== null && v !== undefined) values.set(part, Number(v));
-    const citations: Citation[] = [];
+    // A metric that reads one table twice (a ratio, a difference) returns the same rows for each read: cite them once.
+    const cited = new Map<string, Set<number>>();
     let inputRows = 0;
     for (const rq of compileMetricRows(metric, this.defs, this.catalog, {
       period: from,
@@ -146,8 +147,9 @@ export class ConcentrationFacts implements StatResolver {
       const rows = (await this.ws.all<{ _row: number }>(rq.rows)).map((r) => r._row);
       inputRows += (await this.ws.one<{ n: number }>(rq.count))?.n ?? 0;
       const sourceId = this.catalog.get(rq.table)?.id ?? rq.table;
-      if (rows.length) citations.push({ source_id: sourceId, rows });
+      if (rows.length) cited.set(sourceId, new Set([...(cited.get(sourceId) ?? []), ...rows]));
     }
+    const citations: Citation[] = [...cited].map(([source_id, rows]) => ({ source_id, rows: [...rows] }));
     return { source, values, citations, inputRows };
   }
 

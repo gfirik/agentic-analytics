@@ -2,6 +2,7 @@
 // before it, and the calendar years the data covers. Period labels sort as text at one grain (`2026-03`, `2025-Q4`,
 // `2025-W51`, `2026-03-14`, `2026`), which is what the metric compiler's BETWEEN relies on.
 import type { Grain } from "./baselines.ts";
+import type { Point } from "./types.ts";
 
 export interface Window {
   readonly from: string;
@@ -54,6 +55,16 @@ export function shiftPeriod(period: string, grain: Grain, n: number): string {
       return isoWeekLabel(isoMonday(num(y), num(w)) + n * 7 * DAY_MS);
     }
   }
+}
+
+/**
+ * The value of the same calendar period a year before `period` (§2, §12): found by its label, never by position, so a
+ * missing month can't pair the wrong periods. Undefined for weeks and days (never compared) and when it has no value.
+ */
+export function yearAgoPoint(points: readonly Point[], period: string, grain: Grain): Point | undefined {
+  if (grain === "week" || grain === "day") return undefined;
+  const label = shiftPeriod(period, grain, -YEAR_LENGTH[grain]);
+  return points.find((p) => p.period === label && Number.isFinite(p.value));
 }
 
 export interface TrailingWindows {

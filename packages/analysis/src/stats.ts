@@ -26,6 +26,36 @@ export function robustZ(x: number, center: number, madValue: number): number {
   return madValue > 0 ? (x - center) / (MAD_SCALE * madValue) : Number.NaN;
 }
 
+/** Mean absolute deviation × this is a normal standard deviation: the stand-in for the scale when the MAD is 0. */
+export const MEAN_AD_SCALE = 1.2533;
+
+/**
+ * How unusual `x` is against `others` (analysis-library §3): (x − median) / (1.4826 · MAD). When the MAD is 0 (most
+ * values are the same), the scale is 1.2533 × the mean absolute deviation from the median. NaN when the others don't
+ * spread at all: there is no finite score then. A spread within float noise counts as none.
+ */
+export function outlierZ(x: number, others: readonly number[]): number {
+  const center = median(others);
+  const noise = 1e-9 * Math.max(1, Math.abs(center), Math.abs(x));
+  let scale = MAD_SCALE * mad(others);
+  if (scale <= noise) scale = MEAN_AD_SCALE * mean(others.map((v) => Math.abs(v - center)));
+  return scale > noise ? (x - center) / scale : Number.NaN;
+}
+
+/** Sum of squared residuals around the least-squares line through (0, y0), (1, y1), …. */
+export function lineSse(ys: readonly number[]): number {
+  const x0 = (ys.length - 1) / 2;
+  const y0 = mean(ys);
+  let sxy = 0;
+  let sxx = 0;
+  for (const [i, y] of ys.entries()) {
+    sxy += (i - x0) * (y - y0);
+    sxx += (i - x0) ** 2;
+  }
+  const slope = sxx > 0 ? sxy / sxx : 0;
+  return ys.reduce((a, y, i) => a + (y - y0 - slope * (i - x0)) ** 2, 0);
+}
+
 /** Theil–Sen slope: the median of all pairwise slopes (x_j − x_i) / (j − i), per period. */
 export function theilSen(ys: readonly number[]): number {
   const slopes: number[] = [];
@@ -62,24 +92,6 @@ export function mannKendall(xs: readonly number[]): MannKendall {
   const variance = (n * (n - 1) * (2 * n + 5) - tieTerm) / 18;
   const z = variance > 0 ? (s > 0 ? (s - 1) / Math.sqrt(variance) : s < 0 ? (s + 1) / Math.sqrt(variance) : 0) : 0;
   return { s, variance, z, p: 2 * (1 - normalCdf(Math.abs(z))) };
-}
-
-export interface TwoProportion {
-  readonly p1: number;
-  readonly p2: number;
-  readonly z: number;
-  /** Two-sided p-value. */
-  readonly p: number;
-}
-
-/** Two-proportion z-test with the pooled proportion (ratio_shift.v1 when counts are known). */
-export function twoProportionZ(x1: number, n1: number, x2: number, n2: number): TwoProportion {
-  const p1 = x1 / n1;
-  const p2 = x2 / n2;
-  const pooled = (x1 + x2) / (n1 + n2);
-  const se = Math.sqrt(pooled * (1 - pooled) * (1 / n1 + 1 / n2));
-  const z = se > 0 ? (p2 - p1) / se : 0;
-  return { p1, p2, z, p: 2 * (1 - normalCdf(Math.abs(z))) };
 }
 
 /** Herfindahl–Hirschman index of shares (fractions summing to 1). */
