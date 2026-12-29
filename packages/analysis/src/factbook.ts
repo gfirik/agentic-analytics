@@ -4,9 +4,10 @@
 // only for numbers an insight or decomposition actually references.
 
 import type { Catalog, Grain } from "@agentic-analytics/metrics";
-import { compileMetric, compileMetricRows, marginTerms, marginValue } from "@agentic-analytics/metrics";
+import { compileMetric, compileMetricRowGroups, compileMetricRows, marginTerms, marginValue } from "@agentic-analytics/metrics";
 import type { Citation, Fact, MetricDef } from "@agentic-analytics/schema";
 import type { Workspace } from "@agentic-analytics/store";
+import { memberFilter } from "./members.ts";
 import { moneyUnits } from "./money.ts";
 import type { Calc, Ref, Series, StatRef } from "./types.ts";
 
@@ -52,8 +53,15 @@ export interface StatResolver {
   resolve(ref: StatRef): Promise<string>;
 }
 
+interface CitedRows {
+  readonly citations: Citation[];
+  readonly total: number;
+}
+
 export class FactBook {
   readonly facts: Fact[] = [];
+  /** Cited rows read for a metric over one dimension (or none), by member and period. */
+  private readonly rowGroups = new Map<string, Promise<Map<string | null, Map<string, CitedRows>>>>();
   /** Set by the analysis that uses `stat` references. */
   stats?: StatResolver;
   private readonly byKey = new Map<string, string>();
@@ -124,19 +132,7 @@ export class FactBook {
     }
     const query = { from: period, to: period, grain: this.grain, ...(info.where ? { where: info.where } : {}) };
     const sql = compileMetric(info.def.id, this.defs, this.catalog, query);
-    const citations: Citation[] = [];
-    let total = 0;
-    for (const rq of compileMetricRows(info.def.id, this.defs, this.catalog, {
-      period,
-      grain: this.grain,
-      ...(info.where ? { where: info.where } : {}),
-      limit: MAX_CITED_ROWS,
-    })) {
-      const rows = (await this.ws.all<{ _row: number }>(rq.rows)).map((r) => r._row);
-      total += (await this.ws.one<{ n: number }>(rq.count))?.n ?? 0;
-      const sourceId = this.catalog.get(rq.table)?.id ?? rq.table;
-      if (rows.length) citations.push({ source_id: sourceId, rows });
-    }
+    const { citations, total } = await this.citedRows(info, period);
     const id = this.nextId();
     const member = info.series.member;
     this.facts.push({
@@ -156,6 +152,57 @@ export class FactBook {
     });
     this.byKey.set(key, id);
     return id;
+  }
+
+  /** The rows a measured value was computed from: the first `MAX_CITED_ROWS` per table, and how many there are in all. */
+  private async citedRows(info: SeriesInfo, period: string): Promise<CitedRows> {
+    const grouped = await this.groupedRows(info);
+    if (grouped) return grouped.get(period) ?? { citations: [], total: 0 };
+    const citations: Citation[] = [];
+    let total = 0;
+    for (const rq of compileMetricRows(info.def.id, this.defs, this.catalog, {
+      period,
+      grain: this.grain,
+      ...(info.where ? { where: info.where } : {}),
+      limit: MAX_CITED_ROWS,
+    })) {
+      const rows = (await this.ws.all<{ _row: number }>(rq.rows)).map((r) => r._row);
+      total += (await this.ws.one<{ n: number }>(rq.count))?.n ?? 0;
+      if (rows.length) citations.push({ source_id: this.catalog.get(rq.table)?.id ?? rq.table, rows });
+    }
+    return { citations, total };
+  }
+
+  /**
+   * The cited rows of a series, by period, from one read of its whole dimension: a job asks for every member and month,
+   * and a query for each is most of MEASURE on a large file. Undefined when the series is not one member's (the "(other)"
+   * bucket), or when the member is not found by its text: those are read one value at a time.
+   */
+  private async groupedRows(info: SeriesInfo): Promise<ReadonlyMap<string, CitedRows> | undefined> {
+    const m = info.series.member;
+    if (info.where !== (m ? memberFilter(m.dimension, m.value) : undefined)) return undefined;
+    const key = JSON.stringify([info.def.id, m?.dimension ?? null]);
+    let read = this.rowGroups.get(key);
+    if (!read) {
+      read = this.readRowGroups(info.def.id, m?.dimension);
+      this.rowGroups.set(key, read);
+    }
+    return (await read).get(m?.value ?? null);
+  }
+
+  private async readRowGroups(metric: string, dimension: string | undefined): Promise<Map<string | null, Map<string, CitedRows>>> {
+    const out = new Map<string | null, Map<string, CitedRows>>();
+    const query = { grain: this.grain, limit: MAX_CITED_ROWS, ...(dimension === undefined ? {} : { dimension }) };
+    for (const { table, groups } of compileMetricRowGroups(metric, this.defs, this.catalog, query)) {
+      const source_id = this.catalog.get(table)?.id ?? table;
+      for (const g of await this.ws.all<{ period: string; member: string | null; n: number; rows: number[] }>(groups)) {
+        const periods = out.get(g.member) ?? new Map<string, CitedRows>();
+        out.set(g.member, periods);
+        const at = periods.get(g.period) ?? { citations: [], total: 0 };
+        periods.set(g.period, { citations: [...at.citations, { source_id, rows: g.rows }], total: at.total + g.n });
+      }
+    }
+    return out;
   }
 
   /**

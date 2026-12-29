@@ -3,7 +3,15 @@ import { profileTable } from "@agentic-analytics/profile";
 import type { MetricDef } from "@agentic-analytics/schema";
 import { loadTable, type NormalizedTable, Workspace } from "@agentic-analytics/store";
 import { afterEach, describe, expect, it } from "vitest";
-import { compileMetric, compileMetricRows, loadCatalog, type MetricQuery, runMetric, validateMetrics } from "../src/index.ts";
+import {
+  compileMetric,
+  compileMetricRowGroups,
+  compileMetricRows,
+  loadCatalog,
+  type MetricQuery,
+  runMetric,
+  validateMetrics,
+} from "../src/index.ts";
 
 const open: Workspace[] = [];
 afterEach(() => {
@@ -179,5 +187,39 @@ describe("input rows behind a metric value (citations)", () => {
       { table: "t_t1", rows: [3], n: 1 },
       { table: "t_t1", rows: [2], n: 1 },
     ]);
+  });
+
+  it("reads the same rows for every period and member at once, first ones first", async () => {
+    const { ws, catalog, defs } = await setup();
+    const groupsOf = async (id: string, limit: number, dimension?: string) => {
+      const qs = compileMetricRowGroups(id, defs, catalog, { grain: "month", limit, ...(dimension ? { dimension } : {}) });
+      const read = await Promise.all(qs.map((q) => ws.all<{ period: string; member: string | null; n: number; rows: number[] }>(q.groups)));
+      return read.map((groups) => groups.map((g) => [g.period, g.member, g.n, g.rows]).sort((a, b) => String(a).localeCompare(String(b))));
+    };
+    // Row 3 is refunded and row 7 the total: neither is in revenue.
+    expect(await groupsOf("revenue", 50, "channel")).toEqual([
+      [
+        ["2026-01", "a", 1, [2]],
+        ["2026-02", "a", 1, [4]],
+        ["2026-02", "b", 1, [5]],
+        ["2026-04", "a", 1, [6]],
+      ],
+    ]);
+    // Two orders in January and February: the count is whole, the row list is cut to the first.
+    expect(await groupsOf("orders", 1)).toEqual([
+      [
+        ["2026-01", null, 2, [2]],
+        ["2026-02", null, 2, [4]],
+        ["2026-04", null, 1, [6]],
+      ],
+    ]);
+    // A ratio reads both of its terms.
+    expect((await groupsOf("refund_rate", 50)).map((g) => g[0])).toEqual([
+      ["2026-01", null, 1, [3]],
+      ["2026-01", null, 1, [2]],
+    ]);
+    expect(() => compileMetricRowGroups("revenue", defs, catalog, { grain: "month", limit: 1, dimension: "nope" })).toThrow(
+      /does not exist/,
+    );
   });
 });
