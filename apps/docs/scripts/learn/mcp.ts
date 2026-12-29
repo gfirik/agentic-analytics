@@ -8,7 +8,7 @@ import { createMcpServer } from "@agentic-analytics/mcp";
 import { hashEmbedder } from "@agentic-analytics/retrieval";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { coffeeFiles, need, short, TODAY } from "./shared.ts";
+import { changeFacts, coffeeFiles, need, short, TODAY } from "./shared.ts";
 
 export async function mcpRun() {
   const tmp = mkdtempSync(join(tmpdir(), "aa-learn-mcp-"));
@@ -39,7 +39,7 @@ export async function mcpRun() {
         { paths: [shown], currency: "USD", wait: true },
       );
       const jobId = need(/^([\w-]+): /.exec(analyzed.result)?.[1], "the MCP job id");
-      const explained = await call("explain_number", { job_id: jobId, fact_id: "N30" });
+      const explained = await call("explain_number", { job_id: jobId, fact_id: changeFacts(await manager.report(jobId)).pct });
       const asked = await call("ask_report", { job_id: jobId, question: "Why did revenue drop in April?" });
       const norm = (c: { tool: string; args: unknown; result: string }) => ({
         ...c,

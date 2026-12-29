@@ -1,11 +1,11 @@
 {
-  "inputs": "d3430355d7f392e1bda91d595b79c40f1d2e9ad69effb3727b50a3e0660f8d3e",
+  "inputs": "e68872dd55afe6ff0bd66f42159e842336b5ea0efed888948128f1603354d75a",
   "outputs": {
-    "public/og.png": "ca1a785adece8540e3c8a227823c24eb009f0a8f96852e261bcf108838435177",
+    "public/og.png": "9dd648664876b84f228d6c2a132b87a5648ccfaf7ec61f386c214e91f9a26791",
     "public/favicon.ico": "3cdce01268f6e87bd95e9333a4f083242466603892c9c50622efa29640c1f8be",
-    "public/machine-wide.webp": "ceb942af273c5d823d2df8d3c044b36e86b9424220894932aa27a58124d1ab50",
-    "public/machine-wide.png": "29a2e0fd91ebd65fe4adedd36717bf5cca65abff15f3fb0306dd1a645cb0a664",
-    "public/machine-tall.webp": "366ecdf70d473e6420b4c8134015399602b27c1d704b95e7d771ce1bf69621c7",
-    "public/machine-tall.png": "784e46319807ab3c22be833f8aa81fd69e319c1ac22b4c5dcf5a725f9147076d"
+    "public/machine-wide.webp": "af1386f8105560c2e22b946055fbd980cd403f13201092df8cd92dc134b60cbc",
+    "public/machine-wide.png": "dc256ed1ac562aa5b22132d0da3fb08a7d51016f4d27d4de02d10b886d4e390a",
+    "public/machine-tall.webp": "0814728ab16c74f42b9f1387309530cec0e6d5f25e08812c0491e41bf7a29020",
+    "public/machine-tall.png": "9e65cd373f8bfce9d94781ba1e5f18a5d4a1b45a0de759a6d204c79237f148f7"
   }
 }
