@@ -3,7 +3,7 @@
 import type { ColumnType } from "@agentic-analytics/store";
 import { isUnitWord } from "../header-units.ts";
 import { headerTokens, stemTokens } from "./header.ts";
-import { ID_OF, ID_SUFFIXES, SYNONYMS } from "./synonyms.ts";
+import { ID_OF, ID_SUFFIXES, SYNONYMS, WHOLE_HEADER_ONLY } from "./synonyms.ts";
 import { type Role, roleOrder } from "./vocabulary.ts";
 
 /** Weights as built (semantics.md §2.1). */
@@ -139,6 +139,7 @@ function matchPhrases(stem: readonly string[], phrases: readonly string[], via?:
     let weight = 0;
     let how = "";
     if (stem.length === n && stem.join(" ") === p) [weight, how] = [WEIGHTS.nameExact, "is"];
+    else if (WHOLE_HEADER_ONLY.has(p)) continue;
     else if (stem.length > n && stem.slice(stem.length - n).join(" ") === p) [weight, how] = [WEIGHTS.nameEnds, "ends with"];
     else if (joined.includes(` ${p} `)) [weight, how] = [WEIGHTS.nameInside, "contains"];
     if (weight > (best?.weight ?? 0)) best = { weight, text: `header ${how} "${p}"${via ?? ""}` };
@@ -146,12 +147,27 @@ function matchPhrases(stem: readonly string[], phrases: readonly string[], via?:
   return best;
 }
 
+// "Сумма с НДС", "Amount excl. VAT", "Summa QQS bilan": an amount that says whether tax is in it, not a tax.
+const WITH_TAX =
+  /^(.+?) (?:с|без|вкл|включая|в т ч|в том числе|incl|including|inc|excl|excluding|ex|with|without|net of) (?:ндс|vat|tax|gst)$/;
+const TAX_AFTER = /^(.+?) (?:(?:qqs|ндс) (?:bilan|siz|билан|сиз)|(?:vat|tax) (?:included|excluded|inclusive|exclusive)|qqssiz)$/;
+
+/** "Выручка за месяц" is revenue: the period it covers is not what it measures. */
+const PER_PERIOD = /^(.+?) за (?:месяц|период|день|год|квартал)$/;
+
+const withoutNotes = (tokens: readonly string[]): readonly string[] => {
+  if (!tokens.length) return tokens;
+  const joined = PER_PERIOD.exec(tokens.join(" "))?.[1] ?? tokens.join(" ");
+  const m = WITH_TAX.exec(joined) ?? TAX_AFTER.exec(joined);
+  return (m?.[1] ?? joined).split(" ");
+};
+
 /** The name signal of one role for a header (§2.1, §2.3), including `<entity> id` and `<entity> code` forms. */
 export function nameHit(role: Role, c: RoleColumn): NameHit | undefined {
   const words = headerTokens(c.label);
   // "Amount (USD mn)" and "value_thousand_uzs" name an amount: the words that state the unit are not part of the name.
   const named = words.filter((w) => !isUnitWord(w));
-  const stem = stemTokens(named.length ? named : words);
+  const stem = stemTokens(withoutNotes(named.length ? named : words));
   const own = SYNONYMS.get(role) ?? [];
   let best = matchPhrases(stem, own);
   const last = stem[stem.length - 1] ?? "";

@@ -2,7 +2,7 @@
 // from a sales table's roles, so a small model cannot miss them. Each KPI is drafted only when its roles exist; one
 // that cannot be drafted is listed with the reason (§13 "Analyses not run"). Nothing here computes a number: the
 // definitions go through the metric layer's validation and compiler like any others.
-import type { ProfileSummary } from "@agentic-analytics/profile";
+import { isUnitWord, type ProfileSummary, unitWords } from "@agentic-analytics/profile";
 import type { MetricDef, RatioTerm } from "@agentic-analytics/schema";
 import { marginPack } from "./margin-pack.ts";
 import { groupingColumns, type ProfiledTable, REFUND_VALUE, timeColumn, withRole } from "./profile-columns.ts";
@@ -83,7 +83,7 @@ function statusClasses(summary: ProfileSummary, table: ProfiledTable): StatusCla
         out.push({ column: c.name, form: "flag", flagLiteral: c.type === "boolean" ? "TRUE" : "1", refund: [], cancel: [], flagKind });
       continue;
     }
-    const values = c.top_values.map((v) => v.value).filter((v) => REFUND_VALUE.test(v));
+    const values = valuesOf(c).filter((v) => REFUND_VALUE.test(v));
     const cancel = values.filter((v) => CANCEL_VALUE.test(v));
     const refund = values.filter((v) => !cancel.includes(v));
     if (values.length) out.push({ column: c.name, form: "values", refund, cancel });
@@ -110,9 +110,42 @@ const kindOf = (summary: ProfileSummary, table: ProfiledTable) =>
   summary.semantics?.table_kinds.find((k) => k.table_id === table.table_id)?.kind;
 const KIND_ORDER = ["sales_lines", "invoices"] as const;
 
+const valuesOf = (c: Column): readonly string[] => c.values ?? c.top_values.map((v) => v.value);
+
+/** A line of a profit-and-loss statement, not the name of a customer or product. */
+const STATEMENT_LINE =
+  /^(?:(?:net|gross|operating|total|чист\p{L}+|валов\p{L}+)\s+)?(?:revenue|income|expenses?|costs?|profit|loss|margin|cogs|salar(?:y|ies)|rent|выручк|доход|расход|затрат|прибыл|убыт|себестоимост|налог|зарплат|аренд|daromad|xarajat|foyda|zarar|tushum|tannarx|soliq|maosh|ijara)\p{L}{0,3}(?![\p{L}])/iu;
+const QUANTITY_TITLE = /кол-?во|количеств|quantity|(?<![\p{L}])(?:qty|units|soni|dona|шт)(?![\p{L}])/iu;
+const MONEY_TITLE = /сумм|выручк|стоимост|amount|revenue|summa|tushum|(?<![\p{L}])(?:uzs|usd|eur|rub|сум)(?![\p{L}])/iu;
+
+/**
+ * A months-across table is read as money only when its rows are customers, products or places, so that lines such as
+ * revenue and expenses are never added together, and only when nothing says the numbers are something else or that the
+ * rows count twice.
+ */
+function pivotIsMoney(summary: ProfileSummary, table: ProfiledTable): boolean {
+  const named = withRole(summary, table, "customer", "product", "location");
+  if (!named.length) return false;
+  if (named.some((c) => valuesOf(c).filter((v) => STATEMENT_LINE.test(v.trim())).length >= 2)) return false;
+  const title = [...(table.titles ?? []), table.sheet ?? "", table.file].join(" ").replace(/_/g, " ");
+  if (QUANTITY_TITLE.test(title) && !MONEY_TITLE.test(title)) return false;
+  return !summary.issues.some((i) => i.source_id === table.table_id && (i.kind === "possible_subtotals" || i.kind === "total_mismatch"));
+}
+
+/** A column headed only "Value" may hold anything: a statement's figures, a reading, a score. */
+const bareValue = (c: Column): boolean =>
+  unitWords(c.label)
+    .filter((w) => !isUnitWord(w))
+    .join(" ") === "value";
+
 /** What revenue sums in a table: the amount column, else quantity × unit price (a line total). */
 function revenueOf(summary: ProfileSummary, table: ProfiledTable): { expression: string; currency?: string } | undefined {
-  const money = withRole(summary, table, "amount").find((c) => c.type === "currency");
+  if (table.transposed && !pivotIsMoney(summary, table)) return undefined;
+  const amounts = withRole(summary, table, "amount");
+  // Whole-currency sheets hold whole numbers; the pivoted "value" column has passed the check above.
+  const money =
+    amounts.find((c) => c.type === "currency") ??
+    amounts.find((c) => (c.type === "integer" || c.type === "decimal") && (table.transposed || !bareValue(c)));
   if (money) return { expression: money.name, ...(money.currency ? { currency: money.currency } : {}) };
   const price = withRole(summary, table, "unit_price").find((c) => c.type === "currency");
   const qty = withRole(summary, table, "quantity").find((c) => c.type === "integer" || c.type === "decimal");

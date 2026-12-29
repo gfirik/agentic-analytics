@@ -126,6 +126,8 @@ Synonyms live in code (`packages/profile/src/roles/synonyms.ts`), in English, Ru
 
 As built the list also carries `company` under `customer` (a booking's company is its account), `agent` under `salesperson`, `nights` under `quantity`, `bookings`, `visits` and `visitors` under `count`, `margin` and `profit` under `measure` (so the margin identity can name a column), `category`, `item type` and `family` under `product_group`, and Uzbek in Cyrillic script beside the Latin forms. Entity words (`customer`, `client`, `product`, `supplier`, `order`, `invoice`) plus an id suffix (`id`, `code`, `no`, `number`, and their RU/UZ forms) name the entity's id role without being listed.
 
+Further rules for Russian and Uzbek exports: a tax note at the end of a header (`с НДС`, `без НДС`, `incl VAT`, `excl VAT`, `qqs bilan`) and a period note (`за месяц`) are dropped before matching, so `Сумма с НДС` is `amount` while `Сумма НДС` is `tax`; `стоимость`, `продажи` and `реализация` match only as the whole header; an operation-type column (`вид операции`, `operation type`, `operatsiya turi`) is a `status`, so its return rows leave revenue. `сум` and `so'm` are unit words in a header.
+
 "Std cost" is listed under `unit_cost`, so a name rule alone can't misread it as a standard deviation. The margin dataset of PR 2 plants this header on purpose.
 
 ### 2.4 The model's tie-break

@@ -46,6 +46,7 @@ export function delimitedToGrid(text: string, delimiter?: string): Grid {
 function toCell(raw: string): Cell | undefined {
   const s = raw.trim();
   if (s === "") return undefined;
-  if (/^-?\d+(\.\d+)?$/.test(s) && !/^-?0\d/.test(s)) return { v: Number(s), t: "n" };
+  // Past fifteen digits a number loses digits (an account or card number), and "10.2026" is a month, not a decimal.
+  if (/^-?\d+(\.\d+)?$/.test(s) && !/^-?(0\d|\d{16})/.test(s) && !/^1[0-2]\.(19|20)\d\d$/.test(s)) return { v: Number(s), t: "n" };
   return { v: s, t: "s" };
 }

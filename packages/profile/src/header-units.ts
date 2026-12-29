@@ -29,9 +29,12 @@ const SCALE_WORDS: Readonly<Record<string, Scale>> = {
 };
 
 const CURRENCY_WORDS: ReadonlySet<string> = new Set(["usd", "eur", "gbp", "rub", "uzs", "kzt", "cny"]);
+/** Currencies written as words: not part of an amount's name. */
+const LOCAL_CURRENCY: ReadonlySet<string> = new Set(["сум", "сўм", "so'm", "som", "руб", "тенге"]);
 
 /** Whether a (normalized) header word only states a unit: a scale or a currency code. The role detector ignores these. */
-export const isUnitWord = (word: string): boolean => Object.hasOwn(SCALE_WORDS, word) || CURRENCY_WORDS.has(word) || word === "000";
+export const isUnitWord = (word: string): boolean =>
+  Object.hasOwn(SCALE_WORDS, word) || CURRENCY_WORDS.has(word) || LOCAL_CURRENCY.has(word) || word === "000";
 
 /**
  * Header → lower-case tokens, kept apart from the role detector's `headerTokens` (roles/header.ts), which drops

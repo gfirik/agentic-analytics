@@ -17,8 +17,8 @@ export function EvidenceView({ e, ctx }: { e: Evidence; ctx: Ctx }) {
           <table>
             <thead>
               <tr>
-                {e.columns.map((c) => (
-                  <th key={c.letter} scope="col">
+                {e.columns.map((c, i) => (
+                  <th key={c.letter ?? i} scope="col">
                     {c.name}
                   </th>
                 ))}

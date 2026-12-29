@@ -70,7 +70,8 @@ export async function buildEvidence(ws: Workspace, report: Report): Promise<Evid
       out.push({
         source_id: s.id,
         kind: "table",
-        columns: cols.map((c, i) => ({ letter: c.letter ?? String.fromCharCode(65 + i), name: c.label })),
+        // A column built from several sheet columns (months across the sheet) has no letter, and none is made up.
+        columns: cols.map((c) => ({ ...(c.letter ? { letter: c.letter } : {}), name: c.label })),
         rows: found.map((r) => ({ row: Number(r._row), cells: cols.map((c) => cellValue(r[c.name])) })),
       });
       continue;

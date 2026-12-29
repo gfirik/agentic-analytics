@@ -1,7 +1,10 @@
 // Table-region detection (docs/specs/ingestion-and-profiling.md §3). Real sheets hold titles, notes,
 // several tables, spacer rows, merged headers and totals; this turns a cell grid into clean tables.
 import { addr, colLetter, rangeA1 } from "./a1.ts";
-import type { Cell, TableColumn, TableRow } from "./types.ts";
+import { periodLabel } from "./months.ts";
+import { pivot } from "./pivot.ts";
+import { rowLabel, totalFlags, totalLabel } from "./totals.ts";
+import type { Cell, TableCheck, TableColumn, TableRow } from "./types.ts";
 
 export interface Grid {
   readonly sheet?: string;
@@ -23,6 +26,7 @@ export interface DetectedTable {
   readonly rows: TableRow[];
   readonly transposed: boolean;
   readonly notes: string[];
+  readonly checks?: TableCheck[];
 }
 
 export interface DetectOptions {
@@ -46,7 +50,6 @@ interface Layout {
   readonly cols: number[];
 }
 
-const TOTAL_WORDS = /^(grand\s+)?(sub\s*-?\s*)?totals?\b|^итого|^всего|^jami\b|^sum\b|^summa\b/i;
 const MIN_DATA_ROWS = 3;
 const MIN_COLS = 2;
 const MIN_TYPE_SHARE = 0.8;
@@ -85,6 +88,16 @@ class View {
     const v = this.cells[r]?.[c]?.v;
     return v !== null && v !== undefined && !(typeof v === "string" && v.trim() === "");
   }
+}
+
+/** Whether some region has a header row and too few data rows under it to count as a table. */
+export function hasShortTable(grid: Grid, options: DetectOptions = {}): boolean {
+  const view = new View(grid);
+  return components(view).some((box) => {
+    const b = trim(view, box);
+    const l = b ? analyze(view, b, options) : undefined;
+    return !!l && l.headerRows.length > 0 && l.cols.length >= MIN_COLS && l.dataRows.length < MIN_DATA_ROWS;
+  });
 }
 
 export function detectTables(grid: Grid, options: DetectOptions = {}): DetectedTable[] {
@@ -197,7 +210,10 @@ function occupiedCount(view: View, r: number, b: Box): number {
 
 function stringy(view: View, r: number, b: Box): boolean {
   const occ = occupiedCount(view, r, b);
-  const strings = cols(b.c0, b.c1).filter((c) => isString(view.cell(r, c))).length;
+  // Three or more date cells over a row with none are month headers, not data.
+  const isDate = (row: number) => cols(b.c0, b.c1).filter((c) => view.cell(row, c)?.t === "d").length;
+  const months = isDate(r) >= 3 && isDate(r + 1) === 0 ? isDate(r) : 0;
+  const strings = cols(b.c0, b.c1).filter((c) => isString(view.cell(r, c))).length + months;
   return strings >= 2 && strings / occ >= 0.6;
 }
 
@@ -205,10 +221,9 @@ function analyze(view: View, b: Box, options: DetectOptions): Layout | undefined
   const all = rows(b.r0, b.r1).filter((r) => occupiedCount(view, r, b) > 0);
   const width = b.c1 - b.c0 + 1;
   if (width < MIN_COLS) return undefined;
-  let i = 0;
-  const topNotes: number[] = [];
-  // Titles and notes above the table: rows with a single filled cell (spec §3, "notes above the table").
-  while (!options.headerFirstRow && i < all.length && isNoteRow(view, all[i] ?? 0, b)) topNotes.push(all[i++] ?? 0);
+  const skip = titleRows(view, b, all, options);
+  const topNotes = all.slice(0, skip);
+  const i = skip;
   const body = all.slice(i);
   if (!body.length) return undefined;
 
@@ -234,7 +249,7 @@ function analyze(view: View, b: Box, options: DetectOptions): Layout | undefined
   while (width >= 3 && dataRows.length) {
     const last = dataRows[dataRows.length - 1] ?? 0;
     const only = cols(b.c0, b.c1).filter((c) => view.occupied(last, c));
-    if (only.length === 1 && only[0] === b.c0 && isString(view.cell(last, b.c0)) && !TOTAL_WORDS.test(String(view.cell(last, b.c0)?.v))) {
+    if (only.length === 1 && only[0] === b.c0 && isString(view.cell(last, b.c0)) && totalLabel(String(view.cell(last, b.c0)?.v)) === "no") {
       bottomNotes.unshift(last);
       dataRows = dataRows.slice(0, -1);
     } else break;
@@ -243,9 +258,23 @@ function analyze(view: View, b: Box, options: DetectOptions): Layout | undefined
   return { box: b, topNotes, headerRows, dataRows, bottomNotes, cols: columns };
 }
 
-/** Any single-cell row above the header (title, date, note) is kept in `notes`, never dropped silently. */
-function isNoteRow(view: View, r: number, b: Box): boolean {
-  return cols(b.c0, b.c1).filter((c) => view.occupied(r, c)).length === 1;
+/**
+ * How many leading rows are titles and notes (spec §3): single-cell rows, and in a wide sheet rows with two filled
+ * cells ("Parameters: | Period: …") above the header. A delimited file has no merges, so only a lone first cell above a
+ * row of names is a title there.
+ */
+function titleRows(view: View, b: Box, all: readonly number[], options: DetectOptions): number {
+  const count = (r: number) => occupiedCount(view, r, b);
+  let n = 0;
+  if (options.headerFirstRow) {
+    while (n < all.length && count(all[n] ?? 0) === 1 && view.occupied(all[n] ?? 0, b.c0)) n++;
+    return n && stringy(view, all[n] ?? 0, b) ? n : 0;
+  }
+  const merged = (r: number) => cols(b.c0, b.c1).some((c) => view.mergedAcross.has(`${r},${c}`));
+  const title = (r: number, i: number) =>
+    count(r) === 1 || (count(r) === 2 && !merged(r) && all.slice(i + 1, i + 6).some((x) => count(x) >= 5 && stringy(view, x, b)));
+  while (n < all.length && title(all[n] ?? 0, n)) n++;
+  return n;
 }
 
 /**
@@ -266,11 +295,8 @@ function qualifies(view: View, l: Layout): boolean {
 }
 
 function isKeywordTotal(view: View, r: number, columns: readonly number[]): boolean {
-  const label = columns
-    .slice(0, 2)
-    .map((c) => view.cell(r, c))
-    .find((x) => isString(x));
-  return label !== undefined && TOTAL_WORDS.test(String(label.v).trim());
+  const label = rowLabel(columns.map((c) => view.cell(r, c)));
+  return label !== undefined && totalLabel(label) === "yes";
 }
 
 function headerName(view: View, headerRows: readonly number[], c: number): string {
@@ -283,29 +309,10 @@ function headerName(view: View, headerRows: readonly number[], c: number): strin
   return parts.join(" / ");
 }
 
-const MONTHS = [
-  ["jan", "january", "янв", "январь", "yanvar"],
-  ["feb", "february", "фев", "февраль", "fevral"],
-  ["mar", "march", "мар", "март", "mart"],
-  ["apr", "april", "апр", "апрель", "aprel"],
-  ["may", "май", "may"],
-  ["jun", "june", "июн", "июнь", "iyun"],
-  ["jul", "july", "июл", "июль", "iyul"],
-  ["aug", "august", "авг", "август", "avgust"],
-  ["sep", "sept", "september", "сен", "сентябрь", "sentyabr"],
-  ["oct", "october", "окт", "октябрь", "oktyabr"],
-  ["nov", "november", "ноя", "ноябрь", "noyabr"],
-  ["dec", "december", "дек", "декабрь", "dekabr"],
-].flat();
-
 export function isPeriodLabel(cell: Cell | undefined): boolean {
   if (!cell || cell.v === null) return false;
   if (cell.t === "d") return true;
-  if (typeof cell.v !== "string") return false;
-  const s = cell.v.trim().toLowerCase().replace(/[.,]/g, "");
-  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(s) || /^(q[1-4])(\s+\d{4})?$/.test(s)) return true;
-  const word = s.split(/[\s'-]+/)[0] ?? "";
-  return MONTHS.includes(word);
+  return typeof cell.v === "string" && periodLabel(cell.v) !== undefined;
 }
 
 function build(view: View, l: Layout): DetectedTable {
@@ -323,82 +330,42 @@ function build(view: View, l: Layout): DetectedTable {
   const cFirst = l.cols[0] ?? box.c0;
   const cLast = l.cols[l.cols.length - 1] ?? box.c1;
   const range = rangeA1(firstRow + view.grid.r0, cFirst + view.grid.c0, lastRow + view.grid.r0, cLast + view.grid.c0);
-  const totals = totalFlags(view, dataRows, l.cols);
-
-  // Transposed: periods across the header, labels down the first column → pivot to long (spec §3.5).
-  const [labelCol, ...rest] = l.cols;
-  const periodCols = rest.filter((c) => headerRows.some((r) => isPeriodLabel(view.cell(r, c))));
-  const labelsAreText = dataRows.every((r) => !view.occupied(r, labelCol ?? 0) || isString(view.cell(r, labelCol ?? 0)));
-  if (headerRows.length && labelCol !== undefined && periodCols.length >= 3 && labelsAreText) {
-    const h = headerRows[headerRows.length - 1] ?? 0;
-    const pivoted: TableRow[] = [];
-    for (const [i, r] of dataRows.entries()) {
-      for (const c of rest) {
-        const isPeriod = periodCols.includes(c);
-        pivoted.push({
-          row: sheetRow(r),
-          cells: [view.cell(r, labelCol) ?? empty, view.cell(h, c) ?? empty, view.cell(r, c) ?? empty],
-          is_total: (totals[i] ?? false) || !isPeriod,
-          refs: [ref(r, labelCol), ref(h, c), ref(r, c)],
-        });
-      }
-    }
-    return {
-      ...(view.grid.sheet !== undefined ? { sheet: view.grid.sheet } : {}),
-      hidden_sheet: view.grid.hidden,
-      range,
-      header_rows: headerRows.map(sheetRow),
-      columns: [
-        { name: headerName(view, headerRows, labelCol) || "metric", letter: "" },
-        { name: "period", letter: "" },
-        { name: "value", letter: "" },
-      ],
-      rows: pivoted,
-      transposed: true,
-      notes,
-    };
-  }
-
-  return {
+  const cells = dataRows.map((r) => l.cols.map((c) => view.cell(r, c)));
+  const totals = totalFlags(cells);
+  const plain = dataRows.map((r, i) => ({
+    row: sheetRow(r),
+    cells: (cells[i] ?? []).map((c) => c ?? empty),
+    is_total: totals[i] ?? false,
+  }));
+  const base = {
     ...(view.grid.sheet !== undefined ? { sheet: view.grid.sheet } : {}),
     hidden_sheet: view.grid.hidden,
     range,
     header_rows: headerRows.map(sheetRow),
-    columns: l.cols.map((c, i) => ({ name: names[i] ?? "", letter: colLetter(c + view.grid.c0) })),
-    rows: dataRows.map((r, i) => ({ row: sheetRow(r), cells: l.cols.map((c) => view.cell(r, c) ?? empty), is_total: totals[i] ?? false })),
-    transposed: false,
     notes,
   };
-}
 
-/**
- * Total and subtotal rows (spec §3.4): a total keyword in the first two columns, or — with an empty label —
- * numbers that equal the column sums of the rows above since the previous total (or of all detail rows).
- */
-function totalFlags(view: View, dataRows: readonly number[], columns: readonly number[]): boolean[] {
-  const flags: boolean[] = [];
-  let since: number[] = [];
-  const detail: number[] = [];
-  for (const r of dataRows) {
-    let total = isKeywordTotal(view, r, columns);
-    if (!total && !view.occupied(r, columns[0] ?? 0)) {
-      const numeric = columns.filter((c) => typeof view.cell(r, c)?.v === "number");
-      const sums = (rs: number[]) => (c: number) =>
-        rs.reduce((s, x) => s + (typeof view.cell(x, c)?.v === "number" ? (view.cell(x, c)?.v as number) : 0), 0);
-      const matches = (rs: number[]) =>
-        rs.length >= 2 &&
-        numeric.length > 0 &&
-        numeric.every((c) => Math.abs((view.cell(r, c)?.v as number) - sums(rs)(c)) <= 1e-9 * Math.max(1, Math.abs(sums(rs)(c))));
-      total = matches(since) || matches(detail);
-    }
-    flags.push(total);
-    if (total) since = [];
-    else {
-      since.push(r);
-      detail.push(r);
-    }
-  }
-  return flags;
+  // Periods across the header → long format (spec §3.5).
+  const long = headerRows.length
+    ? pivot({
+        headers: l.cols.map((c) => headerRows.map((r) => view.cell(r, c))),
+        names: l.cols.map((c) => headerName(view, headerRows, c)),
+        rows: plain,
+        notes: view.grid.sheet ? [...notes, view.grid.sheet] : notes,
+        ref: (row, column) => addr(row - 1, (l.cols[column] ?? 0) + view.grid.c0),
+        headerRef: (column) => ref(headerRows.at(-1) ?? 0, l.cols[column] ?? 0),
+      })
+    : { checks: [] };
+  const checks = long.checks.length ? { checks: long.checks } : {};
+  if (long.pivot) return { ...base, ...checks, ...long.pivot, transposed: true };
+
+  return {
+    ...base,
+    ...checks,
+    columns: l.cols.map((c, i) => ({ name: names[i] ?? "", letter: colLetter(c + view.grid.c0) })),
+    rows: plain,
+    transposed: false,
+  };
 }
 
 function dedupe(names: string[]): string[] {

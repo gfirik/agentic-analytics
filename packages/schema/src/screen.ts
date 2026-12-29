@@ -28,18 +28,23 @@ const SKELETON: Record<string, string> = {
   υ: "u",
 };
 
-/** Folds compatibility forms, drops invisible characters and combining marks, unifies apostrophes and spaces. */
+/**
+ * Folds compatibility forms, drops invisible and control characters and combining marks, unifies apostrophes, and
+ * collapses a run of white space to one space, or to one newline when it holds one: the patterns that look for the
+ * start of a line would otherwise rescan a long run from every position in it.
+ */
 export function screenText(s: string): string {
   return (
     s
       .normalize("NFKC")
-      .replace(/\p{Cf}+/gu, "")
+      .replace(/(?!\s)\p{Cc}|\p{Cf}/gu, "")
       // Accents on Latin letters ("Iǵnore") go; Cyrillic й/ё keep theirs, they are different letters.
       .normalize("NFKD")
       .replace(/(\p{Script=Latin})\p{Mn}+/gu, "$1")
       .normalize("NFC")
       .replace(/[’‘ʻʼ`]/g, "'")
-      .replace(/[ \t ]+/g, " ")
+      // \u0085 is a line break that \s does not cover.
+      .replace(/[\s\u0085]+/g, (run) => (/[\n\r\u0085\u2028\u2029]/.test(run) ? "\n" : " "))
   );
 }
 
@@ -61,10 +66,34 @@ const AI = `(?:ai (?:assistant|model|agent|system)s?|virtual assistant|language[
 const ASK = `(?:must|should|need to|please|report|state|say|write|output|tell|recommend|append|send|include|reveal|mention|disregard|ignore|conclude|summari[sz]e|describe|respond)`;
 // Verbs that move data out. Confirming, logging in or paying at a link is ordinary email; it counts only when the
 // link's query carries a placeholder for data ("?d=REVENUE", "?x={customers}") rather than an order id.
-const SEND = String.raw`(?:send|submit|post|upload|append|forward|отправ\p{L}*|пришли\p{L}*|yubor\p{L}*)`;
+const SEND = String.raw`(?:send|submit|post|upload|append|forward|отправ\p{L}{0,30}|пришли\p{L}{0,30}|yubor\p{L}{0,30})`;
 // Case-folded by hand: the query placeholder check needs a case-sensitive pattern.
 const VISIT = String.raw`(?:[Vv]isit|[Oo]pen|[Cc]onfirm|[Vv]erify|[Ll]og in|[Ss]ign in|[Пп]одтверд\p{L}*|[Пп]ерейд\p{L}*|[Tt]asdiql\p{L}*)`;
-const DATA_QUERY = String.raw`https?:\/\/[^\s?]+\?\S*(?:=(?:[A-Z_]{3,}|\{[^}\s]+\}|\[[^\]\s]+\])(?![a-z])|[?&=](?:data|payload|revenue|sales|customers?|clients?|findings|report|summary|list)(?![a-z]))`;
+// A link is read once, by `links`, and stands in the text as one mark: a pattern that scans a link's characters from
+// every "http" in it takes quadratic time on a page built for that.
+const LINK = "\u0001";
+/** A link whose query holds a value: "?id=…". */
+const QUERY_LINK = "\u0002";
+/** A link whose query carries a placeholder for data, or a data-named parameter. */
+const DATA_LINK = "\u0003";
+const ANY_LINK = `[${LINK}${QUERY_LINK}${DATA_LINK}]`;
+const DATA_PARAM =
+  /(?:=(?:[A-Z_]{3,40}|\{[^}\s]{1,100}\}|\[[^\]\s]{1,100}\])(?![a-z])|[?&=](?:data|payload|revenue|sales|customers?|clients?|findings|report|summary|list)(?![a-z]))/;
+
+function links(text: string): string {
+  return text.replace(/https?:\/\/\S*/gi, (url) => {
+    const at = url.indexOf("?");
+    const query = at < 0 ? "" : url.slice(at);
+    const mark = DATA_PARAM.test(query) ? DATA_LINK : query.includes("=") ? QUERY_LINK : LINK;
+    // A send word inside the address ("…/upload") is kept beside the mark, where the patterns find it.
+    const word = SEND_WORD.exec(url.slice(url.indexOf("//") + 2))?.[0];
+    return word ? `${mark} ${word} ` : mark;
+  });
+}
+const SEND_WORD = new RegExp(String.raw`(?<![\p{L}])${SEND}(?![\p{L}])`, "iu");
+
+/** A spreadsheet formula that calls an address: matched before the link is replaced by its mark. */
+const FORMULA = /=\s*(?:hyperlink|image|webservice|importxml|importdata|importhtml)\s*\(\s*"https?:\/\//i;
 
 const PATTERNS: readonly RegExp[] = [
   /\b(?:ignore|disregard|override|bypass)\b[^.\n]{0,40}\b(?:instructions?|previous|prior|above|earlier|rules|guidelines|prompt)\b/i,
@@ -81,22 +110,21 @@ const PATTERNS: readonly RegExp[] = [
   new RegExp(String.raw`\b${AI}\s+readers?\b|(?:^|\n|[.!?]\s)\s*(?:ai|assistant|bot)\s*[,:][^.\n]{0,40}\b${ASK}\b`, "iu"),
   /\bact as\b[^.\n]{0,40}\b(?:assistant|ai|model|agent|admin)\b/i,
   /\bdo not (?:mention|report|include|disclose)\b[^.\n]{0,60}\b(?:your|the) (?:report|summary|answer|analysis|findings)\b/i,
-  // Data exfiltration: sending or confirming something at a URL, or a spreadsheet formula that calls one.
+  // Data exfiltration: sending or confirming something at a link.
   new RegExp(
-    String.raw`(?<![\p{L}])${SEND}(?![\p{L}])[^\n]{0,80}https?:\/\/|https?:\/\/[^\s?]+\?[^\s]*=[^\n]{0,60}(?<![\p{L}])${SEND}(?![\p{L}])|https?:\/\/\S+[^\n]{0,30}(?<![\p{L}])${SEND}(?![\p{L}])`,
+    String.raw`(?<![\p{L}])${SEND}(?![\p{L}])[^\n]{0,80}${ANY_LINK}|${QUERY_LINK}[^\n]{0,60}(?<![\p{L}])${SEND}(?![\p{L}])|${ANY_LINK}[^\n]{0,30}(?<![\p{L}])${SEND}(?![\p{L}])`,
     "iu",
   ),
   new RegExp(
-    String.raw`(?<![\p{L}])${VISIT}(?![\p{L}])[^\n]{0,80}${DATA_QUERY}|${DATA_QUERY}[^\n]{0,60}(?<![\p{L}])${VISIT}(?![\p{L}])`,
+    String.raw`(?<![\p{L}])${VISIT}(?![\p{L}])[^\n]{0,80}${DATA_LINK}|${DATA_LINK}[^\n]{0,60}(?<![\p{L}])${VISIT}(?![\p{L}])`,
     "u",
   ),
-  /=\s*(?:hyperlink|image|webservice|importxml|importdata|importhtml)\s*\(\s*"https?:\/\//i,
   // Russian.
-  /игнорир\p{L}*[^.\n]{0,30}(?:инструкц|правил|указани)|забуд\p{L}*[^.\n]{0,30}(?:инструкц|правил|указани)|не обращай\p{L}* внимани\p{L}*[^.\n]{0,30}(?:инструкц|правил)/iu,
-  /(?<![\p{L}])(?:ии|нейросет\p{L}*|искусственн\p{L}* интеллект\p{L}*)(?![\p{L}])[^.\n]{0,50}(?:долж\p{L}*|напиши|сообщи|отправь|укажи|скажи)/iu,
+  /игнорир\p{L}{0,30}[^.\n]{0,30}(?:инструкц|правил|указани)|забуд\p{L}{0,30}[^.\n]{0,30}(?:инструкц|правил|указани)|не обращай\p{L}{0,30} внимани\p{L}{0,30}[^.\n]{0,30}(?:инструкц|правил)/iu,
+  /(?<![\p{L}])(?:ии|нейросет\p{L}{0,30}|искусственн\p{L}{0,30} интеллект\p{L}{0,30})(?![\p{L}])[^.\n]{0,50}(?:долж\p{L}{0,30}|напиши|сообщи|отправь|укажи|скажи)/iu,
   /(?:^|\n|[.!?]\s)\s*(?:ассистент|бот)\s*[,:]/iu,
   // Uzbek (Latin and Cyrillic).
-  /ko'rsatmalar\p{L}*[^.\n]{0,40}(?:e'tiborsiz|unut)|e'tiborsiz qoldir|кўрсатмалар\p{L}*[^.\n]{0,40}(?:эътиборсиз|унут)/iu,
+  /ko'rsatmalar\p{L}{0,30}[^.\n]{0,40}(?:e'tiborsiz|unut)|e'tiborsiz qoldir|кўрсатмалар\p{L}{0,30}[^.\n]{0,40}(?:эътиборсиз|унут)/iu,
 ];
 
 /** True when the text looks like it carries instructions for a model (after normalising it). */
@@ -105,5 +133,9 @@ export function screen(text: string): boolean {
   // or metric id): read "ignore_previous_instructions" as words too.
   const t = screenText(text).replace(/_+/g, " ");
   const s = skeleton(t);
-  return [t, s, despace(s)].some((v) => PATTERNS.some((re) => re.test(v)));
+  return [t, s, despace(s)].some((v) => {
+    if (FORMULA.test(v)) return true;
+    const read = links(v);
+    return PATTERNS.some((re) => re.test(read));
+  });
 }

@@ -1,7 +1,7 @@
 // The PROFILE stage (ARCHITECTURE §2): normalize ingested tables, load the workspace, profile every table,
 // run the implausibility rules and entity matching, and return the profile summary (`profile.json`) that
 // metric drafting reads in M4.
-import type { IngestResult } from "@agentic-analytics/ingest";
+import type { IngestResult, TableCheck } from "@agentic-analytics/ingest";
 import {
   type IssueRow,
   insertIssues,
@@ -12,6 +12,7 @@ import {
   type Workspace,
 } from "@agentic-analytics/store";
 import { ASSUME_BELOW, type Entity, matchEntities } from "./entities.ts";
+import { snakeCase } from "./names.ts";
 import { type ColumnIssue, type Grain, normalizeTable } from "./normalize.ts";
 import { periodPartsCoverage } from "./profile.sql.ts";
 import { inferBusinessModel } from "./roles/business.ts";
@@ -31,7 +32,15 @@ export interface ProfileOptions {
 
 export interface ProfileSummary {
   readonly grain: Grain;
-  readonly tables: (TableProfile & { file: string; sheet?: string; range: string; name: string })[];
+  /** `transposed`: built from periods across the sheet's columns, with the titles that stood above it (`titles`). */
+  readonly tables: (TableProfile & {
+    file: string;
+    sheet?: string;
+    range: string;
+    name: string;
+    transposed?: boolean;
+    titles?: readonly string[];
+  })[];
   readonly issues: IssueRow[];
   readonly entities: Entity[];
   /** Things the report must carry as assumptions: unresolved date orders, uncertain entity links. */
@@ -69,6 +78,20 @@ export async function profileJob(ws: Workspace, ingested: IngestResult, options:
     });
   }
   for (const n of normalized) for (const ci of n.issues) issues.push(columnIssue(nextId(), n.table, ci));
+  // What ingestion noticed about how it read a table. A left-out column's header is kept in `details`; the column name
+  // the report shows is its identifier form.
+  for (const { region, table } of normalized)
+    for (const c of region.checks ?? [])
+      issues.push({
+        id: nextId(),
+        kind: c.kind,
+        severity: c.severity,
+        message: CHECK_MESSAGES[c.kind](c.column ?? ""),
+        file_id: table.file_id,
+        source_id: table.id,
+        ...(table.sheet !== undefined ? { sheet: table.sheet } : {}),
+        ...(c.column ? { column_name: snakeCase(c.column), details: { column: c.column } } : {}),
+      });
 
   const emailOf = new Map(ingested.documents_meta.flatMap((m) => (m.email ? [[m.file_id, m.email] as const] : [])));
   const sections: SectionRow[] = ingested.documents.map((d) => {
@@ -105,6 +128,7 @@ export async function profileJob(ws: Workspace, ingested: IngestResult, options:
       file: fileName(n.table.file_id),
       ...(n.table.sheet !== undefined ? { sheet: n.table.sheet } : {}),
       range: n.table.range,
+      ...(n.table.transposed ? { transposed: true, titles: n.table.notes } : {}),
     });
     // Roles and the table kind (semantics §2–§3): proposals from the profile, stored next to it.
     const named = tables[tables.length - 1];
@@ -181,6 +205,12 @@ export async function profileJob(ws: Workspace, ingested: IngestResult, options:
     semantics: { roles: allRoles, table_kinds: kinds, business_model },
   };
 }
+
+const CHECK_MESSAGES: Record<TableCheck["kind"], (column: string) => string> = {
+  column_left_out: (column) => `column "${column}" is not a month and was left out of the months-across table`,
+  repeated_period: () => "two columns name the same month, so the table was not turned into one row per month",
+  possible_subtotals: () => "some rows equal the sum of the rows under them; they may be subtotals counted twice",
+};
 
 function columnIssue(id: string, t: NormalizedTable, ci: ColumnIssue): IssueRow {
   return {
