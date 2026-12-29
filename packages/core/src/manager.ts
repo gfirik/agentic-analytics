@@ -1,51 +1,24 @@
 // The in-process job runner every door uses (ARCHITECTURE §1, §6): jobs live in `<root>/<jobId>/`, run one at a
 // time (concurrency 1 by default on CPU-only hosts), and stream their events to subscribers. The API, MCP server,
 // CLI and Telegram bot are thin adapters over this class, so the same files give the same report through any door.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { InputFile } from "@agentic-analytics/ingest";
 import type { ModelClient } from "@agentic-analytics/models";
 import type { RoleErrorCode } from "@agentic-analytics/profile";
 import { fillPlaceholders } from "@agentic-analytics/report";
-
-const ROLE_ERROR_CODES: readonly string[] = ["UNKNOWN_ROLE", "UNKNOWN_COLUMN", "UNKNOWN_BUSINESS_MODEL"] satisfies RoleErrorCode[];
-const isRoleErrorCode = (code: string): code is RoleErrorCode => ROLE_ERROR_CODES.includes(code);
-
 import { type ConfirmView, type JobEvent, type Report, STAGES, type Stage } from "@agentic-analytics/schema";
 import { sql, Workspace } from "@agentic-analytics/store";
 import { buildConfirmView, confirmJob } from "./confirm.ts";
 import { cleanFileName } from "./file-name.ts";
 import { type Answer, askJob, explainFact, type FactExplanation } from "./followup.ts";
 import { type JobDeps, JobError, type JobOptions, runJob } from "./job.ts";
-import { acquireLock, type LockOwner, lockOwner } from "./lock.ts";
+import { JobClaims } from "./job-claims.ts";
+import { ManagerError } from "./manager-error.ts";
+import { about, type JobState, type JobStatus, readStatus, withoutListFields, writeStatus } from "./status-file.ts";
 
-export class ManagerError extends Error {
-  constructor(
-    readonly code: "NOT_FOUND" | "BUSY" | "NOT_READY" | "BAD_REQUEST" | "FINISHED" | "NO_MODEL" | RoleErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = "ManagerError";
-  }
-}
-
-export type JobState = "queued" | "running" | "awaiting_confirmation" | "done" | "failed";
-
-export interface JobStatus {
-  readonly job_id: string;
-  readonly status: JobState;
-  readonly stage?: Stage;
-  /** Share of the pipeline's stages finished (0–100); a stage's own progress is in the events. */
-  readonly progress: number;
-  readonly created_at: string;
-  readonly updated_at: string;
-  /** Milliseconds per completed stage, by stage name. */
-  readonly timings: Record<string, number>;
-  readonly error?: { readonly code: string; readonly message: string; readonly stage?: Stage };
-  /** In listings only: the uploaded file names, and the report's headline once there is one. */
-  readonly files?: string[];
-  readonly headline?: string;
-}
+const ROLE_ERROR_CODES: readonly string[] = ["UNKNOWN_ROLE", "UNKNOWN_COLUMN", "UNKNOWN_BUSINESS_MODEL"] satisfies RoleErrorCode[];
+const isRoleErrorCode = (code: string): code is RoleErrorCode => ROLE_ERROR_CODES.includes(code);
 
 /** A job's options as `options.json` keeps them: the run's own, plus what a resume must repeat. */
 export type StoredOptions = JobOptions & {
@@ -80,18 +53,9 @@ export class JobManager {
   private readonly waiters = new Map<string, Set<(s: JobStatus) => void>>();
   /** Events of jobs run by this process, kept so a late subscriber gets the history while the job holds its file. */
   private readonly live = new Map<string, JobEvent[]>();
-  private readonly active = new Set<string>();
-  /**
-   * Jobs a confirm or resume holds between its BUSY check and enqueue: the call awaits the job's DuckDB file in
-   * between, and a second call (or a read of that file) passing the check in that gap would run the job twice.
-   */
-  private readonly claimed = new Set<string>();
-  /** Reads of a job's DuckDB file in progress (metrics, events, ask, explain), by job: a confirm or resume waits for none. */
-  private readonly readers = new Map<string, number>();
-  /** The cross-process locks this manager holds, counted: a queued job, a confirm and a read may overlap. */
-  private readonly locks = new Map<string, { release: () => void; n: number }>();
   private queue: Promise<void> = Promise.resolve();
   private readonly now: () => Date;
+  private readonly claims = new JobClaims((id) => this.dir(id));
 
   /** The folder holding one folder per job. */
   get root(): string {
@@ -110,28 +74,6 @@ export class JobManager {
     return d;
   }
 
-  /** Takes (or shares) the job's lock; BUSY when another process has it. */
-  private hold(id: string): () => void {
-    let lock = this.locks.get(id);
-    if (!lock) {
-      const release = acquireLock(this.dir(id));
-      if (!release) throw this.busy(id, lockOwner(join(this.opts.root, id)));
-      lock = { release, n: 0 };
-      this.locks.set(id, lock);
-    }
-    lock.n++;
-    return () => {
-      if (--lock.n) return;
-      this.locks.delete(id);
-      lock.release();
-    };
-  }
-
-  private busy(id: string, owner?: LockOwner): ManagerError {
-    const who = owner?.pid ? ` in another process (process ${owner.pid} on ${owner.host}); wait for it, or stop it` : "";
-    return new ManagerError("BUSY", `job ${id} is running${who}`);
-  }
-
   private async check(options: StoredOptions): Promise<void> {
     try {
       await this.opts.preflight?.(options);
@@ -144,32 +86,9 @@ export class JobManager {
     for (const w of this.waiters.get(id) ?? []) w(s);
   }
 
+  /** Records a change of the job's status, and tells whoever waits when it ends one. */
   private write(id: string, patch: Partial<JobStatus>): JobStatus {
-    const path = join(this.opts.root, id, "status.json");
-    const prev = this.readStatus(id);
-    const at = this.now().toISOString();
-    const next = {
-      job_id: id,
-      status: "queued",
-      progress: 0,
-      created_at: at,
-      timings: {},
-      ...prev,
-      ...patch,
-      updated_at: at,
-    } as JobStatus;
-    if (patch.status && patch.status !== "failed") delete (next as { error?: unknown }).error;
-    // Write a sibling and rename it over the old file (atomic on POSIX and NTFS): a crash mid-write leaves the old
-    // status, never a truncated one.
-    const tmp = `${path}.${process.pid}.tmp`;
-    try {
-      writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`);
-      renameSync(tmp, path);
-    } catch (err) {
-      // A write cut short (a full disk) leaves no stray temp file beside the status.
-      rmSync(tmp, { force: true });
-      throw err;
-    }
+    const next = withoutListFields(writeStatus(join(this.opts.root, id), id, patch, this.now().toISOString()));
     if (TERMINAL.includes(next.status)) this.settle(id, next);
     return next;
   }
@@ -192,7 +111,7 @@ export class JobManager {
     let release: (() => void) | undefined;
     try {
       // Held before the status exists, so no other process ever sees this job without an owner.
-      release = this.hold(id);
+      release = this.claims.hold(id);
       const used = new Set<string>();
       for (const [i, f] of files.entries()) {
         // File names come from uploads: a clean base name (file-name.ts), and never overwrite another file.
@@ -216,8 +135,8 @@ export class JobManager {
 
   /** `history`: events the job already has (a resumed job), so a late subscriber still sees its earlier stages. */
   private enqueue(id: string, history: JobEvent[] = []): void {
-    const release = this.hold(id);
-    this.active.add(id);
+    const release = this.claims.hold(id);
+    this.claims.markActive(id);
     this.live.set(id, this.live.get(id) ?? history);
     // execute never rejects, so one broken job can't stall the queue.
     this.queue = this.queue.then(() => this.execute(id)).finally(release);
@@ -228,7 +147,7 @@ export class JobManager {
     const timings: Record<string, number> = {};
     try {
       const options = JSON.parse(readFileSync(join(dir, "options.json"), "utf8")) as StoredOptions;
-      Object.assign(timings, this.readStatus(id)?.timings ?? {});
+      Object.assign(timings, readStatus(dir, id)?.timings ?? {});
       this.write(id, { status: "running" });
       const deps = this.opts.deps(options);
       await runJob(
@@ -247,7 +166,7 @@ export class JobManager {
           },
         },
       );
-      this.write(id, { status: "done", progress: 100, timings });
+      this.write(id, { status: "done", progress: 100, timings, ...about(dir) });
     } catch (err) {
       if (err instanceof JobError && err.code === "AWAITING_CONFIRMATION")
         this.write(id, { status: "awaiting_confirmation", stage: "AWAIT_CONFIRM" });
@@ -276,46 +195,24 @@ export class JobManager {
         }
       }
     } finally {
-      this.active.delete(id);
+      this.claims.markIdle(id);
       // The events are in the job's DuckDB file; keep memory for running jobs only.
       this.live.delete(id);
     }
   }
 
-  private readStatus(id: string): JobStatus | undefined {
-    const path = join(this.opts.root, id, "status.json");
-    if (!existsSync(path)) return undefined;
-    try {
-      return JSON.parse(readFileSync(path, "utf8")) as JobStatus;
-    } catch (err) {
-      // A status file cut short by a crash (before writes were atomic) or edited by hand: the job shows as failed with
-      // the reason, so the listing still works and the job can be resumed or deleted.
-      const at = statSync(path).mtime.toISOString();
-      const why = err instanceof Error ? err.message : String(err);
-      return {
-        job_id: id,
-        status: "failed",
-        progress: 0,
-        created_at: at,
-        updated_at: at,
-        timings: {},
-        error: { code: "UNREADABLE_STATUS", message: `status.json can't be read (${why}); resume or delete the job` },
-      };
-    }
-  }
-
   async status(id: string): Promise<JobStatus> {
     const dir = this.dir(id);
-    let s = this.readStatus(id);
+    let s = readStatus(dir, id);
     if (!s) throw new ManagerError("NOT_FOUND", `no job ${id}`);
-    const unfinished = (x: JobStatus) => (x.status === "running" || x.status === "queued") && !this.active.has(id);
-    const abandoned = () => !this.locks.has(id) && !lockOwner(dir);
+    const unfinished = (x: JobStatus) => (x.status === "running" || x.status === "queued") && !this.claims.isActive(id);
+    const abandoned = () => !this.claims.holds(id) && !this.claims.otherOwner(id);
     // Read again after finding no owner: a process that just finished writes its status before it lets go.
-    if (unfinished(s) && abandoned()) s = this.readStatus(id) ?? s;
+    if (unfinished(s) && abandoned()) s = readStatus(dir, id) ?? s;
     // A job no process is running any more (the server restarted mid-run) is reported as failed: resume it.
     if (unfinished(s) && abandoned())
-      return { ...s, status: "failed", error: { code: "INTERRUPTED", message: "the engine stopped while this job ran; resume it" } };
-    return s;
+      s = { ...s, status: "failed", error: { code: "INTERRUPTED", message: "the engine stopped while this job ran; resume it" } };
+    return withoutListFields(s);
   }
 
   /** Resolves when the job is done, failed or waiting for confirmation. */
@@ -354,7 +251,7 @@ export class JobManager {
     }
     // A job another process runs sends us nothing: its status file is the only news (and its lock, if it dies).
     poll = setInterval(() => {
-      if (this.active.has(id)) return;
+      if (this.claims.isActive(id)) return;
       this.status(id).then((x) => {
         if (TERMINAL.includes(x.status)) once(x);
       }, fail);
@@ -400,7 +297,8 @@ export class JobManager {
     const mem = this.live.get(id);
     if (mem) return [...mem];
     // Another process runs it: its events can't be read until it lets go, even before it has a database.
-    if (!this.locks.has(id) && lockOwner(dir)) throw this.busy(id, lockOwner(dir));
+    const owner = this.claims.otherOwner(id);
+    if (owner) throw this.claims.busy(id, owner);
     if (!existsSync(join(dir, "job.duckdb"))) return [];
     return open(async (ws) => {
       const rows = await ws.all<{ seq: number; type: string; at: string; payload: string }>(
@@ -412,7 +310,7 @@ export class JobManager {
   }
 
   private async withWorkspace<T>(id: string, f: (ws: Workspace) => Promise<T>): Promise<T> {
-    return this.shared(id, () => this.openWorkspace(id, f));
+    return this.claims.shared(id, () => this.openWorkspace(id, f));
   }
 
   private async openWorkspace<T>(id: string, f: (ws: Workspace) => Promise<T>): Promise<T> {
@@ -421,39 +319,6 @@ export class JobManager {
       return await f(ws);
     } finally {
       ws.close();
-    }
-  }
-
-  /** Runs a read of the job's file; BUSY while the job runs or a confirm or resume holds it. Reads may overlap. */
-  private async shared<T>(id: string, f: () => Promise<T>): Promise<T> {
-    this.dir(id);
-    if (this.active.has(id) || this.claimed.has(id)) throw this.busy(id);
-    const release = this.hold(id);
-    this.readers.set(id, (this.readers.get(id) ?? 0) + 1);
-    try {
-      return await f();
-    } finally {
-      release();
-      const n = (this.readers.get(id) ?? 1) - 1;
-      if (n) this.readers.set(id, n);
-      else this.readers.delete(id);
-    }
-  }
-
-  /**
-   * Holds the job for a confirm or resume: the check and the claim happen in one synchronous step, so a second call
-   * is BUSY. `f` either enqueues the job (which marks it active before the claim is released) or leaves it idle.
-   */
-  private async exclusive<T>(id: string, f: () => Promise<T>): Promise<T> {
-    this.dir(id);
-    if (this.active.has(id) || this.claimed.has(id) || this.readers.has(id)) throw this.busy(id);
-    const release = this.hold(id);
-    this.claimed.add(id);
-    try {
-      return await f();
-    } finally {
-      release();
-      this.claimed.delete(id);
     }
   }
 
@@ -474,7 +339,7 @@ export class JobManager {
    * roles only it re-drafts the code's metrics and the job keeps waiting (the returned status says which).
    */
   async confirm(id: string, yaml: string): Promise<JobStatus> {
-    return this.exclusive(id, async () => {
+    return this.claims.exclusive(id, async () => {
       let outcome: Awaited<ReturnType<typeof confirmJob>>;
       try {
         outcome = await confirmJob(this.dir(id), yaml);
@@ -492,8 +357,9 @@ export class JobManager {
 
   /** Continues a failed or interrupted job from its last completed stage. */
   async resume(id: string): Promise<JobStatus> {
-    return this.exclusive(id, async () => {
-      if (this.readStatus(id)?.status === "done") throw new ManagerError("FINISHED", `job ${id} is already finished; nothing to resume`);
+    return this.claims.exclusive(id, async () => {
+      if (readStatus(this.dir(id), id)?.status === "done")
+        throw new ManagerError("FINISHED", `job ${id} is already finished; nothing to resume`);
       let options: StoredOptions = { today: "" };
       try {
         options = JSON.parse(readFileSync(join(this.dir(id), "options.json"), "utf8")) as StoredOptions;
@@ -505,7 +371,7 @@ export class JobManager {
     });
   }
 
-  /** Queues a held job again with its history (called inside `exclusive`). */
+  /** Queues a held job again with its history (called while the job is claimed). */
   private async requeue(id: string): Promise<JobStatus> {
     const history = await this.readEvents(id, (f) => this.openWorkspace(id, f));
     const s = this.write(id, { status: "queued" });
@@ -527,7 +393,7 @@ export class JobManager {
 
   /** `texts`: each claim with its numbers filled in, for doors that only print. */
   async ask(id: string, question: string): Promise<Answer & { readonly texts: string[] }> {
-    return this.shared(id, async () => {
+    return this.claims.shared(id, async () => {
       const dir = this.dir(id);
       if (!existsSync(join(dir, "report.json"))) throw new ManagerError("NOT_READY", `job ${id} has no report yet`);
       const a = await askJob(dir, question, this.opts.model);
@@ -536,7 +402,7 @@ export class JobManager {
   }
 
   async explain(id: string, factId: string): Promise<FactExplanation> {
-    return this.shared(id, async () => {
+    return this.claims.shared(id, async () => {
       const dir = this.dir(id);
       if (!existsSync(join(dir, "report.json"))) throw new ManagerError("NOT_READY", `job ${id} has no report yet`);
       try {
@@ -549,16 +415,11 @@ export class JobManager {
   }
 
   async delete(id: string): Promise<void> {
-    const dir = this.dir(id);
-    // Nor while a confirm, resume or read has the job's file open: removing it under them fails them midway.
-    if (this.active.has(id) || this.claimed.has(id) || this.readers.has(id)) throw this.busy(id);
-    const release = this.hold(id);
-    try {
-      rmSync(dir, { recursive: true, force: true });
+    // Not while a confirm, resume or read has the job's file open: removing it under them fails them midway.
+    await this.claims.exclusive(id, async () => {
+      rmSync(this.dir(id), { recursive: true, force: true });
       this.live.delete(id);
-    } finally {
-      release();
-    }
+    });
   }
 
   /** Newest first, with each job's file names and, once it has a report, its headline. */
@@ -566,21 +427,13 @@ export class JobManager {
     const ids = readdirSync(this.opts.root, { withFileTypes: true })
       .filter((d) => d.isDirectory() && ID.test(d.name) && existsSync(join(this.opts.root, d.name, "status.json")))
       .map((d) => d.name);
-    const jobs = await Promise.all(ids.map(async (id) => ({ ...(await this.status(id)), ...this.about(id) })));
+    const jobs = await Promise.all(
+      ids.map(async (id) => {
+        const s = await this.status(id);
+        const dir = join(this.opts.root, id);
+        return { ...s, ...about(dir, readStatus(dir, id)) };
+      }),
+    );
     return jobs.sort((a, b) => b.created_at.localeCompare(a.created_at) || b.job_id.localeCompare(a.job_id));
-  }
-
-  /** What a listing adds to the status. Anything unreadable is left out: one damaged job must not break the list. */
-  private about(id: string): { files?: string[]; headline?: string } {
-    const dir = join(this.opts.root, id);
-    const out: { files?: string[]; headline?: string } = {};
-    try {
-      out.files = readdirSync(join(dir, "input")).sort();
-      const r = JSON.parse(readFileSync(join(dir, "report.json"), "utf8")) as Report;
-      out.headline = fillPlaceholders(r.summary.headline, r.facts);
-    } catch {
-      // No input folder, or no report yet.
-    }
-    return out;
   }
 }

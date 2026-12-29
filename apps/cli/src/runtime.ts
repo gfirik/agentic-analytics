@@ -107,5 +107,5 @@ export function runtime(embedderArg?: string) {
       preflight,
       defaults: { embedder: embedderName, ...(smallModel ? { smallModel: true } : {}) },
     });
-  return { config, model, engine, smallModel, deps, preflight, manager };
+  return { smallModel, deps, preflight, manager };
 }

@@ -32,3 +32,24 @@ export const STAGE_NAMES: Readonly<Record<(typeof STAGES)[number], string>> = {
   VERIFY: "Verifying every number",
   RENDER: "Writing the report",
 };
+
+/**
+ * A job's status in plain words, as the CLI and the viewer list it. "stopped", not "failed": the status also covers a
+ * job interrupted by a restart, which only needs resuming.
+ */
+export const STATUS_WORDS = {
+  queued: "waiting its turn",
+  running: "running",
+  awaiting_confirmation: STAGE_NAMES.AWAIT_CONFIRM.toLowerCase(),
+  done: "done",
+  failed: "stopped",
+} as const;
+
+/** How long before `now` (milliseconds since the epoch) the ISO time `at` was. */
+export function ago(at: string, now: number): string {
+  const minutes = Math.floor((now - Date.parse(at)) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  return `${Math.floor(minutes / (24 * 60))} days ago`;
+}

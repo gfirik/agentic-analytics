@@ -4,9 +4,10 @@
 // Only Node and DuckDB are required; everything else is optional, because the engine builds and tests
 // with FakeModel and in-process embeddings (AGENTS.md §2.9).
 
-import { describeRoleModel, type ModelClient, ModelError, type Role, resolveModelConfig } from "@agentic-analytics/models";
+import { describeRoleModel, type ModelClient, ModelError, type Role, resolveModelConfig, routesOf } from "@agentic-analytics/models";
 import type { Config } from "@agentic-analytics/schema";
 import { z } from "zod";
+import { errorMessage, ollamaHas, type ProbeResult, probeProvider, trimSlash, usable } from "./providers.ts";
 
 export type CheckStatus = "ok" | "missing" | "error";
 
@@ -44,9 +45,10 @@ const MIN_NODE_MAJOR = 22;
 export async function runDoctor(deps: DoctorDeps): Promise<CheckResult[]> {
   // 10 s: OpenRouter's /models answers with every model it serves (hundreds), which takes about 4 s.
   const timeoutMs = deps.timeoutMs ?? 10_000;
-  const probe: Probe = (url, headers) => probeUrl(deps.fetch, url, timeoutMs, headers);
+  const probing = { env: deps.env, fetch: deps.fetch, timeoutMs };
   const searxngUrl = trimSlash(deps.env.SEARXNG_URL ?? "http://localhost:8888");
   const doclingUrl = trimSlash(deps.env.DOCLING_URL ?? "http://localhost:5001");
+  const service = (name: string, url: string, fix: string) => checkService(name, url, deps.fetch, timeoutMs, fix);
 
   let config: Config | undefined;
   let configError: CheckResult | undefined;
@@ -64,16 +66,20 @@ export async function runDoctor(deps: DoctorDeps): Promise<CheckResult[]> {
 
   const ollamaUrl = trimSlash(config?.providers.ollama?.base_url ?? "http://localhost:11434");
   const endpoints = Object.entries(config?.providers["openai-compatible"] ?? {});
-  const [duckdb, ollama, searxng, docling, ...openai] = await Promise.all([
+  const ids = ["ollama", ...endpoints.map(([id]) => id)];
+  const [duckdb, searxng, docling, ...probes] = await Promise.all([
     checkDuckdb(deps.duckdbVersion),
-    checkOllama(ollamaUrl, probe),
-    checkService("searxng", `${searxngUrl}/healthz`, probe, "optional web lane: docker compose --profile web up -d"),
-    checkService("docling", `${doclingUrl}/health`, probe, "optional hard-PDF parser: docker compose --profile docling up -d"),
-    ...endpoints.map(([id, e]) => checkOpenAiCompatible(id, e.base_url, e.api_key_env, deps.env, probe, deps.listModels ?? false)),
+    service("searxng", `${searxngUrl}/healthz`, "optional web lane: docker compose --profile web up -d"),
+    service("docling", `${doclingUrl}/health`, "optional hard-PDF parser: docker compose --profile docling up -d"),
+    probeProvider({ kind: "ollama", baseUrl: ollamaUrl }, probing),
+    ...endpoints.map(([, e]) => probeProvider({ kind: "openai-compatible", baseUrl: e.base_url, keyEnv: e.api_key_env }, probing)),
   ]);
-  const providers = [ollama, ...openai];
+  const probed = new Map(probes.map((r, i) => [ids[i] as string, r]));
+  const providers = probes.map((r, i) =>
+    i === 0 ? ollamaCheck(ollamaUrl, r) : hostedCheck(ids[i] as string, endpoints[i - 1]?.[1].api_key_env, r, timeoutMs, deps),
+  );
   const calls = config
-    ? await Promise.all((deps.roles ?? ROLES).map((role) => checkModelCall(config, role, providers, deps)))
+    ? await Promise.all((deps.roles ?? ROLES).map((role) => checkModelCall(config, role, probed, deps)))
     : configError
       ? [configError]
       : [];
@@ -96,76 +102,86 @@ async function checkDuckdb(version: () => Promise<string>): Promise<CheckResult>
   }
 }
 
-type Probe = (url: string, headers?: Record<string, string>) => Promise<ProbeResult>;
-type ProbeResult = { ok: true; body: unknown } | { ok: false; reason: string };
-
-async function checkOllama(baseUrl: string, probe: Probe): Promise<CheckResult> {
-  const res = await probe(`${baseUrl}/api/tags`);
-  if (!res.ok) {
+function ollamaCheck(baseUrl: string, res: ProbeResult): CheckResult {
+  if (res.state !== "up") {
     return {
       name: "ollama",
       status: "missing",
-      detail: `not reachable at ${baseUrl} (${res.reason})`,
+      detail: `not reachable at ${baseUrl} (${"reason" in res ? res.reason : res.state})`,
       required: false,
       fix: "optional: install Ollama and pull a tool-calling model, or set a free OpenAI-compatible key in .env",
     };
   }
-  const models = modelNames(res.body, "models", "name");
   return {
     name: "ollama",
     status: "ok",
-    detail: models.length ? `reachable, models: ${models.join(", ")}` : "reachable, no models pulled",
+    detail: res.models.length ? `reachable, models: ${res.models.join(", ")}` : "reachable, no models pulled",
     required: false,
   };
 }
 
-async function checkOpenAiCompatible(
-  id: string,
-  baseUrl: string,
-  keyEnv: string | undefined,
-  env: Env,
-  probe: Probe,
-  listModels: boolean,
-): Promise<CheckResult> {
-  const name = `openai-compatible:${id}`;
-  const key = keyEnv ? env[keyEnv] : undefined;
-  if (keyEnv && !key) {
-    return { name, status: "missing", detail: `${keyEnv} not set`, required: false, fix: `optional: put a free ${keyEnv} in .env` };
+function hostedCheck(id: string, keyEnv: string | undefined, res: ProbeResult, timeoutMs: number, deps: DoctorDeps): CheckResult {
+  const check = (status: CheckStatus, detail: string, fix?: string): CheckResult => ({
+    name: `openai-compatible:${id}`,
+    status,
+    detail,
+    required: false,
+    ...(fix ? { fix } : {}),
+  });
+  switch (res.state) {
+    case "no-key":
+      return check("missing", `${res.variable} not set`, `optional: put a free ${res.variable} in .env`);
+    case "no-variable":
+      return check("missing", `${res.variable} not set`, `add ${res.variable} to .env`);
+    case "refused":
+    case "down":
+      return check("error", `not reachable (${res.reason})`, keyEnv ? `check ${keyEnv} and network` : "check the base_url");
+    case "slow":
+      return check("ok", `slow to answer: no model list within ${timeoutMs / 1000}s`);
+    case "no-list":
+      return check("ok", `reachable, no model list (${res.reason})`);
+    case "up": {
+      const count = `reachable, ${res.models.length} model(s)`;
+      return check("ok", deps.listModels && res.models.length ? `${count}: ${[...res.models].sort().join(", ")}` : `${count} listed`);
+    }
   }
-  const res = await probe(`${trimSlash(baseUrl)}/models`, key ? { authorization: `Bearer ${key}` } : undefined);
-  if (!res.ok)
-    return {
-      name,
-      status: "error",
-      detail: `not reachable (${res.reason})`,
-      required: false,
-      fix: keyEnv ? `check ${keyEnv} and network` : "check the base_url",
-    };
-  const ids = modelNames(res.body, "data", "id");
-  const detail =
-    listModels && ids.length
-      ? `reachable, ${ids.length} model(s): ${[...ids].sort().join(", ")}`
-      : `reachable, ${ids.length} model(s) listed`;
-  return { name, status: "ok", detail, required: false };
+}
+
+/** Why no job could use this route; undefined when it can be tried. */
+function routeProblem(route: ReturnType<typeof routesOf>[number], probed: ReadonlyMap<string, ProbeResult>) {
+  const ollama = route.provider === "ollama";
+  const res = probed.get(ollama ? "ollama" : (route.endpoint ?? ""));
+  if (!res || !usable(res)) return { why: `${ollama ? "ollama" : `openai-compatible:${route.endpoint}`} not reachable` };
+  if (ollama && res.state === "up" && !ollamaHas(res.models, route.model))
+    return { why: `Ollama has no model ${route.model}`, pull: route.model };
+  return undefined;
 }
 
 /**
- * The one-line prompt (ROADMAP M1) for one role: only attempted when the role's provider answered its probe. The
- * planner's line keeps the name "model call" (the serve health check reports it under that name).
+ * The one-line prompt (ROADMAP M1) for one role: only attempted when one of the role's routes can be used, the same
+ * rule the check before a job applies. The planner's line keeps the name "model call" (the serve health check reports
+ * it under that name).
  */
-async function checkModelCall(config: Config, role: Role, providers: readonly CheckResult[], deps: DoctorDeps): Promise<CheckResult> {
+async function checkModelCall(
+  config: Config,
+  role: Role,
+  probed: ReadonlyMap<string, ProbeResult>,
+  deps: DoctorDeps,
+): Promise<CheckResult> {
   const m = config.models[role];
   const label = describeRoleModel(m);
   const name = role === "planner" ? "model call" : `model call (${role})`;
-  const providerCheck = m.provider === "ollama" ? "ollama" : `openai-compatible:${m.endpoint}`;
-  const up = providers.find((p) => p.name === providerCheck)?.status === "ok";
-  if (!up) {
+  const problems = routesOf(m).map((r) => routeProblem(r, probed));
+  const first = problems[0];
+  if (first && problems.every((p) => p !== undefined)) {
     return {
       name,
-      status: "missing",
-      detail: `skipped: ${role} ${label} — ${providerCheck} not reachable`,
+      status: first.pull ? "error" : "missing",
+      detail: `skipped: ${role} ${label} — ${first.why}`,
       required: false,
-      fix: `optional: start the ${role}'s provider, or set ${role.toUpperCase()}_MODEL to a reachable one`,
+      fix: first.pull
+        ? `run \`ollama pull ${first.pull}\``
+        : `optional: start the ${role}'s provider, or set ${role.toUpperCase()}_MODEL to a reachable one`,
     };
   }
   const now = deps.now ?? (() => performance.now());
@@ -197,36 +213,21 @@ async function checkModelCall(config: Config, role: Role, providers: readonly Ch
   }
 }
 
-async function checkService(name: string, url: string, probe: Probe, fix: string): Promise<CheckResult> {
-  const res = await probe(url);
-  return res.ok
-    ? { name, status: "ok", detail: `reachable at ${url}`, required: false }
-    : { name, status: "missing", detail: `not reachable at ${url} (${res.reason})`, required: false, fix };
-}
-
-async function probeUrl(f: typeof fetch, url: string, timeoutMs: number, headers?: Record<string, string>): Promise<ProbeResult> {
-  try {
-    const res = await f(url, { signal: AbortSignal.timeout(timeoutMs), ...(headers ? { headers } : {}) });
-    if (!res.ok) return { ok: false, reason: `HTTP ${res.status}` };
-    const text = await res.text();
-    try {
-      return { ok: true, body: JSON.parse(text) as unknown };
-    } catch {
-      return { ok: true, body: text };
-    }
-  } catch (err) {
-    return { ok: false, reason: errorMessage(err) };
-  }
-}
-
-function modelNames(body: unknown, listKey: string, nameKey: string): string[] {
-  if (typeof body !== "object" || body === null) return [];
-  const list = (body as Record<string, unknown>)[listKey];
-  if (!Array.isArray(list)) return [];
-  return list.flatMap((m: unknown) => {
-    const v = typeof m === "object" && m !== null ? (m as Record<string, unknown>)[nameKey] : undefined;
-    return typeof v === "string" ? [v] : [];
+async function checkService(name: string, url: string, f: typeof fetch, timeoutMs: number, fix: string): Promise<CheckResult> {
+  const missing = (reason: string): CheckResult => ({
+    name,
+    status: "missing",
+    detail: `not reachable at ${url} (${reason})`,
+    required: false,
+    fix,
   });
+  try {
+    const res = await f(url, { signal: AbortSignal.timeout(timeoutMs) });
+    await res.body?.cancel();
+    return res.ok ? { name, status: "ok", detail: `reachable at ${url}`, required: false } : missing(`HTTP ${res.status}`);
+  } catch (err) {
+    return missing(errorMessage(err));
+  }
 }
 
 export function formatReport(results: readonly CheckResult[]): string {
@@ -251,13 +252,4 @@ export function formatReport(results: readonly CheckResult[]): string {
 /** 1 only when a required check fails; optional services never fail the doctor. */
 export function exitCode(results: readonly CheckResult[]): 0 | 1 {
   return results.some((r) => r.required && r.status !== "ok") ? 1 : 0;
-}
-
-function trimSlash(url: string): string {
-  return url.replace(/\/+$/, "");
-}
-
-function errorMessage(err: unknown): string {
-  if (err instanceof Error) return err.cause instanceof Error ? `${err.message}: ${err.cause.message}` : err.message;
-  return String(err);
 }

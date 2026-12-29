@@ -2,6 +2,9 @@
 // Numbers are printed from the report's facts, never recomputed.
 import type { JobManager } from "@agentic-analytics/core";
 import { formatFact } from "@agentic-analytics/report";
+import { ago, STATUS_WORDS } from "@agentic-analytics/schema/stages";
+
+const STATUS_WIDTH = Math.max(...Object.values(STATUS_WORDS).map((w) => w.length));
 
 export async function askCommand(manager: JobManager, id: string, question: string, print: (l: string) => void): Promise<number> {
   const a = await manager.ask(id, question);
@@ -34,23 +37,16 @@ export async function explainCommand(manager: JobManager, id: string, factId: st
   return 0;
 }
 
-const age = (at: string, now: number): string => {
-  const minutes = Math.floor((now - Date.parse(at)) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ago`;
-  return `${Math.floor(minutes / (24 * 60))} days ago`;
-};
-
 /** One line per job, newest first: its id, where it stands, its age, its files and the report's headline. */
 export async function jobsList(manager: JobManager, print: (l: string) => void, now = Date.now()): Promise<number> {
   const jobs = await manager.list();
   if (!jobs.length) print("no jobs");
   for (const j of jobs) {
-    const status = j.status === "awaiting_confirmation" ? "waiting for review" : j.status;
     const [first, ...more] = j.files ?? [];
     const files = first ? `${first}${more.length ? ` +${more.length}` : ""}` : "";
-    print(`${j.job_id}  ${status.padEnd(18)}  ${age(j.created_at, now).padEnd(11)}  ${files}${j.headline ? `  ${j.headline}` : ""}`);
+    print(
+      `${j.job_id}  ${STATUS_WORDS[j.status].padEnd(STATUS_WIDTH)}  ${ago(j.created_at, now).padEnd(11)}  ${files}${j.headline ? `  ${j.headline}` : ""}`,
+    );
   }
   return 0;
 }

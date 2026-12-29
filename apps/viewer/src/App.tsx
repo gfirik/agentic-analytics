@@ -1,7 +1,7 @@
 // The viewer (interfaces §5): upload → live progress (stages light up as they run) → metric confirmation →
 // the embedded report with follow-up questions. Hash routes keep it a static bundle that `aa serve` can host at `/`.
 import type { ConfirmView, JobEvent } from "@agentic-analytics/schema";
-import { STAGE_NAMES } from "@agentic-analytics/schema/stages";
+import { ago, STAGE_NAMES, STATUS_WORDS } from "@agentic-analytics/schema/stages";
 import { type FormEvent, useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { type Api, ApiError, createApi, errorText, type JobSummary } from "./api.ts";
 import { AskBox, JobActions, ReportView } from "./job-actions.tsx";
@@ -77,22 +77,6 @@ export function App() {
       {job ? <JobPage key={job} api={api} jobId={job} /> : <UploadPage api={api} />}
     </main>
   );
-}
-
-const STATUS_WORDS: Record<string, string> = {
-  queued: "waiting its turn",
-  running: "running",
-  awaiting_confirmation: "waiting for your review",
-  done: "done",
-  failed: "stopped",
-};
-
-function age(at: string): string {
-  const minutes = Math.floor((Date.now() - Date.parse(at)) / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ago`;
-  return `${Math.floor(minutes / (24 * 60))} days ago`;
 }
 
 export function UploadPage({ api }: { api: Api }) {
@@ -178,8 +162,8 @@ export function UploadPage({ api }: { api: Api }) {
               <li key={j.job_id}>
                 <a href={`#/jobs/${j.job_id}`}>{j.files?.length ? j.files.join(", ") : j.job_id}</a>{" "}
                 <span className="muted">
-                  {STATUS_WORDS[j.status] ?? j.status}
-                  {j.created_at ? ` · ${age(j.created_at)}` : ""}
+                  {(STATUS_WORDS as Record<string, string>)[j.status] ?? j.status}
+                  {j.created_at ? ` · ${ago(j.created_at, Date.now())}` : ""}
                 </span>
                 {j.headline ? <p>{j.headline}</p> : null}
               </li>

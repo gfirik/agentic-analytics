@@ -9,7 +9,8 @@ import { estimateObjectRequest } from "@agentic-analytics/models";
 import { hashEmbedder } from "@agentic-analytics/retrieval";
 import { checkReportIntegrity, findFreeNumerals, placeholders, type Report, validateReport } from "@agentic-analytics/schema";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type JobOutcome, runJob } from "../src/index.ts";
+import { runJob } from "../src/index.ts";
+import type { JobOutcome } from "../src/job.ts";
 import { coffeePlanner } from "../testing/coffee-planner.ts";
 
 const files = Object.entries(coffeeRoasterFiles()).map(([name, bytes]) => ({ name, bytes }));
