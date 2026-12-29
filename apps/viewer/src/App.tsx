@@ -5,7 +5,7 @@ import { ago, STAGE_NAMES, STATUS_WORDS } from "@agentic-analytics/schema/stages
 import { type FormEvent, useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { type Api, ApiError, createApi, errorText, type JobSummary } from "./api.ts";
 import { AskBox, JobActions, ReportView } from "./job-actions.tsx";
-import { initialView, type JobView, reduce, STAGES, type StageState } from "./state.ts";
+import { initialView, type JobView, queuedView, reduce, STAGES, type StageState } from "./state.ts";
 
 function useRoute(): string {
   const [hash, setHash] = useState(() => (typeof location === "undefined" ? "" : location.hash));
@@ -197,7 +197,8 @@ export function Pipeline({ view }: { view: JobView }) {
 }
 
 /** One sentence for where the job stands, announced to screen readers as it changes. */
-function standing(view: JobView): string {
+function standing(view: JobView, queued: boolean): string {
+  if (queued) return "Waiting its turn: another job runs first.";
   if (view.phase === "done") return "Done. The report is below.";
   if (view.phase === "failed") return "The job stopped.";
   if (view.phase === "awaiting_confirmation") return "Waiting for your review of the roles and metrics.";
@@ -206,8 +207,13 @@ function standing(view: JobView): string {
   return `${STAGE_NAMES[running]}…${view.message ? ` ${view.message}` : ""}`;
 }
 
+/** How often a waiting job's status is asked: its stream says nothing until it starts. */
+const QUEUE_POLL_MS = 2000;
+
 export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
-  const [view, dispatch] = useReducer(reduce, undefined, initialView);
+  const [events, dispatch] = useReducer(reduce, undefined, initialView);
+  const [queued, setQueued] = useState(false);
+  const view = queued ? queuedView(events) : events;
   const [html, setHtml] = useState<string>();
   const [round, setRound] = useState(0);
   // A stream or report that fails is shown, not swallowed: a frozen all-pending pipeline says nothing.
@@ -250,6 +256,22 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
       .catch(setFailure);
     return () => ctl.abort();
   }, [api, jobId, round]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `round` asks again after a confirmation or resume
+  useEffect(() => {
+    let left = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async () => {
+      const waiting = (await api.status(jobId)).status === "queued";
+      if (left) return;
+      setQueued(waiting);
+      if (waiting) timer = setTimeout(() => ask().catch(setFailure), QUEUE_POLL_MS);
+    };
+    ask().catch(setFailure);
+    return () => {
+      left = true;
+      clearTimeout(timer);
+    };
+  }, [api, jobId, round]);
   useEffect(() => {
     if (view.phase === "done") api.reportHtml(jobId).then(setHtml, setFailure);
   }, [api, jobId, view.phase]);
@@ -263,7 +285,7 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
       <h1>Job {jobId}</h1>
       <Pipeline view={view} />
       <p className="muted" role="status">
-        {standing(view)}
+        {standing(view, queued)}
       </p>
       {view.warnings.map((w) => (
         <p key={w} className="warning">

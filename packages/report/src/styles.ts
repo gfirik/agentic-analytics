@@ -1,8 +1,10 @@
 // Self-contained CSS: system fonts only (no web-font requests), light and dark themes, print styles.
 // Palette follows docs/assets/blueprint.html; contrast pairs meet WCAG AA.
+import { PHONE_TEXT } from "./charts/geometry.ts";
+
 export const STYLES = `
 :root{--bg:#f2f4f3;--paper:#fbfcfb;--ink:#14201c;--muted:#4e5c57;--line:#d3dbd8;--grid:#e3e9e6;--accent:#0b5f58;--accent-soft:#d6ebe8;
---hl:#f2c14e;--hl-soft:#fbecc2;--bad:#a53c28;--good:#276b3e;--ext:#6b3fa0;--up:#257de0;--s0:#1b5fae;--s1:#4a7fb8;--s2:#66707a;--down:#f47230;--ago:#8b9994;--tick:#4e5c57;
+--hl:#f2c14e;--hl-soft:#fbecc2;--bad:#a53c28;--good:#276b3e;--ext:#6b3fa0;--up:#257de0;--s0:#15559f;--s1:#4678ae;--s2:#66707a;--down:#ea6a27;--ago:#87948f;--tick:#4e5c57;
 --display:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;--body:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
 --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1413;--paper:#141c1a;--ink:#e3ebe8;--muted:#a3b2ad;--line:#2a3634;--grid:#1a2422;
@@ -106,6 +108,7 @@ svg .ln{fill:none;stroke:var(--up);stroke-width:2;stroke-linejoin:round;stroke-l
 svg .ln.ago{stroke:var(--ago)}
 svg .dot{fill:var(--up);stroke:var(--paper);stroke-width:2}
 svg .dot.mk{fill:var(--down)}
+svg .dot.ago{fill:var(--ago)}
 svg .rule{stroke:var(--line);stroke-width:1}
 svg text{font-family:var(--body);font-size:12px;fill:var(--tick)}
 svg .ax{font-variant-numeric:tabular-nums}
@@ -113,7 +116,7 @@ svg .val{font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--paper);
 .chart{margin:0;display:grid;gap:6px;min-width:0}
 .chart svg{width:100%;height:auto;overflow:visible}
 /* The drawing scales with the page, so on a phone its text is set larger and moved clear of the points. */
-@media (max-width:600px){.chart svg{margin-bottom:8px}.chart svg text{font-size:23px}.chart svg .when{transform:translateY(16px)}.chart svg .mid{display:none}
+@media (max-width:600px){.chart svg{margin-bottom:8px}.chart svg text{font-size:${PHONE_TEXT}px}.chart svg .when{transform:translateY(16px)}.chart svg .mid{display:none}
 .chart svg .low{transform:translateY(8px)}.drivers th,.drivers td{padding:4px}}
 .chart figcaption{font-size:.86rem;color:var(--muted)}
 .key{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-left:4px}
@@ -124,7 +127,7 @@ svg .val{font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--paper);
 .pt rect{fill:transparent}
 .pt .cross{stroke:var(--ago);stroke-width:1}
 .pt .cross,.pt .dot{opacity:0}
-.pt:hover .cross,.pt:hover .dot{opacity:1}
+.pt:hover .cross,.pt:hover .dot,.pt:focus .cross,.pt:focus .dot{opacity:1}
 .tip{position:fixed;z-index:20;background:var(--ink);color:var(--paper);font-size:.82rem;padding:5px 9px;border-radius:4px;pointer-events:none;max-width:calc(100vw - 16px)}
 .numbers summary,summary.hint{cursor:pointer;font-size:.86rem;color:var(--muted)}
 .numbers .grid{max-height:320px;overflow:auto}
@@ -149,9 +152,11 @@ svg .val{font-weight:700;fill:var(--ink);paint-order:stroke;stroke:var(--paper);
 @media (min-width:1000px){#aa-ev-back{display:none}}
 @media (forced-colors:active){.dbar i,.sbar span,.key{forced-color-adjust:none}}
 @media print{
-  .made::details-content{content-visibility:visible;display:block}
+  /* Closed parts hold the evidence, so they print; only a metric's SQL stays closed. */
+  details:not(.src)::details-content{content-visibility:visible;display:block}
+  .numbers .grid{max-height:none;overflow:visible}
   .tiles{grid-template-columns:repeat(3,1fr)}
-  .tip,.numbers{display:none!important}
+  .tip{display:none!important}
   *{print-color-adjust:exact}
   body{background:#fff;color:#000}
   .wrap{display:block;padding:0}

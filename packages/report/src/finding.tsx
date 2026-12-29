@@ -20,8 +20,9 @@ function FindingChart({ f, scorecard, ctx }: { f: Finding; scorecard: Report["sc
   // The point's plain name without its period: "Revenue", "Revenue for Green Leaf Bakery".
   const label = factName(first.fact, ctx).replace(/, [^,]*$/, "");
   // The claim names the two values it compares first (before, after); any later one is where the metric stands now.
+  // Of those two, the ones the chart reaches are marked: an older one is never stood in for by a later value.
   const onLine = new Set(points.map((p) => p.fact.id));
-  const compared = (f.claims[0]?.facts ?? []).filter((id) => onLine.has(id)).slice(0, 2);
+  const compared = (f.claims[0]?.facts ?? []).slice(0, 2).filter((id) => onLine.has(id));
   return <TrendChart points={points} label={label} marks={new Set(compared)} ctx={ctx} />;
 }
 

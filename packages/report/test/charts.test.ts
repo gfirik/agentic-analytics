@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { type Fact, type Report, validateReport } from "@agentic-analytics/schema";
 import { Window } from "happy-dom";
 import { afterEach, describe, expect, it } from "vitest";
-import { linePath, periodIndex, runs, scale } from "../src/charts/geometry.ts";
+import { linePath, periodIndex, runs, scale, textWidth } from "../src/charts/geometry.ts";
 import { formatPeriodLabel, formatShort, formatValue, grainWord } from "../src/format.ts";
 import { renderReportHtml } from "../src/index.ts";
 import { plainLabel } from "../src/labels.ts";
@@ -143,6 +143,133 @@ describe("a finding's trend chart", () => {
   });
 });
 
+describe("chart marks and gaps", () => {
+  it("marks only the two compared values: one off the chart is not replaced by the latest value", async () => {
+    const r = withSeries(months(0, 6), [100, 110, 120, 130, 140, 90]);
+    const f = r.findings[0];
+    const claim = f?.claims[0];
+    const base = r.facts.find((x) => x.id === "N9000");
+    if (!f || !claim || !base) throw new Error("fixture changed");
+    r.facts.push({ ...base, id: "N9900", label: "revenue_2020-01" }, { ...base, id: "N9901", label: "revenue_2020-02" });
+    f.claims[0] = { ...claim, facts: ["N9900", "N9901", "N9005"] };
+    const chart = (await open(r)).querySelector("#F1 .chart");
+    expect(chart?.querySelectorAll(".dot.mk").length).toBe(0);
+    expect(chart?.querySelector(".key.mk")).toBeNull();
+    f.claims[0] = { ...claim, facts: ["N9900", "N9002", "N9005"] };
+    const one = (await open(r)).querySelector("#F1 .chart");
+    expect([...(one?.querySelectorAll(".dot.mk") ?? [])].length).toBe(1);
+  });
+
+  it("draws a value alone between two gaps as a dot on the small line too", async () => {
+    const r = fixture();
+    const base = r.facts.find((x) => x.computation.kind === "sql");
+    if (!base) throw new Error("fixture changed");
+    // Jan, Feb, (gap), Apr, (gap), Jun, Jul: April stands alone.
+    const periods = ["2025-01", "2025-02", "2025-04", "2025-06", "2025-07"];
+    r.facts.push(...periods.map((p, i) => ({ ...base, id: `N${9200 + i}`, label: `x_${p}`, value: 10 + i })));
+    const na = { na: "no_history" as const };
+    const series = periods.map((period, i) => ({ period, fact: `N${9200 + i}` }));
+    r.scorecard = {
+      period: "2025-07",
+      rows: [{ metric_id: "revenue", value: "N9204", vs_base: na, yoy: na, material: null, series }],
+    };
+    const spark = (await open(r)).querySelector(".tile .spark");
+    expect(spark?.querySelectorAll("path.ln").length).toBe(2);
+    // April's own dot and the latest one.
+    expect(spark?.querySelectorAll("circle.dot").length).toBe(2);
+  });
+
+  it("breaks the year-ago line at the same usual step as the main one", async () => {
+    // Twelve months of 2025, then only every other month of 2026 has a year-earlier value missing between them.
+    const periods = [...months(0, 1), ...months(2, 1), ...months(4, 1), ...months(12, 12)];
+    const doc = await open(
+      withSeries(
+        periods,
+        periods.map((_, i) => 100 + i),
+      ),
+    );
+    // Year-earlier values exist for Jan, Mar and May 2026 only: three lone dots, no line across the missing months.
+    const chart = doc.querySelector("#F1 .chart");
+    expect([...(chart?.querySelectorAll("path.ago") ?? [])].length).toBe(0);
+    expect(chart?.querySelectorAll("circle.dot.ago").length).toBe(3);
+  });
+});
+
+/** `r` with a concentration entry of its own whose classes A, B and C have these shares. */
+function withShares(r: Report, shares: readonly [number, number, number]): Report {
+  const base = r.facts.find((x) => x.computation.kind === "sql");
+  if (!base) throw new Error("fixture changed");
+  r.facts.push(...shares.map((value, i) => ({ ...base, id: `N${9300 + i}`, label: `share_${i}`, value })));
+  const classes = (["A", "B", "C"] as const).map((k, i) => ({ class: k, count: "N9300", value: "N9300", share: `N${9300 + i}` }));
+  const pareto = [{ window: "ttm" as const, from: "2025-07", to: "2026-06", classes, members: "N9300" }];
+  r.concentration = [{ metric_id: "revenue", dimension: "customer", column: "customer", pareto, shares: [] }];
+  return r;
+}
+
+describe("focus", () => {
+  it("goes back to the point or bar segment the number panel was opened from", async () => {
+    const doc = await open(withShares(withSeries(months(0, 6), [100, 110, 120, 130, 140, 90]), [80, 15, 5]));
+    const Click = (doc.defaultView as unknown as Window).MouseEvent;
+    for (const selector of [".chart .pt", ".sbar span"]) {
+      const from = doc.querySelector(selector);
+      expect(from?.getAttribute("tabindex")).toBe("-1");
+      from?.dispatchEvent(new Click("click", { bubbles: true }));
+      doc.querySelector("#aa-fact-panel [data-close]")?.dispatchEvent(new Click("click", { bubbles: true }));
+      expect(doc.activeElement === from).toBe(true);
+    }
+  });
+});
+
+describe("share bar", () => {
+  it("colours a class by the class, not by its place among the shares that show", async () => {
+    const r = withShares(fixture(), [80, 0, 20]);
+    const panel = (await open(r)).querySelector(".sbar")?.parentElement;
+    expect([...(panel?.querySelectorAll(".sbar span") ?? [])].map((s) => s.className)).toEqual(["s0", "s2"]);
+    expect([...(panel?.querySelectorAll(".legend .key") ?? [])].map((s) => s.className)).toEqual(["key s0", "key s1", "key s2"]);
+  });
+});
+
+describe("chart text at phone width", () => {
+  // report-schema §6: at 600px and below the chart's text is 23 units in a 680-wide drawing.
+  const extent = (t: {
+    getAttribute(n: string): string | null;
+    textContent: string | null;
+    classList: { contains(c: string): boolean };
+  }) => {
+    const x = Number(t.getAttribute("x"));
+    const w = textWidth(t.textContent ?? "", 23);
+    const anchor = t.getAttribute("text-anchor");
+    const left = anchor === "start" ? x : anchor === "end" ? x - w : x - w / 2;
+    return { left, right: left + w };
+  };
+
+  it("keeps every label inside the drawing, without cents, and value labels apart", async () => {
+    for (const values of [
+      [13_334.11, 12_000.5, 11_000.25, 10_500.75, 9_800.4, 13_100.9],
+      [999_999.99, 500_000, 400_000, 300_000, 200_000, 100_000.01],
+    ])
+      for (const n of [6, 30]) {
+        const all = Array.from({ length: n }, (_, i) => values[i % values.length] ?? 0);
+        const r = withSeries(months(0, n), all);
+        const claim = r.findings[0]?.claims[0];
+        // Mark a point close to the latest one, where the two labels compete for room.
+        if (claim) claim.facts = [`N${9000 + n - 4}`, `N${9000 + n - 3}`];
+        const doc = await open(r);
+        const texts = [...doc.querySelectorAll("#F1 .chart svg text")];
+        for (const t of texts) {
+          expect(extent(t).left).toBeGreaterThanOrEqual(0);
+          expect(extent(t).right).toBeLessThanOrEqual(680);
+          expect(t.textContent).not.toMatch(/\d,\d{3}\.\d/);
+        }
+        const labels = texts
+          .filter((t) => t.classList.contains("val"))
+          .map(extent)
+          .sort((a, b) => a.left - b.left);
+        for (let i = 1; i < labels.length; i++) expect(labels[i]?.left).toBeGreaterThan(labels[i - 1]?.right ?? 0);
+      }
+  });
+});
+
 describe("driver bars", () => {
   it("draws the part the drivers leave out without giving it a number", async () => {
     const r = fixture();
@@ -171,6 +298,9 @@ describe("wording", () => {
   it("shortens only large numbers, and names periods and grains", () => {
     expect(formatShort({ value: 62_600_000_000, unit: "currency" })).toBe("62.6B");
     expect(formatShort({ value: -44_100, unit: "currency" })).toBe("−44,100");
+    // A chart's edge has no room for cents on a value of a thousand or more.
+    expect(formatShort({ value: 13_334.11, unit: "currency" })).toBe("13,334");
+    expect(formatShort({ value: -999.5, unit: "currency" })).toBe("−999.50");
     expect(["2026-03", "2026-Q1", "2026-W07", "2026-03-05", "2026"].map(formatPeriodLabel)).toEqual([
       "Mar 2026",
       "Q1 2026",

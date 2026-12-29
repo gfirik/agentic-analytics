@@ -54,12 +54,16 @@ export function argsProblem(main: CommandShape, raw: readonly string[]): string 
     if (token === "--") break;
     if (!token.startsWith("-") || token === "-") continue;
     const flag = token.replace(/^-{1,2}/, "").split("=")[0] as string;
-    const found = options.find(([k, a]) => camel(k) === camel(flag) || (a.type === "boolean" && camel(`no-${k}`) === camel(flag)));
+    // One dash takes one letter: a longer name there is read as single letters and silently ignored.
+    const spelled = token.startsWith("--") || flag.length === 1;
+    const found = spelled
+      ? options.find(([k, a]) => camel(k) === camel(flag) || (a.type === "boolean" && camel(`no-${k}`) === camel(flag)))
+      : undefined;
     if (!found) {
       const names = options.map(([k]) => k);
       const near = closest(flag, names);
       const hint = near ? `did you mean --${near}?` : names.length ? `it takes --${names.join(", --")}` : "it takes no options";
-      return `unknown option --${flag} for ${path.join(" ")}; ${hint}`;
+      return `unknown option ${token.split("=")[0]} for ${path.join(" ")}; ${hint}`;
     }
     // A string option's value is the next word, even when it starts with a dash.
     if (found[1].type !== "boolean" && !token.includes("=")) i++;

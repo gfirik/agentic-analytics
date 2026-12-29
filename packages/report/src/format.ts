@@ -67,9 +67,12 @@ export function formatFact(f: Fact): string {
   return f.unit === "currency" ? `${formatValue(f.value, f.unit)}${moneySuffix(f)}` : formatValue(f.value, f.unit);
 }
 
-/** The same number short enough for a chart's edge: "62.6B", "1.2M"; under a million as elsewhere. No unit or currency. */
+/**
+ * The same number short enough for a chart's edge: "62.6B", "1.2M"; from a thousand up without decimals ("13,334");
+ * smaller as elsewhere. No currency.
+ */
 export function formatShort(f: Pick<Fact, "value" | "unit">): string {
-  if (Math.abs(f.value) < 1e6) return formatValue(f.value, f.unit);
+  if (Math.abs(f.value) < 1e6) return formatValue(Math.abs(f.value) >= 1000 ? Math.round(f.value) : f.value, f.unit);
   const v = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(Math.abs(f.value));
   return `${sign(f.value)}${v}${f.unit === "percent" ? "%" : ""}`;
 }

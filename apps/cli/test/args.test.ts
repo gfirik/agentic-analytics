@@ -29,6 +29,13 @@ describe("argsProblem", () => {
     ])
       expect(argsProblem(main, ok)).toBeUndefined();
   });
+  it("refuses a long name after one dash, which would be read as single letters and ignored", () => {
+    expect(argsProblem(main, ["analyze", "a.csv", "-yes"])).toBe("unknown option -yes for aa analyze; did you mean --yes?");
+    expect(argsProblem(main, ["analyze", "a.csv", "-out", "dir"])).toBe("unknown option -out for aa analyze; did you mean --out?");
+    expect(argsProblem(main, ["analyze", "a.csv", "-small-model"])).toBe(
+      "unknown option -small-model for aa analyze; did you mean --small-model?",
+    );
+  });
   it("names an unknown command and the closest one", () => {
     expect(argsProblem(main, ["analyse", "a.csv"])).toBe('unknown command "analyse"; did you mean "analyze"?');
     expect(argsProblem(main, ["jobs"])).toBe("aa jobs needs a command: ls, rm");

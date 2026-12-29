@@ -12,8 +12,8 @@ export interface JobView {
   readonly warnings: readonly string[];
   readonly phase: "running" | "awaiting_confirmation" | "done" | "failed";
   readonly error?: string;
-  /** The seq of the last pause or failure shown: a replay of it after "Confirm" or "Resume" is history, not news. */
-  readonly stoppedAt?: number;
+  /** The highest event seq read: what "Confirm" or "Resume" leaves behind, to be replayed as history. */
+  readonly seen?: number;
   /** Pauses and failures up to this seq are behind us. */
   readonly after?: number;
 }
@@ -37,8 +37,23 @@ const skipBefore = (stages: JobView["stages"], end: number): JobView["stages"] =
   ),
 });
 
+/** A job waiting behind another: what it finished stands, and nothing in its history says it runs or stopped now. */
+export function queuedView(v: JobView): JobView {
+  const { message: _, error: __, ...rest } = v;
+  const stages = Object.fromEntries(STAGES.map((s) => [s, v.stages[s] === "done" || v.stages[s] === "skipped" ? v.stages[s] : "pending"]));
+  return { ...rest, stages: stages as JobView["stages"], phase: "running" };
+}
+
 export function reduce(v: JobView, e: JobEvent | Continued): JobView {
-  if (e.type === "continued") return { ...initialView(), after: Math.max(v.after ?? -1, v.stoppedAt ?? -1) };
+  if (e.type === "continued") {
+    const seen = v.seen ?? -1;
+    return { ...initialView(), seen, after: seen };
+  }
+  // The status reply's failure (seq -1) comes after the stream's own events: it must not lower what was seen.
+  return { ...apply(v, e), seen: Math.max(v.seen ?? -1, e.seq) };
+}
+
+function apply(v: JobView, e: JobEvent): JobView {
   // seq -1 is the server's own "events can't be read", never part of the history.
   if ((e.type === "failed" || e.type === "awaiting_confirmation") && e.seq >= 0 && v.after !== undefined && e.seq <= v.after) return v;
   const set = (stage: Stage, state: StageState) => ({ ...v.stages, [stage]: state });
@@ -52,7 +67,7 @@ export function reduce(v: JobView, e: JobEvent | Continued): JobView {
     case "warning":
       return { ...v, warnings: [...v.warnings, e.message] };
     case "awaiting_confirmation":
-      return { ...v, stages: set("AWAIT_CONFIRM", "waiting"), phase: "awaiting_confirmation", stoppedAt: e.seq };
+      return { ...v, stages: set("AWAIT_CONFIRM", "waiting"), phase: "awaiting_confirmation" };
     case "done": {
       const { message: _, ...rest } = v;
       return { ...rest, stages: skipBefore(v.stages, STAGES.length), phase: "done" };
@@ -63,7 +78,6 @@ export function reduce(v: JobView, e: JobEvent | Continued): JobView {
         ...(e.stage ? { stages: set(e.stage, "failed") } : {}),
         phase: "failed",
         error: `${e.error.code}: ${e.error.message}`,
-        stoppedAt: e.seq,
       };
     default:
       return v;

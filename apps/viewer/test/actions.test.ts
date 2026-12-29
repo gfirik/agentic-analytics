@@ -64,9 +64,55 @@ describe("the job view", () => {
     v = reduce(v, event(2, { type: "failed", stage: "EXPLAIN", error: { code: "PROVIDER", message: "again" } }));
     expect(v.phase).toBe("failed");
   });
+
+  it("the status reply's own failure event (seq -1) doesn't bring the old failure back after a resume", () => {
+    const error = { code: "PROVIDER", message: "no model" };
+    const history = [event(0, { type: "stage_started", stage: "EXPLAIN" }), event(1, { type: "failed", stage: "EXPLAIN", error })];
+    let v = history.reduce(reduce, initialView());
+    v = reduce(v, event(-1, { type: "failed", error }));
+    v = reduce(v, { type: "continued" });
+    v = history.reduce(reduce, v);
+    expect(v.phase).toBe("running");
+  });
+
+  it("an interrupted job's history is behind a resume too, though no failure was logged in it", () => {
+    let v = reduce(initialView(), event(0, { type: "stage_started", stage: "EXPLAIN" }));
+    v = reduce(v, event(-1, { type: "failed", error: { code: "INTERRUPTED", message: "stopped" } }));
+    expect(v.phase).toBe("failed");
+    v = reduce(v, { type: "continued" });
+    expect(v.after).toBe(0);
+  });
 });
 
 describe("JobPage actions", () => {
+  it("a resumed job that is queued behind another shows as waiting, with no Resume button", async () => {
+    let resumed = false;
+    const log = [
+      event(0, { type: "stage_completed", stage: "PROFILE", duration_ms: 1 }),
+      event(1, { type: "stage_started", stage: "EXPLAIN" }),
+      event(2, { type: "failed", stage: "EXPLAIN", error: { code: "PROVIDER", message: "no model" } }),
+    ];
+    const api = fakeApi({
+      // A queued job's stream replays its history and stays open.
+      follow: async (_, on) => {
+        for (const e of log) on(e);
+        if (resumed) await new Promise(() => {});
+      },
+      status: async () => ({ job_id: "j", status: resumed ? "queued" : "failed", updated_at: base.at }),
+      resume: async () => {
+        resumed = true;
+      },
+    });
+    const page = await render(createElement(JobPage, { api, jobId: "j" }));
+    await click(page, "Resume job");
+    await vi.waitFor(() => expect(page.querySelector('[role="status"]')?.textContent).toContain("Waiting its turn"));
+    expect(button(page, "Resume job")).toBeUndefined();
+    expect(page.textContent).not.toContain("PROVIDER: no model");
+    expect(page.querySelector(".stage.done")?.textContent).toContain("done");
+    expect(page.querySelector(".stage.running")).toBeNull();
+    expect(page.querySelector(".stage.failed")).toBeNull();
+  });
+
   it("an interrupted job can be resumed, then deleted", async () => {
     const resume = vi.fn(async () => {});
     const remove = vi.fn(async () => {});

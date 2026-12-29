@@ -104,6 +104,7 @@ function shownShares(shares: Concentration["shares"], at: SharePeriods): Concent
 }
 
 const CLASS_NAME = { A: "Biggest (class A)", B: "Middle (class B)", C: "Smallest (class C)" } as const;
+const CLASS_TONE = { A: "s0", B: "s1", C: "s2" } as const;
 
 /** One metric and dimension's Pareto classes, top-N shares and HHI trend (analysis-library §11). */
 function ConcentrationEntry({ c, at, ctx }: { c: Concentration; at: SharePeriods; ctx: Ctx }) {
@@ -131,11 +132,14 @@ function ConcentrationEntry({ c, at, ctx }: { c: Concentration; at: SharePeriods
           <p className="hint">
             Who makes up the total, {formatPeriodLabel(latest.from)} to {formatPeriodLabel(latest.to)}
           </p>
-          <ShareBar parts={latest.classes.map((k) => ({ name: CLASS_NAME[k.class], share: k.share }))} ctx={ctx} />
+          <ShareBar
+            parts={latest.classes.map((k) => ({ name: CLASS_NAME[k.class], share: k.share, tone: CLASS_TONE[k.class] }))}
+            ctx={ctx}
+          />
           <ul className="legend">
-            {latest.classes.map((k, i) => (
+            {latest.classes.map((k) => (
               <li key={k.class}>
-                <span className={`key s${i}`} /> {CLASS_NAME[k.class]}: <Num id={k.count} ctx={ctx} />
+                <span className={`key ${CLASS_TONE[k.class]}`} /> {CLASS_NAME[k.class]}: <Num id={k.count} ctx={ctx} />
               </li>
             ))}
           </ul>

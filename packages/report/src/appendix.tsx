@@ -107,7 +107,7 @@ export function Appendix({ report, ctx }: Props) {
                     <b>{m.label}</b> <span className={`tag ${m.status === "confirmed" ? "ok" : "warn"}`}>{m.status}</span>
                   </p>
                   <p>{m.plain}</p>
-                  <details>
+                  <details className="src">
                     <summary className="hint">SQL</summary>
                     <pre className="doc">{m.sql}</pre>
                   </details>

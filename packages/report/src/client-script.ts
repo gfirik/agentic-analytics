@@ -127,7 +127,9 @@ export const CLIENT_SCRIPT = String.raw`(function () {
     var cite = t.closest(".cite");
     if (cite) { highlightCitation(cite); return; }
     if (back && t.closest("#aa-ev-back")) {
-      if (lastCite && lastCite.isConnected) { lastCite.scrollIntoView({ block: "center" }); lastCite.focus({ preventScroll: true }); }
+      // A citation in the number panel is gone once the panel closes: go back to the number that opened it.
+      var from = lastCite && lastCite.isConnected && !lastCite.closest("[hidden]") ? lastCite : lastTrigger;
+      if (from && from.isConnected) { from.scrollIntoView({ block: "center" }); from.focus({ preventScroll: true }); }
       return;
     }
     var num = t.closest("[data-fact]");

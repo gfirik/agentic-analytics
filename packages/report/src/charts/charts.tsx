@@ -6,7 +6,7 @@
 import type { Fact, FactSeries } from "@agentic-analytics/schema";
 import { formatFact, formatPeriodLabel, formatShort } from "../format.ts";
 import { type Ctx, Num } from "../parts.tsx";
-import { linePath, periodIndex, runs, type Spot, scale, yearLength } from "./geometry.ts";
+import { linePath, PHONE_TEXT, periodIndex, runs, type Spot, scale, textWidth, usualStep, yearLength } from "./geometry.ts";
 
 export interface ChartPoint extends Spot {
   readonly period: string;
@@ -26,6 +26,26 @@ export function chartPoints(series: FactSeries | undefined, ctx: Ctx, min = 3): 
 
 const range = (values: readonly number[]) => ({ min: Math.min(...values), max: Math.max(...values) });
 
+interface LineProps {
+  readonly spots: readonly Spot[];
+  readonly x: (at: number) => number;
+  readonly y: (v: number) => number;
+  /** The series' usual step, when `spots` is only part of it. */
+  readonly step?: number;
+  readonly ago?: boolean;
+}
+
+/** A series as joined runs; a value alone between two gaps has no line to be on, so it is a dot. */
+function Line({ spots, x, y, step, ago }: LineProps) {
+  return runs(spots, step).map((r) =>
+    r.length > 1 ? (
+      <path key={r[0]?.at} className={ago ? "ln ago" : "ln"} d={linePath(r, x, y)} />
+    ) : (
+      r.map((p) => <circle key={p.at} className={ago ? "dot ago" : "dot"} cx={x(p.at)} cy={y(p.value)} r={3} />)
+    ),
+  );
+}
+
 /** A small line without axes: the shape of a metric's history, ending in a dot at the latest period. */
 export function Sparkline({ points, label }: { points: readonly ChartPoint[]; label: string }) {
   const [W, H] = [160, 36];
@@ -43,16 +63,25 @@ export function Sparkline({ points, label }: { points: readonly ChartPoint[]; la
       role="img"
       aria-label={`${label}, ${formatPeriodLabel(first.period)} to ${formatPeriodLabel(last.period)}`}
     >
-      {runs(points).map((r) => (
-        <path key={r[0]?.period} className="ln" d={linePath(r, x, y)} />
-      ))}
+      <Line spots={points} x={x} y={y} />
       <circle className="dot" cx={x(last.at)} cy={y(last.value)} r={4} />
     </svg>
   );
 }
 
 const [W, H] = [680, 200];
+/** `left` is the narrowest gutter; longer scale labels widen it. */
 const PLOT = { left: 64, right: W - 16, top: 26, bottom: H - 26 };
+/** Space between a scale label and the plot, and the least space between two labels. */
+const GAP = 8;
+
+/** Where a label centred on `px` goes so that it stays between `from` and the drawing's right edge. */
+function place(px: number, text: string, from: number) {
+  const width = textWidth(text, PHONE_TEXT);
+  const anchor = px - width / 2 < from ? "start" : px + width / 2 > W ? "end" : "middle";
+  const start = anchor === "start" ? px : anchor === "end" ? px - width : px - width / 2;
+  return { anchor, start, end: start + width } as const;
+}
 
 interface TrendProps {
   readonly points: readonly ChartPoint[];
@@ -77,19 +106,21 @@ export function TrendChart({ points, label, marks, ctx }: TrendProps) {
   const { min, max } = range(points.map((p) => p.value));
   const low = points.find((p) => p.value === min) ?? first;
   const high = points.find((p) => p.value === max) ?? last;
-  const x = scale(first.at, last.at, PLOT.left + 10, PLOT.right - 10);
+  // The gutter fits the longest scale label at its largest, the phone size.
+  const left = Math.max(PLOT.left, Math.ceil(Math.max(...[low, high].map((p) => textWidth(formatShort(p.fact), PHONE_TEXT)))) + GAP);
+  const x = scale(first.at, last.at, left + 10, PLOT.right - 10);
   const y = scale(min, max, PLOT.bottom - 8, PLOT.top + 4);
 
   const marked = points.filter((p) => marks?.has(p.fact.id));
   const event = marked.at(-1);
-  // Labels: the marked change, then the latest value when it is far enough away not to touch it.
+  // Labels: the marked change, then the latest value when the two don't touch.
+  const at = (p: ChartPoint) => place(x(p.at), formatShort(p.fact), left);
   const labelled = [event, last].filter(
-    (p, i, all): p is ChartPoint => p !== undefined && (i === 0 || !all[0] || Math.abs(x(p.at) - x(all[0].at)) > 110),
+    (p, i, all): p is ChartPoint => p !== undefined && (i === 0 || !all[0] || at(all[0]).end + GAP < at(p).start),
   );
-  const step = points.length > 1 ? (x(last.at) - x(first.at)) / (last.at - first.at) : PLOT.right - PLOT.left;
+  const step = points.length > 1 ? (x(last.at) - x(first.at)) / (last.at - first.at) : PLOT.right - left;
   const between = event && [first, last].every((p) => Math.abs(x(event.at) - x(p.at)) > 80);
   const ticks = between ? [first, event, last] : [first, last];
-  const anchor = (px: number) => (px < PLOT.left + 60 ? "start" : px > PLOT.right - 60 ? "end" : "middle");
 
   return (
     <figure className="chart">
@@ -115,9 +146,9 @@ export function TrendChart({ points, label, marks, ctx }: TrendProps) {
       >
         {(max > min ? [high, low] : [high]).map((p) => (
           <g key={p.fact.id}>
-            <line className="rule" x1={PLOT.left} x2={PLOT.right} y1={y(p.value)} y2={y(p.value)} />
+            <line className="rule" x1={left} x2={PLOT.right} y1={y(p.value)} y2={y(p.value)} />
             {labelled.includes(p) ? null : (
-              <text className="ax" x={PLOT.left - 8} y={y(p.value) + 4} textAnchor="end">
+              <text className="ax" x={left - GAP} y={y(p.value) + 4} textAnchor="end">
                 {formatShort(p.fact)}
               </text>
             )}
@@ -129,21 +160,13 @@ export function TrendChart({ points, label, marks, ctx }: TrendProps) {
             className={p === first || p === last ? "ax when" : "ax when mid"}
             x={x(p.at)}
             y={H - 6}
-            textAnchor={anchor(x(p.at))}
+            textAnchor={place(x(p.at), formatPeriodLabel(p.period), left).anchor}
           >
             {formatPeriodLabel(p.period)}
           </text>
         ))}
-        {runs(lastYear).map((r) => (
-          <path key={r[0]?.at} className="ln ago" d={linePath(r, x, (v) => clamp(y(v)))} />
-        ))}
-        {runs(points).map((r) =>
-          r.length > 1 ? (
-            <path key={r[0]?.period} className="ln" d={linePath(r, x, y)} />
-          ) : (
-            r.map((p) => <circle key={p.period} className="dot" cx={x(p.at)} cy={y(p.value)} r={3} />)
-          ),
-        )}
+        <Line spots={lastYear} x={x} y={(v) => clamp(y(v))} step={usualStep(points)} ago />
+        <Line spots={points} x={x} y={y} />
         <circle className="dot" cx={x(last.at)} cy={y(last.value)} r={4.5} />
         {marked.map((p) => (
           <circle key={p.period} className="dot mk" cx={x(p.at)} cy={y(p.value)} r={5} />
@@ -154,7 +177,7 @@ export function TrendChart({ points, label, marks, ctx }: TrendProps) {
             className={p === low ? "val low" : "val"}
             x={x(p.at)}
             y={labelY(y(p.value), p === low)}
-            textAnchor={anchor(x(p.at))}
+            textAnchor={at(p).anchor}
           >
             {formatShort(p.fact)}
           </text>
@@ -163,7 +186,8 @@ export function TrendChart({ points, label, marks, ctx }: TrendProps) {
           const ago = earlier.get(p.at);
           const w = Math.max(12, step);
           return (
-            <g key={p.period} className="pt" data-fact={p.fact.id} data-tip={tip(p, ago)}>
+            // Focusable from script only, so closing the number panel can give the focus back.
+            <g key={p.period} className="pt" tabIndex={-1} data-fact={p.fact.id} data-tip={tip(p, ago)}>
               <line className="cross" x1={x(p.at)} x2={x(p.at)} y1={PLOT.top} y2={PLOT.bottom} />
               <circle className="dot" cx={x(p.at)} cy={y(p.value)} r={4.5} />
               <rect x={x(p.at) - w / 2} y={PLOT.top - 20} width={w} height={PLOT.bottom - PLOT.top + 24} />
@@ -220,8 +244,15 @@ export function DriverBar({ value, max }: { value: number; max: number }) {
   );
 }
 
+export interface SharePart {
+  readonly name: string;
+  readonly share: string;
+  /** The part's colour class: it belongs to the part, so a part with nothing to draw doesn't shift the others'. */
+  readonly tone: string;
+}
+
 /** Parts of one whole on a line, widths by their share facts. */
-export function ShareBar({ parts, ctx }: { parts: readonly { readonly name: string; readonly share: string }[]; ctx: Ctx }) {
+export function ShareBar({ parts, ctx }: { parts: readonly SharePart[]; ctx: Ctx }) {
   const shown = parts.flatMap((p) => {
     const f = ctx.facts.get(p.share);
     return f && f.value > 0 ? [{ ...p, f }] : [];
@@ -229,10 +260,11 @@ export function ShareBar({ parts, ctx }: { parts: readonly { readonly name: stri
   if (!shown.length) return null;
   return (
     <div className="sbar" role="img" aria-label={shown.map((p) => `${p.name}: ${formatFact(p.f)}`).join(", ")}>
-      {shown.map((p, i) => (
+      {shown.map((p) => (
         <span
           key={p.name}
-          className={`s${i}`}
+          className={p.tone}
+          tabIndex={-1}
           style={{ flexGrow: p.f.value }}
           data-fact={p.f.id}
           data-tip={`${p.name}: ${formatFact(p.f)}`}

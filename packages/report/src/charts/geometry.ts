@@ -35,13 +35,20 @@ export interface Spot {
   readonly value: number;
 }
 
-/** Runs of points to join with a line. A gap wider than the series' usual step breaks it: no line over missing periods. */
-export function runs<T extends Spot>(spots: readonly T[]): T[][] {
+/** The usual distance between a series' neighbouring points, in periods: the median step, the lower of two middles. */
+export function usualStep(spots: readonly Spot[]): number {
   const steps = spots
     .slice(1)
     .map((s, i) => s.at - (spots[i]?.at ?? 0))
     .sort((a, b) => a - b);
-  const usual = steps[Math.floor((steps.length - 1) / 2)] ?? 1;
+  return steps[Math.floor((steps.length - 1) / 2)] ?? 1;
+}
+
+/**
+ * Runs of points to join with a line. A gap wider than the usual step breaks it: no line over missing periods.
+ * A line drawn from part of a series (a year earlier) takes the step of the whole one.
+ */
+export function runs<T extends Spot>(spots: readonly T[], usual = usualStep(spots)): T[][] {
   const out: T[][] = [];
   for (const s of spots) {
     const run = out.at(-1);
@@ -51,6 +58,12 @@ export function runs<T extends Spot>(spots: readonly T[]): T[][] {
   }
   return out;
 }
+
+/** Chart text size, in drawing units, at phone width, where the drawing is small and its text is set larger. */
+export const PHONE_TEXT = 23;
+
+/** A generous width for a short label in a system font, for laying out what can't be measured on the server. */
+export const textWidth = (text: string, size: number): number => [...text].reduce((w, c) => w + (/[ .,:]/.test(c) ? 0.32 : 0.62), 0) * size;
 
 /** A linear map from [min, max] to [from, to]; a flat domain lands in the middle. */
 export function scale(min: number, max: number, from: number, to: number): (v: number) => number {
