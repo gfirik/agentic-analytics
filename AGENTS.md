@@ -88,7 +88,7 @@ Do not add LangChain, LlamaIndex, LangGraph, NestJS, Prisma, any vector database
   4. CI is green (`gh pr checks` with all checks passing).
   5. The milestone is not a human gate in `docs/progress/STATE.md`.
   If the milestone is a human gate, set it to `AWAITING_REVIEW` and stop.
-- **Remote:** `github.com/gfirik/agentic-analytics`. The repo stays private until the launch milestone.
+- **Remote:** `github.com/gfirik/agentic-analytics`. It is public since v0.1.0.
 
 ## 6. Definition of done (every task)
 
