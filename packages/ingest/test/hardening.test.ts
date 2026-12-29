@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import * as XLSX from "xlsx";
 import { parseEmail } from "../src/docs/eml.ts";
-import { detectTables, type Grid, ingest } from "../src/index.ts";
+import { columnDecimal, detectTables, type Grid, ingest } from "../src/index.ts";
 import type { Cell } from "../src/types.ts";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
@@ -229,4 +229,50 @@ describe("encodings and title lines", () => {
     "skips title lines above a CSV header (%j)",
     async (title) => expect(await names(utf8(title + rows))).toEqual(["Альфа", "Бета", "Гамма"]),
   );
+});
+
+describe("files that used to freeze the reader", () => {
+  const quick = <T>(f: () => T): T => {
+    const t0 = performance.now();
+    const out = f();
+    expect(performance.now() - t0).toBeLessThan(5000);
+    return out;
+  };
+
+  it("a long column that mixes 1.234 and 950", () => {
+    const cells = Array.from({ length: 200_000 }, (_, i) => (i % 2 ? "1.234" : 950));
+    expect(quick(() => columnDecimal(cells))).toEqual({ decimal: ",", doubt: true });
+  });
+
+  it("a merged range far larger than the sheet, or thousands of them over each other", () => {
+    const rows = Array.from({ length: 1000 }, (_, i) => [`c${i}`, i, i * 2]);
+    const all = { s: { r: 0, c: 3 }, e: { r: 1_048_575, c: 16_383 } };
+    const sheet = { ...grid([["Client", "Qty", "Amount"], ...rows]), merges: [all] };
+    expect(quick(() => detectTables(sheet))[0]?.rows).toHaveLength(1000);
+    const over = { s: { r: 0, c: 0 }, e: { r: 1000, c: 2 } };
+    quick(() => detectTables({ ...sheet, merges: Array.from({ length: 20_000 }, () => over) }));
+  });
+
+  it("a double-spaced CSV is one table", async () => {
+    const lines = Array.from({ length: 8000 }, (_, i) => `2026-01-${String((i % 28) + 1).padStart(2, "0")},Acme,North,${i}`);
+    const t0 = performance.now();
+    const res = await ingest([{ name: "a.csv", bytes: utf8(["date,client,region,amount", ...lines].join("\n\n")) }]);
+    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(res.tables).toHaveLength(1);
+    expect(res.tables[0]?.rows).toHaveLength(8000);
+  });
+
+  it("two tables in one CSV are still two", async () => {
+    const text = "date,amount\n2026-01-01,1\n2026-01-02,2\n2026-01-03,3\n\nclient,city\na,x\nb,y\nc,z\n";
+    const res = await ingest([{ name: "a.csv", bytes: utf8(text) }]);
+    expect(res.tables.map((t) => t.columns.map((c) => c.name))).toEqual([
+      ["date", "amount"],
+      ["client", "city"],
+    ]);
+  });
+
+  it("a wide header over short rows", () => {
+    const rows = [Array.from({ length: 4000 }, (_, i) => `h${i}`), ...Array.from({ length: 4000 }, (_, i) => [`a${i}`, i])];
+    quick(() => detectTables(grid(rows), { headerFirstRow: true }));
+  });
 });

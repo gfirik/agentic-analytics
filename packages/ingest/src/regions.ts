@@ -1,10 +1,11 @@
 // Table-region detection (docs/specs/ingestion-and-profiling.md §3). Real sheets hold titles, notes,
 // several tables, spacer rows, merged headers and totals; this turns a cell grid into clean tables.
 import { addr, colLetter, rangeA1 } from "./a1.ts";
+import { MAX_CELLS_PER_SHEET } from "./limits.ts";
 import { periodLabel } from "./months.ts";
 import { parseNumber } from "./numbers.ts";
 import { pivot } from "./pivot.ts";
-import { rowTotal, totalFlags, totalLabel } from "./totals.ts";
+import { isDate, rowTotal, totalFlags, totalLabel } from "./totals.ts";
 import type { Cell, TableCheck, TableColumn, TableRow } from "./types.ts";
 
 export interface Grid {
@@ -55,25 +56,43 @@ const MIN_DATA_ROWS = 3;
 const MIN_COLS = 2;
 const MIN_TYPE_SHARE = 0.8;
 
+/** Cells filled from merged ranges in one sheet: Excel's own ranges never overlap, so a real sheet stays far below. */
+const MAX_MERGED_CELLS = MAX_CELLS_PER_SHEET;
+
 /** Grid with merged ranges unmerged: every cell of a merge carries the top-left value (spec §3.3). */
 class View {
   readonly cells: (Cell | undefined)[][];
-  readonly mergedAcross = new Set<string>(); // "r,c" of cells inside a horizontal merge
+  /** Per row, the column spans [from, to] inside a horizontal merge. */
+  private readonly across = new Map<number, [number, number][]>();
   constructor(readonly grid: Grid) {
     this.cells = grid.cells.map((row) => [...row]);
+    // A merge is as large as the file says; only the part over the used range is walked.
+    const lastRow = this.nRows - 1;
+    const lastCol = this.nCols - 1;
+    let budget = MAX_MERGED_CELLS;
     for (const m of grid.merges) {
       const top = grid.cells[m.s.r - grid.r0]?.[m.s.c - grid.c0];
-      for (let r = m.s.r; r <= m.e.r; r++) {
-        for (let c = m.s.c; c <= m.e.c; c++) {
-          const rr = r - grid.r0;
-          const cc = c - grid.c0;
-          const row = this.cells[rr];
-          if (!row) continue;
-          if (top) row[cc] = top;
-          if (m.e.c > m.s.c) this.mergedAcross.add(`${rr},${cc}`);
-        }
+      const [r0, r1] = [Math.max(0, m.s.r - grid.r0), Math.min(lastRow, m.e.r - grid.r0)];
+      const [c0, c1] = [Math.max(0, m.s.c - grid.c0), Math.min(lastCol, m.e.c - grid.c0)];
+      if (r1 < r0 || c1 < c0) continue;
+      budget -= (r1 - r0 + 1) * (c1 - c0 + 1);
+      if (budget < 0) break;
+      for (let r = r0; r <= r1; r++) {
+        if (top) this.cells[r]?.fill(top, c0, c1 + 1);
+        if (m.e.c === m.s.c) continue;
+        const spans = this.across.get(r);
+        if (spans) spans.push([c0, c1]);
+        else this.across.set(r, [[c0, c1]]);
       }
     }
+  }
+  /** Whether a horizontal merge touches these columns of the row. */
+  mergedIn(r: number, c0: number, c1: number): boolean {
+    return (this.across.get(r) ?? []).some(([a, b]) => a <= c1 && b >= c0);
+  }
+  /** The last column the row has a cell in: rows of a delimited file differ in length. */
+  lastCol(r: number): number {
+    return (this.cells[r]?.length ?? 0) - 1;
   }
   get nRows(): number {
     return this.cells.length;
@@ -119,7 +138,7 @@ function components(view: View): Box[] {
   const W = view.nCols;
   const boxes: Box[] = [];
   for (let r = 0; r < view.nRows; r++) {
-    for (let c = 0; c < W; c++) {
+    for (let c = 0; c <= view.lastCol(r); c++) {
       if (!view.occupied(r, c) || seen.has(r * W + c)) continue;
       const box: Box = { r0: r, r1: r, c0: c, c1: c };
       const stack = [[r, c] as const];
@@ -148,7 +167,7 @@ function components(view: View): Box[] {
 
 function trim(view: View, b: Box): Box | undefined {
   let { r0, r1, c0, c1 } = b;
-  const rowEmpty = (r: number) => cols(c0, c1).every((c) => !view.occupied(r, c));
+  const rowEmpty = (r: number) => cols(c0, Math.min(c1, view.lastCol(r))).every((c) => !view.occupied(r, c));
   const colEmpty = (c: number) => rows(r0, r1).every((r) => !view.occupied(r, c));
   while (r0 <= r1 && rowEmpty(r0)) r0++;
   while (r1 >= r0 && rowEmpty(r1)) r1--;
@@ -163,32 +182,50 @@ function trim(view: View, b: Box): Box | undefined {
  * column or repeated header names to the right, or its own header row below. A blank spacer column or row
  * inside one table fails those tests and stays joined.
  */
-function split(view: View, box: Box, options: DetectOptions): Box[] {
+function split(view: View, box: Box, options: DetectOptions, room = { tables: MAX_SPLITS }): Box[] {
   const b = trim(view, box);
   if (!b) return [];
-  for (let c = b.c0 + 1; c < b.c1; c++) {
-    if (rows(b.r0, b.r1).some((r) => view.occupied(r, c))) continue;
+  const table = (x: Box) => {
+    const layout = analyze(view, { ...x, r1: Math.min(x.r1, x.r0 + SAMPLE_ROWS - 1) }, options);
+    return layout && qualifies(view, layout) ? layout : undefined;
+  };
+  const both = (one: Box, two: Box) => {
+    room.tables--;
+    return [...split(view, one, options, room), ...split(view, two, options, room)];
+  };
+  for (let c = b.c0 + 1; c < b.c1 && room.tables > 0; c++) {
+    if (someRow(b, (r) => view.occupied(r, c))) continue;
     const left = trim(view, { ...b, c1: c - 1 });
     const right = trim(view, { ...b, c0: c + 1 });
     if (!left || !right) continue;
-    const L = analyze(view, left, options);
-    const R = analyze(view, right, options);
-    if (L && R && qualifies(view, L) && qualifies(view, R) && startsNewTable(view, L, R)) {
-      return [...split(view, left, options), ...split(view, right, options)];
-    }
+    const L = table(left);
+    const R = L && table(right);
+    if (L && R && startsNewTable(view, L, R)) return both(left, right);
   }
-  for (let r = b.r0 + 1; r < b.r1; r++) {
-    if (cols(b.c0, b.c1).some((c) => view.occupied(r, c))) continue;
-    const top = trim(view, { ...b, r1: r - 1 });
+  for (let r = b.r0 + 1; r < b.r1 && room.tables > 0; r++) {
+    if (occupiedCount(view, r, b) || (options.headerFirstRow && !namesOnly(view, r + 1, b))) continue;
     const bottom = trim(view, { ...b, r0: r + 1 });
-    if (!top || !bottom) continue;
-    const T = analyze(view, top, options);
-    const B = analyze(view, bottom, options);
-    if (T && B && qualifies(view, T) && qualifies(view, B) && B.headerRows.length > 0) {
-      return [...split(view, top, options), ...split(view, bottom, options)];
-    }
+    const B = bottom && table(bottom);
+    if (!bottom || !B?.headerRows.length) continue;
+    const top = trim(view, { ...b, r1: r - 1 });
+    if (top && table(top)) return both(top, bottom);
   }
   return [b];
+}
+/** Whether two parts are tables is judged on their first rows, so a long file is read once and not once per blank row. */
+const SAMPLE_ROWS = 200;
+/** More separate tables than this in one region are left joined. */
+const MAX_SPLITS = 100;
+
+const someRow = (b: Box, test: (r: number) => boolean): boolean => {
+  for (let r = b.r0; r <= b.r1; r++) if (test(r)) return true;
+  return false;
+};
+
+/** In a delimited file every part has a first row; only one of names, with no number or date, starts a new table. */
+function namesOnly(view: View, r: number, b: Box): boolean {
+  const filled = cols(b.c0, Math.min(b.c1, view.lastCol(r))).filter((c) => view.occupied(r, c));
+  return filled.length >= MIN_COLS && filled.every((c) => kindOf(view.cell(r, c)) === "s" && !isDate(view.cell(r, c)));
 }
 
 function startsNewTable(view: View, left: Layout, right: Layout): boolean {
@@ -206,14 +243,14 @@ function isString(cell: Cell | undefined): boolean {
 }
 
 function occupiedCount(view: View, r: number, b: Box): number {
-  return cols(b.c0, b.c1).filter((c) => view.occupied(r, c)).length;
+  return cols(b.c0, Math.min(b.c1, view.lastCol(r))).filter((c) => view.occupied(r, c)).length;
 }
 
 function stringy(view: View, r: number, b: Box): boolean {
   const occ = occupiedCount(view, r, b);
   // Three or more date cells over a row with none are month headers, not data.
-  const isDate = (row: number) => cols(b.c0, b.c1).filter((c) => view.cell(row, c)?.t === "d").length;
-  const months = isDate(r) >= 3 && isDate(r + 1) === 0 ? isDate(r) : 0;
+  const dates = (row: number) => cols(b.c0, b.c1).filter((c) => view.cell(row, c)?.t === "d").length;
+  const months = dates(r) >= 3 && dates(r + 1) === 0 ? dates(r) : 0;
   // A year over month names ("2026" over "Jan | Feb | Mar") is a header too, though Excel stores it as a number.
   const isYear = (c: number) => /^(?:19|20)\d\d$/.test(String(view.cell(r, c)?.v ?? ""));
   const overMonths = cols(b.c0, b.c1).filter((c) => periodLabel(String(view.cell(r + 1, c)?.v ?? ""))).length >= 3;
@@ -241,7 +278,7 @@ function analyze(view: View, b: Box, options: DetectOptions): Layout | undefined
       const prev = body[k - 1] ?? 0;
       const next = body[k] ?? 0;
       if (next !== prev + 1 || options.headerFirstRow || !stringy(view, next, b)) break;
-      const parentMerged = cols(b.c0, b.c1).some((c) => view.mergedAcross.has(`${prev},${c}`));
+      const parentMerged = view.mergedIn(prev, b.c0, b.c1);
       const parentGaps = cols(b.c0, b.c1).some((c) => !view.occupied(prev, c) && view.occupied(next, c));
       const restAllStringy = body.slice(k + 1).every((r) => stringy(view, r, b));
       if (!(parentMerged || parentGaps) || restAllStringy) break;
@@ -275,7 +312,7 @@ function titleRows(view: View, b: Box, all: readonly number[], options: DetectOp
     while (n < all.length && count(all[n] ?? 0) === 1 && view.occupied(all[n] ?? 0, b.c0)) n++;
     return n && stringy(view, all[n] ?? 0, b) ? n : 0;
   }
-  const merged = (r: number) => cols(b.c0, b.c1).some((c) => view.mergedAcross.has(`${r},${c}`));
+  const merged = (r: number) => view.mergedIn(r, b.c0, b.c1);
   const title = (r: number, i: number) =>
     count(r) === 1 || (count(r) === 2 && !merged(r) && all.slice(i + 1, i + 6).some((x) => count(x) >= 5 && stringy(view, x, b)));
   while (n < all.length && title(all[n] ?? 0, n)) n++;

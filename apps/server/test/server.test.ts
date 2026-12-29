@@ -361,6 +361,19 @@ describe("HTTP API", () => {
     expect((await app.request("/v1/jobs", { headers: { origin: "http://evil.example" } })).status).toBe(403);
     expect((await app.request("/v1/jobs", { method: "POST", headers: { origin: "null" }, body: new FormData() })).status).toBe(403);
     expect((await app.request("http://127.0.0.1:8080/v1/jobs", { headers: { origin: "http://localhost:5173" } })).status).toBe(200);
+    // Another local program's page may not start a job; the viewer's own page and a named host may (400: no files).
+    const post = (origin: string, a = app) =>
+      a.request("http://localhost:8080/v1/jobs", { method: "POST", headers: { origin, host: "localhost:8080" }, body: new FormData() });
+    expect((await post("http://localhost:3000")).status).toBe(403);
+    expect((await post("http://localhost:8080")).status).toBe(400);
+    const proxied = createApp(manager, { allowedHosts: ["reports.example"] });
+    expect((await post("https://reports.example", proxied)).status).toBe(400);
+  });
+
+  it("no other page may show the viewer in a frame", async () => {
+    const page = await app.request("/jobs/x");
+    expect(page.headers.get("x-frame-options")).toBe("DENY");
+    expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     expect((await createApp(manager, { allowedHosts: ["aa.lan"] }).request("http://aa.lan/v1/jobs")).status).toBe(200);
     const dir = join(root, "viewer-dist");
     const withViewer = createApp(manager, { viewerDir: dir });

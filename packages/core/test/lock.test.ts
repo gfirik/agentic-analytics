@@ -25,7 +25,7 @@ const manager = (dir: string, extra: object = {}) =>
 const fresh = () => mkdtempSync(join(root, "r-"));
 
 /** A job another process runs: status "running" and a lock that process holds. */
-async function foreignJob(lock: { pid: number; host?: string; at?: string }) {
+async function foreignJob(lock: { pid: number; host?: string; at?: string; start?: string }) {
   const dir = fresh();
   const m = manager(dir);
   await m.create(csv, { today: "2026-07-01" }, "j");
@@ -79,6 +79,19 @@ describe("a job another process holds", () => {
     await m.delete("j");
     expect(await m.list()).toEqual([]);
   });
+
+  it.runIf(existsSync("/proc/self/stat"))(
+    "a live process keeps its job through a long silence, a later one with its pid does not",
+    async () => {
+      const at = "2026-01-01T00:00:00.000Z";
+      const start = readFileSync(`/proc/${LIVE}/stat`, "utf8").split(") ").at(-1)?.split(" ")[19] ?? "";
+      const { m } = await foreignJob({ pid: LIVE, at, start });
+      expect((await m.status("j")).status).toBe("running");
+      await expect(m.delete("j")).rejects.toMatchObject({ code: "BUSY" });
+      const reused = await foreignJob({ pid: LIVE, at, start: "1" });
+      expect((await reused.m.status("j")).status).toBe("failed");
+    },
+  );
 
   it("a live process on another host keeps its job", async () => {
     const { m } = await foreignJob({ pid: DEAD, host: "elsewhere" });

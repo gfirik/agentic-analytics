@@ -4,12 +4,9 @@ import * as XLSX from "xlsx";
 import { addr } from "./a1.ts";
 import { cleanText } from "./clean.ts";
 import { IngestError } from "./errors.ts";
+import { MAX_CELLS_PER_SHEET, MAX_CELLS_PER_WORKBOOK } from "./limits.ts";
 import type { Grid } from "./regions.ts";
 import type { Cell } from "./types.ts";
-
-export const MAX_CELLS_PER_SHEET = 2_000_000;
-/** All sheets together: a small file can hold hundreds of sparse sheets, each under the per-sheet limit. */
-export const MAX_CELLS_PER_WORKBOOK = 4_000_000;
 
 export interface SheetIssue {
   readonly kind: "missing_cached_value" | "too_many_cells" | "hidden_sheet";

@@ -82,6 +82,8 @@ export function detectDateOrder(samples: readonly string[]): DateOrderDecision {
 }
 
 export function parseDate(raw: string, order: DateOrder = "dmy"): ParsedDate | undefined {
+  // No date is this long; the patterns below would crawl over a cell of a hundred thousand spaces.
+  if (raw.length > MAX_DATE_TEXT) return undefined;
   // "05.01.2026 г." is how Russian documents write a date.
   const s = raw.trim().replace(/(?<=\d)\s*г\.$/i, "");
   let m = ISO.exec(s);
@@ -113,6 +115,8 @@ export function parseDate(raw: string, order: DateOrder = "dmy"): ParsedDate | u
   }
   return undefined;
 }
+
+const MAX_DATE_TEXT = 100;
 
 /** Excel serial date (1900 system) → ISO date; only for plausible business dates (1954–2119). */
 export function serialToDate(serial: number): ParsedDate | undefined {

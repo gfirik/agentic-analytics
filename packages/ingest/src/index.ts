@@ -2,9 +2,10 @@ export { colLetter, rangeA1 } from "./a1.ts";
 export { delimitedToGrid, parseDelimited } from "./csv.ts";
 export { createDoclingClient, DOCLING_PAGE_BREAK, type DoclingClient } from "./docs/docling.ts";
 export { IngestError, withTimeout } from "./errors.ts";
-export { MAX_CELLS_PER_SHEET, MAX_CELLS_PER_WORKBOOK, readWorkbookGrids, serialToIso } from "./grid.ts";
+export { readWorkbookGrids, serialToIso } from "./grid.ts";
 export { sha256Hex } from "./hash.ts";
 export { DEFAULT_LIMITS, type IngestLimits, type IngestOptions, ingest } from "./ingest.ts";
+export { MAX_CELLS_PER_SHEET, MAX_CELLS_PER_WORKBOOK } from "./limits.ts";
 export { century, monthNumber, type PeriodLabel, periodLabel } from "./months.ts";
 export {
   type ColumnDecimal,

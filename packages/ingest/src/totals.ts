@@ -28,7 +28,7 @@ export function totalLabel(raw: string): TotalLabel {
 }
 
 const DATE_LIKE = /^\d{1,4}[./-]\d{1,2}[./-]\d{1,4}/;
-const isDate = (c: Cell | undefined): boolean => c?.t === "d" || (typeof c?.v === "string" && DATE_LIKE.test(c.v.trim()));
+export const isDate = (c: Cell | undefined): boolean => c?.t === "d" || (typeof c?.v === "string" && DATE_LIKE.test(c.v.trim()));
 
 const STRENGTH: Readonly<Record<TotalLabel, number>> = { no: 0, maybe: 1, likely: 2, yes: 3 };
 

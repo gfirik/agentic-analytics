@@ -1,6 +1,7 @@
 // One owner per job folder, across processes (interfaces §1 Jobs). The holder writes its pid and host to `lock.json`
-// and refreshes a heartbeat there. A lock whose process is gone, or whose heartbeat has stopped, is stale: the next
-// caller takes it over, so a crash never leaves a job stuck.
+// and refreshes a heartbeat there. A lock whose process is gone is stale, and so is one of another host whose heartbeat
+// has stopped: the next caller takes it over, so a crash never leaves a job stuck. A process that still runs on this host
+// keeps its lock however long a large file blocks its heartbeat.
 import { linkSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -22,6 +23,8 @@ export interface LockOwner {
 interface Lock extends LockOwner {
   readonly at: string;
   readonly token: string;
+  /** When the process started, as the system counts it: tells a live process from a later one with the same pid. */
+  readonly start?: string;
 }
 
 const BEAT_MS = 5_000;
@@ -39,6 +42,16 @@ function alive(pid: number): boolean {
   } catch (err) {
     // EPERM: the process exists and belongs to someone else.
     return codeOf(err) === "EPERM";
+  }
+}
+
+/** The process's start time in clock ticks since boot, where the system tells it (Linux); else undefined. */
+function startOf(pid: number): string | undefined {
+  try {
+    // The name, in brackets, may hold spaces: the fields are counted after it. Start time is the 22nd of all.
+    return readFileSync(`/proc/${pid}/stat`, "utf8").split(") ").at(-1)?.split(" ")[19];
+  } catch {
+    return undefined;
   }
 }
 
@@ -61,6 +74,10 @@ export function lockOwner(dir: string, o: LockOptions = {}): LockOwner | undefin
   const owner = { pid: lock.pid, host: lock.host };
   if (held.has(lock.token)) return owner;
   if (lock.host === hostname() && (lock.pid === process.pid || !alive(lock.pid))) return undefined;
+  if (lock.host === hostname() && lock.start !== undefined) {
+    const start = startOf(lock.pid);
+    if (start !== undefined) return start === lock.start ? owner : undefined;
+  }
   return Date.now() - Date.parse(lock.at) < staleMs ? owner : undefined;
 }
 
@@ -109,7 +126,14 @@ function takeOver(dir: string, path: string, lock: Lock, o: LockOptions): boolea
 /** Takes the folder's lock and keeps it alive; returns the release, or undefined when someone else holds it. */
 export function acquireLock(dir: string, o: LockOptions = {}): (() => void) | undefined {
   const path = join(dir, LOCK_FILE);
-  const lock: Lock = { pid: process.pid, host: hostname(), at: new Date().toISOString(), token: crypto.randomUUID() };
+  const start = startOf(process.pid);
+  const lock: Lock = {
+    pid: process.pid,
+    host: hostname(),
+    at: new Date().toISOString(),
+    token: crypto.randomUUID(),
+    ...(start === undefined ? {} : { start }),
+  };
   if (!createLock(path, lock) && (lockOwner(dir, o) || !takeOver(dir, path, lock, o))) return undefined;
   held.add(lock.token);
   const mine = () => {

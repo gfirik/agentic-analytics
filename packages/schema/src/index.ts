@@ -4,6 +4,7 @@ export { isCalendarDate } from "./date.ts";
 export { compareSchemas, type DriftReport, type GeneratedSchemas, generateJsonSchemas, hasDrift } from "./drift.ts";
 export { JobEvent, Stage } from "./events.ts";
 export { checkReportIntegrity, findFreeNumerals, type IntegrityIssue, periodYears, placeholders, QUOTED } from "./integrity.ts";
+export { CURRENCY_CODE, MAX_OBJECTIVE } from "./job-options.ts";
 export {
   BusinessModelEntry,
   ConfirmFile,

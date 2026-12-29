@@ -85,7 +85,8 @@ export function columnDecimal(
   const texts = cells.filter((c): c is string => typeof c === "string");
   const known = decimalMajority(texts) ?? o.fallback;
   if (known) return { decimal: known, doubt: false };
-  const marked = texts.filter((t) => /\d[.,]\d/.test(t));
+  const isMarked = (c: string | number): c is string => typeof c === "string" && /\d[.,]\d/.test(c);
+  const marked = cells.filter(isMarked);
   const groups = marked.map((t) => ONE_GROUP.exec(t));
   const plain = { decimal: ".", doubt: false } as const;
   if (!marked.length || groups.some((g) => !g)) return plain;
@@ -95,7 +96,7 @@ export function columnDecimal(
     const all = marked.length === cells.length;
     return { decimal: ".", doubt: all && (o.isCount === true || (zeros && !marked.some((t) => detectCurrency(t)))) };
   }
-  const others = cells.filter((c) => !marked.includes(String(c)));
+  const others = cells.filter((c) => !isMarked(c));
   const plainValues = others.map((c) => (typeof c === "number" ? c : (parseNumber(c)?.value ?? Number.NaN)));
   const wholes = plainValues.every(Number.isInteger) && plainValues.some((v) => Math.abs(v) >= 100);
   return o.isCount || o.isMoney || zeros || wholes ? { decimal: ",", doubt: true } : plain;

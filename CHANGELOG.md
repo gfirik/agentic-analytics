@@ -22,6 +22,10 @@
   - The model is checked before a job starts. A failed model step costs its own text, not the job.
   - Resume, delete and ask in the viewer. One owner per job across processes.
   - Mistyped options and paths get an error that says what to do.
+- **Security.**
+  - Small files that froze the server for seconds to minutes are read quickly: huge merged ranges, blank rows, very long cells, mixed number styles.
+  - Only the server's own page may start, resume or delete jobs, and no other page may frame the viewer.
+  - The release workflow uses actions pinned by commit.
 - **Speed.** Batched inserts, parallel independent reads and shared queries: a 100,000-row file takes a fraction of the time it did.
 
 ## v0.1.0 (2026-11-12)

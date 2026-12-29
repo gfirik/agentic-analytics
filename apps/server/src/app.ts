@@ -4,7 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ENGINE_VERSION, type JobManager, ManagerError } from "@agentic-analytics/core";
-import { ConfirmView, isCalendarDate } from "@agentic-analytics/schema";
+import { ConfirmView, CURRENCY_CODE, isCalendarDate, MAX_OBJECTIVE } from "@agentic-analytics/schema";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -57,13 +57,10 @@ const Status = z
 export const JobOptionsBody = z
   .object({
     web: z.boolean().optional(),
-    objective: z.string().max(500).optional(),
+    objective: z.string().max(MAX_OBJECTIVE).optional(),
     auto_confirm: z.boolean().optional(),
     small_model: z.boolean().optional(),
-    currency: z
-      .string()
-      .regex(/^[A-Za-z]{3}$/)
-      .optional(),
+    currency: z.string().regex(CURRENCY_CODE).optional(),
     // The pattern goes into the OpenAPI spec; the refine also refuses dates not on the calendar (2026-02-30).
     today: z
       .string()
@@ -132,19 +129,26 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
 
   // DNS-rebinding guard (security §4): only the hosts this server is meant to be reached by.
   const hosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1", ...(o.allowedHosts ?? []).map((h) => h.toLowerCase())]);
-  const hostOf = (v: string) => {
+  const urlOf = (v: string) => {
     try {
-      return new URL(v.includes("://") ? v : `http://${v}`).hostname.toLowerCase();
+      return new URL(v.includes("://") ? v : `http://${v}`);
     } catch {
-      return "";
+      return undefined;
     }
   };
+  const hostOf = (v: string) => urlOf(v)?.hostname.toLowerCase() ?? "";
+  // Another program's page on this machine is another origin: it may not start, resume or delete jobs. A host named in
+  // AA_ALLOWED_HOSTS may, since a proxy in front can change the Host header.
+  const named = new Set((o.allowedHosts ?? []).map((h) => h.toLowerCase()));
+  const sameOrigin = (origin: string, host: string) => named.has(hostOf(origin)) || urlOf(origin)?.host === urlOf(host)?.host;
   app.use("*", async (c, next) => {
     const host = c.req.header("host") ?? new URL(c.req.url).host;
     const origin = c.req.header("origin");
     // An opaque origin ("null": sandboxed frames, data: pages) may read nothing and change nothing.
-    const opaque = origin === "null" && c.req.method !== "GET" && c.req.method !== "HEAD";
-    if (!hosts.has(hostOf(host)) || opaque || (origin !== undefined && origin !== "null" && !hosts.has(hostOf(origin))))
+    const writes = c.req.method !== "GET" && c.req.method !== "HEAD";
+    const foreign =
+      origin !== undefined && (origin === "null" ? writes : !hosts.has(hostOf(origin)) || (writes && !sameOrigin(origin, host)));
+    if (!hosts.has(hostOf(host)) || foreign)
       return c.json({ error: { code: "FORBIDDEN_HOST", message: "this host or origin is not allowed (set AA_ALLOWED_HOSTS)" } }, 403);
     await next();
   });
@@ -438,6 +442,9 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
 
   // The viewer: static files from its build, with index.html for client-side routes.
   app.get("*", (c) => {
+    // Its buttons delete and start jobs, so no other page may show it in a frame and borrow a click.
+    c.header("content-security-policy", "frame-ancestors 'none'");
+    c.header("x-frame-options", "DENY");
     const dir = o.viewerDir;
     if (!dir)
       return c.html(

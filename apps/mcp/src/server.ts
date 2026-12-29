@@ -4,6 +4,7 @@ import { lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "no
 import { basename, join, resolve, sep } from "node:path";
 import { confirmScreenLines, ENGINE_VERSION, type JobManager, type JobStatus, ManagerError } from "@agentic-analytics/core";
 import { reportSummaryText } from "@agentic-analytics/report";
+import { CURRENCY_CODE, MAX_OBJECTIVE } from "@agentic-analytics/schema";
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
@@ -143,11 +144,11 @@ export function createMcpServer(manager: JobManager, o: McpOptions = {}): McpSer
       description: `Start an analysis job on local files or folders (spreadsheets, CSV, PDF, Word, email). Returns the job id and status; with wait=true, waits and returns the report summary. ${VERIFIED}`,
       inputSchema: {
         paths: z.array(z.string()).min(1).max(MAX_PATHS).describe("Absolute paths of files or folders on this machine"),
-        objective: z.string().optional().describe("The business goal recommendations are ranked by"),
+        objective: z.string().max(MAX_OBJECTIVE).optional().describe("The business goal recommendations are ranked by"),
         web: z.boolean().optional().describe("Allow sanitized web searches for context (off by default)"),
         small_model: z.boolean().optional(),
         auto_confirm: z.boolean().optional().describe("Keep drafted metric definitions as assumptions (default true)"),
-        currency: z.string().length(3).optional(),
+        currency: z.string().regex(CURRENCY_CODE).optional(),
         wait: z.boolean().optional().describe("Wait for the job to finish and return the summary"),
       },
     },
