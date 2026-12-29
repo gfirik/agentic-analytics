@@ -7,7 +7,7 @@ import { profileJob } from "@agentic-analytics/profile";
 import type { MetricDef } from "@agentic-analytics/schema";
 import { Workspace } from "@agentic-analytics/store";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type AnalysisResult, analyzeJob } from "../src/index.ts";
+import { type AnalysisResult, analyzeJob } from "../src/runner.ts";
 
 const months = ["02", "03", "04", "05", "06", "07", "08"];
 const a = [100, 55, 55, 60, 70, 90, 90];

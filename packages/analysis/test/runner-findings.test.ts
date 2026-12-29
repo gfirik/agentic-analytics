@@ -6,7 +6,10 @@ import { profileJob } from "@agentic-analytics/profile";
 import type { MetricDef } from "@agentic-analytics/schema";
 import { Workspace } from "@agentic-analytics/store";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type AnalysisResult, analyzeJob, ConcentrationFacts, FactBook, type StoredInsight, shiftPeriod } from "../src/index.ts";
+import { ConcentrationFacts } from "../src/concentration-facts.ts";
+import { FactBook } from "../src/factbook.ts";
+import { type AnalysisResult, analyzeJob, type StoredInsight } from "../src/runner.ts";
+import { shiftPeriod } from "../src/windows.ts";
 
 const open: Workspace[] = [];
 afterAll(() => {
@@ -95,7 +98,18 @@ describe("a dimension with more than 20 members", () => {
     const member = r.insights.find((i) => i.member?.value === "P01") as StoredInsight;
     expect(member.history?.map((h) => h.period)).toEqual(Array.from({ length: 7 }, (_, m) => `2025-0${m + 1}`));
     expect(member.history?.map((h) => value(r, h.fact))).toEqual([2500, 2500, 2500, 2500, 2500, 2500, 200]);
-    for (const i of r.insights) expect(i.history?.length).toBe(7);
+    for (const i of r.insights.filter((x) => r.top.includes(x.id))) expect(i.history?.length).toBe(7);
+  });
+
+  it("records chart points only for the findings EXPLAIN can draw", () => {
+    const r = job.result;
+    expect(r.insights.length).toBeGreaterThan(r.top.length);
+    expect(
+      r.insights
+        .filter((i) => i.history)
+        .map((i) => i.id)
+        .sort(),
+    ).toEqual([...r.top].sort());
   });
 
   it("the scorecard row carries the points its mean reads", () => {

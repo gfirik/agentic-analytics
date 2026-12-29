@@ -1,23 +1,13 @@
 // Comparison and detection rules on hand-built series (analysis-library §2–§3): the calendar year-ago baseline, a break
 // against a straight line, one-off spikes, year-over-year on findings, flat series, and new/lost and mix edge cases.
 import { describe, expect, it } from "vitest";
-import {
-  anomalies,
-  backToLevel,
-  chooseBaseline,
-  type Insight,
-  insightChange,
-  lineSse,
-  mixShift,
-  newLost,
-  outlierZ,
-  planRow,
-  type Series,
-  shiftPeriod,
-  trendBreak,
-  withYoy,
-  yearAgoPoint,
-} from "../src/index.ts";
+import { chooseBaseline } from "../src/baselines.ts";
+import { insightChange } from "../src/rank.ts";
+import { planRow } from "../src/scorecard.ts";
+import { lineSse, outlierZ } from "../src/stats.ts";
+import { anomalies, backToLevel, type Insight, mixShift, newLost, trendBreak, withYoy } from "../src/templates.ts";
+import type { Series } from "../src/types.ts";
+import { shiftPeriod, yearAgoPoint } from "../src/windows.ts";
 
 const monthly = (values: number[], start = "2025-01") => values.map((value, i) => ({ period: shiftPeriod(start, "month", i), value }));
 const series = (values: number[], extra: Partial<Series> = {}, start = "2025-01"): Series => ({

@@ -11,7 +11,20 @@ The engine's deterministic numbers core. It measures metrics, detects changes, d
 
 ## Public API
 
+What other packages import from `@agentic-analytics/analysis` (`src/index.ts`):
+
 | Area | Exports |
+|---|---|
+| Runner | `analyzeJob`; types `AnalysisResult`, `StoredInsight`, `StoredDecomposition` |
+| Agent tool entry points | `drillDown`, `scenarioFacts` (and its `ScenarioRequest`), `benchmarkFacts`, `parseQuotedRange`, `externalFacts`, `concentrationFacts` |
+| Stored facts | `readFacts`, `loadAnalysis`, `nextFactNumber`, `persistFacts` |
+| Recomputation and checks (verify, evals) | `mean`, `mad`, `MAD_SCALE`, `outlierZ`, `theilSen`, `mannKendall`, `hhi`, `materiality`, `relativeChangePct`, `statValue` (with `Member`, `StatPart`, `CONCENTRATION_PARTS`, `PARETO_PARTS`), `pvm`, `rateMix`, `marginEffect` (with `MarginEffect`), `COST_BOUNDS`, `SCENARIO_BOUNDS`, `COST_ROLES`; type `ConcentrationEntry` |
+
+## Inside the package
+
+The package's modules and tests use these from their `src` files; they are not exported.
+
+| Area | Functions |
 |---|---|
 | Statistics | `mean`, `median`, `mad`, `robustZ`, `theilSen`, `mannKendall` (tie-corrected, normal approximation), `normalCdf`, `hhi`, `sse`, `outlierZ` (robust z with the flat-series fallback), `lineSse` |
 | Baselines and noise (§2) | `chooseBaseline` (last year → previous → trailing mean of 3; `{ sameLastYear: false }` starts at the previous period; last year is found by calendar label, `yearAgoPoint`), `noiseBand` (2 × 1.4826 × MAD of the other changes, 6+ periods), `materiality` (band, ≥ 5%, ≥ 1% of mean), `relativeChangePct`, `MIN_PERIODS` |
@@ -22,7 +35,7 @@ The engine's deterministic numbers core. It measures metrics, detects changes, d
 | Decomposers (§4) | `contribution` (contribution.v1; shares can exceed 100%, and then `beyond` holds the top member's `abs` magnitude, the largest offsetting member's and the `abs_exceeds` comparison as calcs; `contributionCalcs` lists every calc a contribution records and `beyondKeys` the decomposition fact keys for the beyond calcs), `pvm` (pvm.v1; exact identity plus new and lost, also when returns make the base quantity 0), `pvmMargin` and `marginEffect` (pvm_margin.v1, §10: volume, mix, price, unit cost, new, lost, unpriced; every effect is a calc with a fixed fact label, and `marginEffect` is the formula V2 recomputes with), `rateMix` (ratemix.v1 plus the Simpson guard) |
 | Impact (§5) | `impactRange(scenario)`: `recover_share`, `price_change`, `remove_excess_rate`, `retain_at_risk`. Parameters are bounded, results are net of cost, and each is labelled "scenario estimate" with its formula. |
 | Ranking (§6) | `rankInsights` (impact share × confidence × recency) and `topForExplain` (one finding per event, top 7) |
-| Runner | `analyzeJob(ws, defs, catalog, { from, to, grain?, notDrafted? })` runs MEASURE (`measure.ts`) → DETECT → DECOMPOSE → RANK, then the report sections: `AnalysisResult.scorecard`, `.concentration` and `.notRun`. Every number becomes a fact: SQL with params plus cited `_row`s, or a function with input fact ids. Each insight carries `history` (its series' points) and each scorecard row `series`, for charts. Facts, insights and decompositions are written to the workspace. | PVM runs only where the profile's roles say so: a `quantity` column and an item dimension (`product`, `product_id` or `product_group`), read from `profile_roles` (semantics §1), not from header names.
+| Runner | `analyzeJob(ws, defs, catalog, { from, to, grain?, notDrafted? })` runs MEASURE (`measure.ts`) → DETECT (`detect.ts`) → DECOMPOSE (`splits.ts`) → RANK, records the facts (`record.ts`), then builds the report sections: `AnalysisResult.scorecard`, `.concentration` and `.notRun`. Every number becomes a fact: SQL with params plus cited `_row`s, or a function with input fact ids. Each insight in `top` carries `history` (its series' points) and each scorecard row `series`, for charts. Facts, insights and decompositions are written to the workspace. | PVM runs only where the profile's roles say so: a `quantity` column and an item dimension (`product`, `product_id` or `product_group`), read from `profile_roles` (semantics §1), not from header names.
 | Agent tool entry points | `drillDown(ws, defs, catalog, { metric, period, dimension, range })` (contribution.v1 on one slice, the period vs the one before), `scenarioFacts(ws, defs, catalog, grain, request, justifiedBy)` (impact.v1 over existing facts, by fact id). New facts continue the job's numbering (`nextFactNumber`) and are stored with `persistFacts`. `readFacts` and `loadAnalysis` read a job's stored facts, insights and decompositions back (resume). `AnalysisError` codes: `UNKNOWN_SERIES`, `NO_VALUE`, `CALC_UNDEFINED`, `CIRCULAR_CALCS`, `BAD_SLICE`, `UNKNOWN_FACT`. |
 
 ## Example

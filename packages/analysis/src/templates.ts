@@ -540,3 +540,6 @@ export function benchmarkGap(
     notes: ["External benchmark: shown with the External badge and never mixed with the user's numbers."],
   };
 }
+
+/** The period of a point role (an insight's `before` or `after`); undefined for a role that isn't one point. */
+export const periodOf = (r: Insight["roles"][string] | undefined) => (r?.kind === "point" ? r.period : undefined);

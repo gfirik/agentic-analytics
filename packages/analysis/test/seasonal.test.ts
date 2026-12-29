@@ -1,7 +1,8 @@
 // Seasonal baselines: a spike that recurs in the same month a year apart is seasonal; a one-off spike and a level
 // shift are not. Hand-built series.
 import { describe, expect, it } from "vitest";
-import { type Series, seasonalMatch } from "../src/index.ts";
+import { seasonalMatch } from "../src/seasonal.ts";
+import type { Series } from "../src/types.ts";
 
 const months = (n: number, start = 2024 * 12 + 6) =>
   Array.from({ length: n }, (_, i) => {
@@ -50,7 +51,7 @@ describe("seasonalMatch", () => {
   });
 
   it("a change measured against a seasonal peak touches the season (January after a December peak)", async () => {
-    const { touchesSeason } = await import("../src/index.ts");
+    const { touchesSeason } = await import("../src/seasonal.ts");
     const v = [...flat];
     v[5] = 125;
     v[17] = 125;
@@ -61,7 +62,7 @@ describe("seasonalMatch", () => {
   });
 
   it("a level shift right after a seasonal peak stays a finding (January below November's level)", async () => {
-    const { touchesSeason } = await import("../src/index.ts");
+    const { touchesSeason } = await import("../src/seasonal.ts");
     // Decembers 125 in both years; from 2026-01 a customer is gone and the level drops to 70.
     // 2025-12: neighbours 100 and 70, spike 125 / 85 − 1 = +47%; 2024-12 is +25%, 25/47 = 0.53 ∈ [0.5, 2] → seasonal.
     // January 2026 against November 2025 (the level outside the peak): 70 / 100 − 1 = −30%, beyond 8% → real.

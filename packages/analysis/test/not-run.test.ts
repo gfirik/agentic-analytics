@@ -9,8 +9,10 @@ import { periodOf, profileJob } from "@agentic-analytics/profile";
 import { findFreeNumerals, type NotRun } from "@agentic-analytics/schema";
 import { Workspace } from "@agentic-analytics/store";
 import { describe, expect, it } from "vitest";
+import { DIMENSION_ROLES } from "../src/concentration-facts.ts";
 import { ITEM_ROLES } from "../src/decomp-inputs.ts";
-import { analysesNotRun, analyzeJob, DIMENSION_ROLES } from "../src/index.ts";
+import { analysesNotRun } from "../src/not-run.ts";
+import { analyzeJob } from "../src/runner.ts";
 
 const root = join(import.meta.dirname, "..", "..", "..", "evals/datasets");
 
