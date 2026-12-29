@@ -6,6 +6,7 @@ import {
   type DecimalSeparator,
   decimalMajority,
   detectCurrency,
+  NOT_ADDITIVE,
   parseNumber,
   type TableRegion,
 } from "@agentic-analytics/ingest";
@@ -95,7 +96,7 @@ export function inferColumn(label: string, cells: readonly (Cell | undefined)[],
   const money = isMoneyHeader(label);
   const { decimal, doubt: twoWays } = columnDecimal(
     filled.map((c) => (c.t === "n" ? (c.v as number) : String(c.v).trim())),
-    { fallback: tableDecimal, isCount: COUNT_NAME.test(label), isMoney: money },
+    { fallback: tableDecimal, isCount: COUNT_NAME.test(label), isMoney: money && !NOT_ADDITIVE.test(label) },
   );
   const share = (n: number) => (filled.length ? n / filled.length : 0);
   if (!filled.length) return { type: "text", decimal, issues: [] };

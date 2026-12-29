@@ -18,5 +18,6 @@ export {
 } from "./numbers.ts";
 export { type DetectedTable, detectTables, type Grid } from "./regions.ts";
 export { delimiterOf, sniff } from "./sniff.ts";
+export { NOT_ADDITIVE } from "./totals.ts";
 export type * from "./types.ts";
 export { MAX_ZIP_ENTRIES, measureZip, ZipError } from "./zip.ts";

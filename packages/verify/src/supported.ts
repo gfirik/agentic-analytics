@@ -5,14 +5,14 @@ import { placeholders } from "@agentic-analytics/schema";
 import { plainApostrophes } from "./directions.ts";
 
 const PLAIN =
-  "a an the of in on at to by from and or with after before since until for during following its is are was were has had have been be no not this that over under between across against versus vs than as while again still also overall total whole all most mostly mainly more less about around almost nearly sharply steeply slightly steadily driven led percent point points month quarter half week year period level data january february march april may june july august september october november december " +
-  "и в во на по из от до с со к за для о об после перед при около не это был была было были более менее в основном месяц месяце месяца квартал квартале квартала год году года " +
-  "va bilan uchun dan ga oyida oyi yilda yili chorakda chorak keyin asosan";
+  "a an the of in on at to by from and or with after before since until for during following its is are was were has had have been be no not this that over under between across against versus vs than as while again still also overall total whole all most mostly mainly more less about around almost nearly sharp sharply steep steeply slight slightly steady steadily strong strongly but despite although though however whereas monthly quarterly weekly yearly annual daily q largest biggest driven led percent point points month quarter half week year period level data january february march april may june july august september october november december " +
+  "и а но хотя однако в во на по из от до с со к за для о об после перед при около не это был была было были более менее в основном месяц месяце месяца квартал квартале квартала год году года " +
+  "va lekin ammo bilan uchun dan ga oyida oyi yilda yili chorakda chorak keyin asosan";
 /** Russian and Uzbek months, which take endings. */
 const MONTHS_RU_UZ =
   "январь февраль март апрель май мая мае июнь июня июне июль июля июле август сентябрь октябрь ноябрь декабрь yanvar fevral mart martda aprel may mayda iyun iyul avgust sentyabr oktyabr noyabr dekabr";
 
-const wordsOf = (text: string): string[] =>
+export const wordsOf = (text: string): string[] =>
   (
     plainApostrophes(text)
       .toLowerCase()
@@ -20,7 +20,7 @@ const wordsOf = (text: string): string[] =>
   ).map((w) => w.replace(/'s?$/u, "").replace(/(?<=\p{L}{2})s$/u, ""));
 
 /** Two forms of one word: long words that differ only in a short ending ("paused" and "pausing", "апрель" and "апреле"). */
-function sameWord(a: string, b: string): boolean {
+export function sameWord(a: string, b: string): boolean {
   if (a === b) return true;
   const short = Math.min(a.length, b.length);
   if (short <= 4) return false;

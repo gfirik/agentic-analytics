@@ -92,6 +92,16 @@ describe("true sentences are kept", () => {
     "Revenue ended up {{N4}} lower.",
     "After the drop in March, retail rose {{N7}}.",
     "Revenue was {{N2}} in Q2 2026.",
+    "Higher discounts cut revenue by {{N4}}.",
+    "Higher discounts reduced revenue by {{N4}}.",
+    "Lower prices lifted retail by {{N7}}.",
+    "An increase in refunds reduced revenue by {{N4}}.",
+    "Between March and April revenue went from {{N1}} to {{N2}}.",
+    "Revenue fell {{N4}} after March.",
+    "Revenue peaked in January, then fell {{N4}}.",
+    "После повышения цен в феврале выручка упала на {{N4}}.",
+    "Narx fevralda oshgandan keyin tushum {{N4}} ga kamaydi.",
+    "Tushum martdagi {{N1}} dan aprelda {{N2}} ga tushdi.",
   ])("%s", (text) => expect(meaningProblem(text, more)).toBeUndefined());
 });
 
@@ -112,6 +122,20 @@ describe("wrong sentences are refused", () => {
     "Revenue was {{N2}} in Jun 2026.",
     "Revenue was {{N2}} in the third quarter.",
     "In June 2026, revenue was {{N2}}.",
+    "Revenue fell in May, by {{N4}}.",
+    "Revenue fell in May 2026, down {{N4}}.",
+    "Revenue in June, at {{N2}}, was low.",
+    "Between May and June, revenue fell {{N4}}.",
+    "Revenue fell {{N4}} in March.",
+    "Tushum may oyida {{N2}}.",
+    "Revenue improved by {{N4}}.",
+    "Revenue is {{N4}} above March.",
+    "Выручка поднялась на {{N4}}.",
+    "Выручка возросла на {{N4}}.",
+    "Tushum {{N4}} ga ortdi.",
+    "Выручка выросла с {{N1}} до {{N2}}.",
+    "Выручка упала с {{N2}} до {{N1}}.",
+    "Tushum {{N1}} dan {{N2}} ga oshdi.",
   ])("%s", (text) => expect(meaningProblem(text, more)).toBeDefined());
 
   it.each(["fell by a third to", "grew tenfold", "Выручка удвоилась", "ушли шесть клиентов", "Uchta mijoz ketdi"])(
@@ -149,6 +173,50 @@ describe("titles and headlines", () => {
     expect(problem("Revenue rose in April 2026")).toBeDefined();
     expect(problem("Revenue rose and refund rate fell in April 2026")).toBeDefined();
   });
+
+  it("knows a metric by the words of its name, and joined subjects share the direction", () => {
+    const more = new Map([
+      ...all,
+      ["O1", fact("O1", "order_count_2026-03", 100)] as const,
+      ["O2", fact("O2", "order_count_2026-04", 140)] as const,
+      ["O3", fact("O3", "I3 period_change.v1 order_count 2026-04:change", 40, "delta", ["O2", "O1"])] as const,
+    ]);
+    const of = (labels: [string, string, string]) => ({
+      facts: more,
+      defs: [
+        { id: "revenue", label: labels[0] },
+        { id: "order_count", label: labels[1] },
+        { id: "refund_rate", label: labels[2] },
+      ] as unknown as MetricDef[],
+      metricsOf: (id: string) => new Set([id.startsWith("O") ? "order_count" : id.startsWith("R") ? "refund_rate" : "revenue"]),
+    });
+    const three = [...both, finding("F3", ["O1", "O2", "O3"])];
+    const en = (text: string) => titleProblem(text, three, of(["Revenue", "Number of orders", "Refund rate"]));
+    for (const good of [
+      "Revenue fell while orders rose",
+      "Orders rose in April",
+      "Orders and refund rate rose in April",
+      "Revenue fell but orders rose",
+    ])
+      expect(en(good), good).toBeUndefined();
+    for (const bad of [
+      "Orders fell in April",
+      "Revenue and orders rose in April",
+      "Orders and revenue fell in April",
+      "Revenue, orders and refund rate rose in April",
+      "A drop in revenue and orders",
+    ])
+      expect(en(bad), bad).toBeDefined();
+    const ru = (text: string) => titleProblem(text, three, of(["Выручка", "Количество заказов", "Доля возвратов"]));
+    expect(ru("Рост заказов и падение выручки в апреле")).toBeUndefined();
+    expect(ru("Падение заказов в апреле")).toBeDefined();
+    expect(ru("Выручка и заказы выросли")).toBeDefined();
+  });
+
+  it.each(["Sharp revenue drop in April", "Steep revenue decline in April", "Monthly revenue fell in April", "Revenue fell in Q2 2026"])(
+    "keeps %s",
+    (text) => expect(problem(text)).toBeUndefined(),
+  );
 
   it("a period the finding is not about is refused", () => {
     expect(problem("Revenue fell in June 2026", both.slice(0, 1))).toBeDefined();

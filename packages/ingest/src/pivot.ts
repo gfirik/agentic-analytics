@@ -67,11 +67,21 @@ function periodColumns(headers: readonly (readonly (Cell | undefined)[])[]): Per
 
 const FULL_DATE = /(?<!\d)(?:\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}-\d{2}-\d{2})(?!\d)/g;
 
+/** What a file says of the day it was made. */
+const PRINTED = /export|print|generat|creat|download|gedruckt|erstellt|выгруж|выгрузк|сформир|распечат|печат|создан|yuklan|chop etil/i;
+
 /** The one year the titles and headers name, if the months that lack a year run forward inside it. */
 function sharedYear(input: PivotInput, periods: readonly Period[]): number | undefined {
   const headerText = input.headers.flatMap((h) => h.map((c) => (c?.t === "s" || c?.t === "n" ? String(c.v) : "")));
-  // One full date in a title is when the file was printed, not what it covers; two are the period it covers.
-  const said = [...input.notes, ...headerText].map((t) => ((t.match(FULL_DATE) ?? []).length === 1 ? t.replace(FULL_DATE, " ") : t));
+  // One full date in a title may be when the file was printed: it says so, or it falls before the last month shown.
+  const last = Math.max(0, ...periods.map((p) => p.month ?? 0));
+  const printed = (t: string) => {
+    const [date, second] = t.match(FULL_DATE) ?? [];
+    if (!date || second) return false;
+    const month = Number(/^\d{4}/.test(date) ? date.slice(5, 7) : date.split(/[./-]/)[1]);
+    return PRINTED.test(t) || month < last;
+  };
+  const said = [...input.notes, ...headerText].map((t) => (printed(t) ? t.replace(FULL_DATE, " ") : t));
   const years = new Set(said.flatMap((t) => t.match(/(?<!\d)20\d{2}(?!\d)/g) ?? []));
   const months = periods.filter((p) => p.year === undefined).map((p) => p.month);
   const forward = months.every((m, i) => m !== undefined && (i === 0 || m > (months[i - 1] ?? 0)));

@@ -4,7 +4,7 @@
 import { labelPeriod } from "@agentic-analytics/agent";
 import { type Fact, placeholders, QUOTED } from "@agentic-analytics/schema";
 import { directionWords, plainApostrophes } from "./directions.ts";
-import { about, namedPeriods, periodsOf } from "./periods.ts";
+import { about, type Named, namedPeriods, ownPeriod, periodsOf } from "./periods.ts";
 
 /** The text without its quotations. */
 export const unquoted = (text: string): string => text.replace(QUOTED, " ");
@@ -77,7 +77,12 @@ function directionFor(clause: string, start: number, end: number): { readonly si
     if (wordsIn(between) <= 6 && !OTHER_VERB.test(between))
       return { sign: before.sign, to: /(?<!\p{L})(?:to|до)\s+(?:about\s+|around\s+|just\s+)?$/iu.test(between) };
   }
+  const rest = clause.slice(end);
+  // "{{N1}} above March", and Uzbek "{{N1}} ga oshdi", which is "by" or "to".
+  const beside = /^\s*(above|below)(?!\p{L})/iu.exec(rest)?.[1];
+  if (beside) return { sign: beside.toLowerCase() === "below" ? -1 : 1, to: false };
   const after = words.find((w) => w.start >= end);
+  if (after && /^\s*ga\s+$/iu.test(clause.slice(end, after.start))) return { sign: after.sign, to: true };
   return after && wordsIn(clause.slice(end, after.start)) <= 1 ? { sign: after.sign, to: false } : undefined;
 }
 
@@ -99,30 +104,64 @@ function wrongDirection(text: string, facts: ReadonlyMap<string, Fact>): string 
   return undefined;
 }
 
+const SENTENCE = /[;.!?()]|\s(?:and|to|then|while|but|whereas|versus|vs|than|above|below|up from|down from|и|а|но|va|lekin)\s/iu;
+
 // A next word that is a period on its own: "since January", but not "since the price increase in February".
 const PERIOD_NEXT = "\\s+(?:\\p{Lu}\\p{L}+|\\d{4}-\\d{2})(?:\\s+\\d{4})?\\s*(?:[,.;!?)]|$)";
-/** Where the period of one number ends: "after the price rise in February" dates the rise, not the number. */
-const DATED_PART = new RegExp(
-  `[;,.!?()]|\\s(?:and|to|while|but|whereas|versus|vs|than|above|below|up from|down from)\\s|(?<!\\p{L})(?:after|following|since|before|despite)(?!${PERIOD_NEXT})(?=\\s)`,
-  "u",
+/** An event told beside the number, up to the next comma or number: the month in it dates the event. */
+const EVENT = new RegExp(
+  `(?<!\\p{L})(?:after|following|since|before|despite|После|после|С момента|с момента)(?!${PERIOD_NEXT})(?=\\s)[^,;.!?(){}]*|[^,;.!?(){}]*(?<!\\p{L})(?:keyin|so'ng|buyon)(?!\\p{L})`,
+  "gu",
 );
-/** "In June 2026, revenue was …": the comma after an opening date does not cut it off. */
-const DATE_COMMA = /((?:^|[;.!?,])\s*(?:in|during|for|as of)\s+[^,.;{}]{1,20}),/giu;
+/** Capitalised at the start of a sentence, the same words. */
+const OPENING_EVENT = new RegExp(`^\\s*(?:After|Following|Since|Before|Despite)(?!${PERIOD_NEXT})(?=\\s)[^,;.!?(){}]*`, "u");
+const BETWEEN = /\bbetween\s+([^,{}]{3,20}?)\s+and\s+/giu;
+
+/** A part that is only a date ("In June 2026"), or one that goes on from the part before (", by {{N1}}", ", down {{N1}}"). */
+const ONLY_A_DATE = /^\s*(?:in|during|for|as of|в|во|за)\s+[^,{}]{1,30}$/iu;
+const GOES_ON = /^\s*(?:by|down|up|at|to|from|an?|or|на|до)\s/iu;
+/** "fell {{N1}} in March": a change happened in its own month, not in the one it is measured from. */
+const HAPPENED_IN = /\b(?:in|during)\s+(?:early |late |mid-)?(?:\p{Lu}\p{L}+|\d{4}-\d{2}|Q[1-4])/u;
+const COMPARED = /\b(?:from|since|after|between|compared|against|over|through)\b/iu;
 
 function wrongPeriod(text: string, facts: ReadonlyMap<string, Fact>): string | undefined {
-  for (const part of unquoted(text).replace(DATE_COMMA, "$1").split(DATED_PART)) {
-    const said = namedPeriods(part);
-    if (!said.length) continue;
-    for (const id of placeholders(part)) {
-      const f = facts.get(id);
-      if (f && about(said, periodsOf(f, facts)) === false) return `the period named beside {{${id}}} is not its period`;
+  const plain = unquoted(text)
+    .replace(BETWEEN, "between in $1 – in ")
+    .split(/(?<=[.!?])\s/)
+    .map((t) => t.replace(OPENING_EVENT, " ").replace(EVENT, " "));
+  for (const sentence of plain.flatMap((t) => t.split(SENTENCE))) {
+    let before: { readonly said: Named[]; readonly part: string } | undefined;
+    for (const part of sentence.split(",")) {
+      const own = namedPeriods(part);
+      const carried = !own.length && before && (ONLY_A_DATE.test(before.part) || /between in/.test(before.part) || GOES_ON.test(part));
+      const said = carried && before ? before.said : own;
+      const where = carried && before ? `${before.part} ${part}` : part;
+      if (own.length) before = { said: own, part };
+      if (!said.length) continue;
+      const happened = HAPPENED_IN.test(where) && !COMPARED.test(where);
+      for (const id of placeholders(part)) {
+        const f = facts.get(id);
+        if (!f) continue;
+        const change = ["delta", "pct_change", "abs"].includes(f.computation.fn ?? "");
+        const periods = happened && change && ownPeriod(f).length ? ownPeriod(f) : periodsOf(f, facts);
+        if (about(said, periods) === false) return `the period named beside {{${id}}} is not its period`;
+      }
     }
   }
   return undefined;
 }
 
-const PAIR =
-  /\bfrom\s+\{\{(N\d+)\}\}(?:(?!\bfrom\b).)*?\bto\s+\{\{(N\d+)\}\}|\bto\s+\{\{(N\d+)\}\}(?:(?!\bto\b).)*?\bfrom\s+\{\{(N\d+)\}\}/giu;
+/** "from A to B", "to B from A", Russian "с A до B" and Uzbek "A dan B ga": `a` and `b` are the earlier and later level. */
+const N = "\\{\\{(N\\d+)\\}\\}";
+const PAIR = new RegExp(
+  [
+    `\\bfrom\\s+${N}(?:(?!\\bfrom\\b).)*?\\bto\\s+${N}`,
+    `\\bto\\s+${N}(?:(?!\\bto\\b).)*?\\bfrom\\s+${N}`,
+    `(?<!\\p{L})с\\s+${N}[^{}]*?(?<!\\p{L})до\\s+${N}`,
+    `${N}\\s+dan\\s[^{}]*?${N}\\s+ga(?!\\p{L})`,
+  ].join("|"),
+  "giu",
+);
 
 /** Every "from A to B" (and "to B from A"): A is the earlier level, and the direction word of its clause agrees with B − A. */
 function wrongOrder(text: string, facts: ReadonlyMap<string, Fact>): string | undefined {
@@ -131,13 +170,15 @@ function wrongOrder(text: string, facts: ReadonlyMap<string, Fact>): string | un
     for (const m of sentence.matchAll(PAIR)) {
       const lead = sentence.slice(done, m.index);
       done = m.index + m[0].length;
-      const [a, b] = [m[1] ?? m[4], m[2] ?? m[3]].map((id) => facts.get(id ?? ""));
+      const [a, b] = [m[1] ?? m[4] ?? m[5] ?? m[7], m[2] ?? m[3] ?? m[6] ?? m[8]].map((id) => facts.get(id ?? ""));
       if (!a || !b || CHANGE_FNS.has(a.computation.fn ?? "") || CHANGE_FNS.has(b.computation.fn ?? "")) continue;
       const [pa, pb] = [labelPeriod(a.label), labelPeriod(b.label)];
       if (pa && pb && pa > pb) return `before and after are swapped: {{${a.id}}} is later than {{${b.id}}}`;
       // The word of the pair's own clause ("revenue rose from …"), else one in apposition ("from … to …, a rise").
       const own = directionWords(lead.split(CLAUSE).at(-1) ?? "");
-      const said = own.length ? own : directionWords(/^[\s,(—–-]*an?\s[^,.;(){}]{0,40}/iu.exec(sentence.slice(done))?.[0] ?? "");
+      // An Uzbek verb follows its numbers.
+      const next = m[7] ? /^[^,.;(){}]*/u : /^[\s,(—–-]*an?\s[^,.;(){}]{0,40}/iu;
+      const said = own.length ? own : directionWords(next.exec(sentence.slice(done))?.[0] ?? "");
       const signs = new Set(said.map((w) => w.sign));
       if (signs.size === 1 && a.value !== b.value && !signs.has(b.value < a.value ? -1 : 1))
         return `the direction word disagrees with {{${a.id}}} to {{${b.id}}}`;

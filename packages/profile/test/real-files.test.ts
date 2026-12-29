@@ -57,6 +57,38 @@ describe("number styles", () => {
   });
 });
 
+describe("dots in numbers", () => {
+  const col = async (text: string, name: string) => {
+    const t = await csv(text);
+    if (!t) throw new Error("no table");
+    const { table } = normalizeTable(t);
+    const at = table.columns.findIndex((c) => c.name === name);
+    return table.rows.map((r) => r.values[at]);
+  };
+
+  it("are decimals when the file writes decimals with a dot, and in unit prices, weights and hours", async () => {
+    const fuel =
+      "date,station,price,liters,amount\n2026-01-05,a,1.459,40.123,58.54\n2026-01-06,b,1.479,35.200,52.06\n2026-01-07,c,1.489,20.111,29.95\n";
+    expect(await col(fuel, "price")).toEqual([1.459, 1.479, 1.489]);
+    expect(
+      await col("date,item,sales,cost\n2026-01-05,a,12.345,3.21\n2026-01-06,b,11.500,2.20\n2026-01-07,c,10.125,1.05\n", "sales"),
+    ).toEqual([12.345, 11.5, 10.125]);
+    expect(await col("date,item,weight_kg\n2026-01-05,a,1.250\n2026-01-06,b,2\n2026-01-07,c,1.500\n", "weight_kg")).toEqual([1.25, 2, 1.5]);
+    expect(await col("date,who,hours\n2026-01-05,a,7.500\n2026-01-06,b,8\n2026-01-07,c,6.250\n", "hours")).toEqual([7.5, 8, 6.25]);
+    expect(await col("date,item,unit price\n2026-01-05,a,1.125\n2026-01-06,b,1.250\n2026-01-07,c,1.375\n", "unit_price")).toEqual([
+      1.125, 1.25, 1.375,
+    ]);
+  });
+
+  it("are thousands in a German table, which is still found as a table", async () => {
+    const de = "Datum;Umsatz;Kosten\n05.01.2026;1.250;800\n19.01.2026;980;1.100\n25.02.2026;12.400;9.000\n26.02.2026;760;500\n";
+    expect(await col(de, "umsatz")).toEqual([1250, 980, 12400, 760]);
+    expect(await col("Datum;Menge\n05.01.2026;1.200\n19.01.2026;950\n25.02.2026;2.300\n", "menge")).toEqual([1200, 950, 2300]);
+    const across = "Kunde;Jan 2026;Feb 2026;Mar 2026\nA;1.200;950;1.100\nB;800;1.300;700\nC;2.500;400;1.900\n";
+    expect((await read(csv(across), "value")).sums["2026-01"]).toBe(4500);
+  });
+});
+
 describe("total rows and names that look like them", () => {
   it("subtotals written as text or rounded are not counted twice", async () => {
     const text = await read(
@@ -144,6 +176,41 @@ describe("total rows and names that look like them", () => {
     expect(r.checks).toContain("possible_subtotals");
   });
 
+  it("a total label standing in the date column is a total", async () => {
+    const r = await read(
+      csv(
+        "Date,Item,Qty,Price,Amount\n2026-01-05,a,10,5,50\n2026-01-09,b,10,7,70\nTotal January,,20,6,120\n2026-02-05,a,10,5,50\nTotal for February,,10,5,50\n",
+      ),
+      "amount",
+    );
+    expect(r.types[0]).toBe("date");
+    expect(r.sums).toEqual({ "2026-01": 120, "2026-02": 50 });
+  });
+
+  it("a dated total with an average price is a total", async () => {
+    const r = await read(
+      csv(
+        "Date,Region,Qty,Price,Amount\n2026-01-31,North,10,10,100\n2026-01-31,South,10,5,50\n2026-01-31,Total sales,20,7.5,150\n2026-02-28,North,10,10,100\n2026-02-28,South,20,5,100\n2026-02-28,Total sales,30,6.67,200\n",
+      ),
+      "amount",
+    );
+    expect(r.sums).toEqual({ "2026-01": 150, "2026-02": 200 });
+  });
+
+  it("a customer called Total Tax Services is a customer in a table without dates", async () => {
+    const r = await read(
+      sheet([
+        ["Customer", "Jan 2026", "Feb 2026", "Mar 2026"],
+        ["Acme", 100, 110, 120],
+        ["Total Tax Services", 40, 50, 60],
+        ["Beta", 200, 210, 220],
+        ["Total", 340, 370, 400],
+      ]),
+      "value",
+    );
+    expect(r.sums["2026-01"]).toBe(340);
+  });
+
   it("a unit cost column is not expected to add up", async () => {
     const { profileJob } = await import("../src/index.ts");
     const { Workspace } = await import("@agentic-analytics/store");
@@ -196,5 +263,8 @@ describe("dates and headers", () => {
     ];
     const sums = (await read(sheet([["Exported 05.01.2027"], ...months]), "value")).sums;
     expect(Object.keys(sums).some((p) => p.startsWith("2027"))).toBe(false);
+    // "As of" the end of the last month is what the sheet covers.
+    const asOf = (await read(sheet([["Sales report as of 31.03.2026"], ...months]), "value")).sums;
+    expect(asOf).toEqual({ "2026-01": 350, "2026-02": 380, "2026-03": 410 });
   });
 });

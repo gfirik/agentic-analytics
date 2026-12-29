@@ -2,6 +2,7 @@
 // several tables, spacer rows, merged headers and totals; this turns a cell grid into clean tables.
 import { addr, colLetter, rangeA1 } from "./a1.ts";
 import { periodLabel } from "./months.ts";
+import { parseNumber } from "./numbers.ts";
 import { pivot } from "./pivot.ts";
 import { rowTotal, totalFlags, totalLabel } from "./totals.ts";
 import type { Cell, TableCheck, TableColumn, TableRow } from "./types.ts";
@@ -281,6 +282,10 @@ function titleRows(view: View, b: Box, all: readonly number[], options: DetectOp
   return n;
 }
 
+/** A cell's type, an amount written as text ("1.200", "980,50") counted with the numbers it stands among. */
+const kindOf = (c: Cell | undefined): string =>
+  c?.t === "s" && (parseNumber(String(c.v), ".") ?? parseNumber(String(c.v), ",")) ? "n" : (c?.t ?? "z");
+
 /**
  * Spec §3.2: ≥ 2 columns, ≥ 3 data rows, and type consistency below the header — at least two columns whose
  * filled cells share one type (≥ 80%, total rows excluded). Free-form text blocks and scattered notes fail this.
@@ -289,7 +294,7 @@ function qualifies(view: View, l: Layout): boolean {
   if (l.dataRows.length < MIN_DATA_ROWS) return false;
   const detail = l.dataRows.filter((r) => !["yes", "likely"].includes(rowTotal(l.cols.map((c) => view.cell(r, c))).verdict));
   const consistent = l.cols.filter((c) => {
-    const types = detail.filter((r) => view.occupied(r, c)).map((r) => view.cell(r, c)?.t ?? "z");
+    const types = detail.filter((r) => view.occupied(r, c)).map((r) => kindOf(view.cell(r, c)));
     if (!types.length) return false;
     const counts = new Map<string, number>();
     for (const t of types) counts.set(t, (counts.get(t) ?? 0) + 1);
@@ -324,7 +329,7 @@ function build(view: View, l: Layout): DetectedTable {
   const cLast = l.cols[l.cols.length - 1] ?? box.c1;
   const range = rangeA1(firstRow + view.grid.r0, cFirst + view.grid.c0, lastRow + view.grid.r0, cLast + view.grid.c0);
   const cells = dataRows.map((r) => l.cols.map((c) => view.cell(r, c)));
-  const totals = totalFlags(cells);
+  const totals = totalFlags(cells, names);
   const plain = dataRows.map((r, i) => ({
     row: sheetRow(r),
     cells: (cells[i] ?? []).map((c) => c ?? empty),

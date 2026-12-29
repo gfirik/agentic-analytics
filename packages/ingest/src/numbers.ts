@@ -75,7 +75,8 @@ export interface ColumnDecimal {
  * How a column writes its numbers: its own evidence, else the table's (`fallback`). With neither, a column whose every
  * separator is followed by three digits could be read two ways. A comma is thousands, and said so when the values
  * read as naturally either way (a count, or all of them ending in ",000"). A dot is thousands in an amount or a count,
- * when all end in ".000", or beside plain whole numbers ("1.200" and "950"), and always said so.
+ * when all end in ".000", or beside whole numbers in the hundreds ("1.200" and "950"; not hours of "7.500" and "8"),
+ * and always said so.
  */
 export function columnDecimal(
   cells: readonly (string | number)[],
@@ -95,7 +96,8 @@ export function columnDecimal(
     return { decimal: ".", doubt: all && (o.isCount === true || (zeros && !marked.some((t) => detectCurrency(t)))) };
   }
   const others = cells.filter((c) => !marked.includes(String(c)));
-  const wholes = others.length > 0 && others.every((c) => Number.isInteger(typeof c === "number" ? c : parseNumber(c)?.value));
+  const plainValues = others.map((c) => (typeof c === "number" ? c : (parseNumber(c)?.value ?? Number.NaN)));
+  const wholes = plainValues.every(Number.isInteger) && plainValues.some((v) => Math.abs(v) >= 100);
   return o.isCount || o.isMoney || zeros || wholes ? { decimal: ",", doubt: true } : plain;
 }
 

@@ -7,9 +7,9 @@ const MONTHS = ["january", "february", "march", "april", "may", "june", "july", 
 const MONTH_STEMS = [
   "январ|yanvar",
   "феврал|fevral",
-  "март|mart(?:da|dan|ni|ning|gacha)?(?!\\p{L})",
+  "март|mart(?:da|dagi|dan|ni|ning|gacha)?(?!\\p{L})",
   "апрел|aprel",
-  "ма[йяе](?!\\p{L})",
+  "ма[йяе](?!\\p{L})|may(?:da|dagi|dan)(?!\\p{L})|may\\s+oyi",
   "июн|iyun",
   "июл|iyul",
   "август|avgust",
@@ -72,8 +72,14 @@ export function periodsOf(f: Fact, facts: ReadonlyMap<string, Fact>): Named[] {
   // Two steps down: the size of a change, the change, its two months.
   const inputs = (x: Fact) => (x.computation.inputs ?? []).flatMap((id) => facts.get(id) ?? []);
   const near = inputs(f);
-  return [f, ...near, ...near.flatMap(inputs)].flatMap((x) => parsed(labelPeriod(x.label) ?? "") ?? []);
+  return [f, ...near, ...near.flatMap(inputs)].flatMap(ownPeriod);
 }
+
+/** The period a fact is labelled with: for a change, the month it happened in and not the one it is measured from. */
+export const ownPeriod = (f: Fact): Named[] => {
+  const p = parsed(labelPeriod(f.label) ?? "");
+  return p ? [p] : [];
+};
 
 /**
  * Whether a named month or quarter can be compared with the period, and if so whether they agree. A quarter holds its

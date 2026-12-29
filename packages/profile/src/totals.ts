@@ -1,12 +1,9 @@
 // The file's own total rows against the detail rows (ingestion spec §3.4): when they don't add up, something was
 // dropped, counted twice or misread, and the owner is told with both numbers.
-import type { TableRegion } from "@agentic-analytics/ingest";
+import { NOT_ADDITIVE, type TableRegion } from "@agentic-analytics/ingest";
 import type { NormalizedColumn, NormalizedRow } from "@agentic-analytics/store";
 import type { ColumnIssue } from "./normalize.ts";
 
-/** Columns whose total row is not the sum of the rows: rates, prices, averages, balances, numbers that label. */
-const NOT_ADDITIVE =
-  /price|unit[ _]?cost|(?<!\p{L})per(?!\p{L})|за\s+(?:ед|шт)|rate|percent|share|avg|average|balance|year|code|\bid\b|№|%|цена|курс|средн|остат|доля|процент|код|год|narx|qoldiq|o'?rtacha|ulush|yil/iu;
 const ADDITIVE_TYPES = new Set(["integer", "decimal", "currency"]);
 const MAX_ISSUES = 3;
 

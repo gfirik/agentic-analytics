@@ -2,21 +2,23 @@
 // (FALL_BY, in verify.ts) are all built from these lists.
 
 const FALL =
-  "fell fall falls falling drop drops dropped dropping decline declines declined declining decrease decreases decreased decreasing shrank shrunk plunged plummeted slumped slid sank tumbled slipped dipped lower";
+  "fell fall falls falling drop drops dropped dropping decline declines declined declining decrease decreases decreased decreasing shrank shrunk plunged plummeted slumped slid sank tumbled slipped dipped contracted cut reduced reduces reducing lowered trimmed";
 const RISE =
-  "rose rise rises risen rising grew grow grows grown growing growth increase increases increased increasing climbed climbing jumped jump surged soared spiked gained higher рост роста росте ростом растет растёт растут";
+  "rose rise rises risen rising grew grow grows grown growing growth increase increases increased increasing climbed climbing jumped jump surged soared spiked gained expanded improved improves improving raised lifted boosted added рост роста росте ростом растет растёт растут";
 /** Words that take any ending ("упала", "снизилась"). */
-const FALL_STEMS = "упал паден сниз сниж сократ сокращ";
-const RISE_STEMS = "вырос увелич повыс";
+const FALL_STEMS = "упал паден сниз сниж сократ сокращ уменьш";
+const RISE_STEMS = "вырос увелич повыс подня возрос возрас";
 const FALL_UZ = "kamaydi kamaygan tushdi pasaydi pasaygan";
-const RISE_UZ = "oshdi oshgan o'sdi o'sgan ko'paydi ko'paygan";
+const RISE_UZ = "oshdi oshgan ortdi ortgan o'sdi o'sgan ko'paydi ko'paygan";
 
 const either = (words: string, stems: string): string => [...words.split(" "), ...stems.split(" ").map((s) => `${s}\\p{L}*`)].join("|");
 /** A whole word, and not half of one: "start-up" and "follow-up" state no rise. */
 const word = (list: string) => `(?<![\\p{L}-])(?:${list})(?![\\p{L}-])`;
 const DOWN = either(`${FALL} lost down ${FALL_UZ}`, FALL_STEMS);
 const UP = either(`${RISE} up ${RISE_UZ}`, RISE_STEMS);
-const DIRECTION = new RegExp(`(?<down>${word(DOWN)})|${word(UP)}`, "giu");
+/** "{{N1}} higher", "higher than": but in "higher discounts" the word is about the discounts. */
+const compared = (w: string) => `(?<![\\p{L}-])${w}(?![\\p{L}-])(?!\\s+(?!(?:than|by|in|at|on|for|and|to|from)\\s)\\p{L})`;
+const DIRECTION = new RegExp(`(?<down>${word(DOWN)}|${compared("lower")})|${word(UP)}|${compared("higher")}`, "giu");
 
 /** Where "up" and "down" are half of a verb ("made up", "ended up"), and events that are not the number beside them. */
 const NOT_A_DIRECTION =
