@@ -5,7 +5,7 @@ import { Workspace } from "@agentic-analytics/store";
 import { describe, expect, it } from "vitest";
 import { profileJob } from "../src/index.ts";
 import { normalizeTable } from "../src/normalize.ts";
-import { isMoneyHeader } from "../src/roles/money.ts";
+import { isMoneyHeader, salesInUnits } from "../src/roles/money.ts";
 import { columnCandidates, type RoleColumn } from "../src/roles/score.ts";
 
 const cell = (v: string | number): Cell => ({ v, t: typeof v === "number" ? "n" : "s" });
@@ -99,8 +99,9 @@ describe("sales counted in units", () => {
   it("a header that states money, an id or something said of the units is neither", () => {
     expect(["Unit sales (EUR)", "Volume Sales $", "Unit sales, UZS"].map(isMoneyHeader)).toEqual([true, true, true]);
     expect(roleOf("Unit Sales (EUR)", "currency")).toBe("amount");
-    for (const h of ["Sales Unit ID", "Units sold YTD", "Sales Volume Rank", "Units sold tax"])
-      expect(roleOf(h, "integer"), h).not.toBe("quantity");
+    for (const h of ["Sales Unit ID", "Units sold tax", "Profit on units sold", "Sales Volume Rank"])
+      expect(salesInUnits(h), h).toBeUndefined();
+    expect(["Units sold YTD", "Units sold target"].map((h) => salesInUnits(h)?.own)).toEqual([false, false]);
   });
 
   it("an Indonesian total price is money, and a bare jumlah is left open", () => {
