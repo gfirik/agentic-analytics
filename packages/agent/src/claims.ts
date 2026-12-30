@@ -69,7 +69,9 @@ export function observedClaim(i: StoredInsight, defs: readonly MetricDef[], fact
         `${lost.map(q).join(", ")} brought ${ph(f.lost_value)} of ${m} in ${String(i.details.baseline)} and nothing in ${i.period}`,
       );
     if (f.new_value && gained.length)
-      parts.push(`${gained.map(q).join(", ")} brought ${ph(f.new_value)} of ${m} in ${i.period} and nothing before`);
+      parts.push(
+        `${gained.map(q).join(", ")} brought ${ph(f.new_value)} of ${m} in ${i.period} and nothing in ${String(i.details.baseline)}`,
+      );
     return parts.length ? make(`${parts.join("; ")}.`, [f.lost_value, f.new_value]) : undefined;
   }
   if (i.template === "mix_shift.v1" && f.share_shift_pp)
