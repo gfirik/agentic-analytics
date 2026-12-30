@@ -2,6 +2,7 @@
 // assumptions, data quality, open questions and every fact referenced (with the facts those depend on). The
 // draft is unverified (`verified: false` everywhere, zero verification counts); M9's verifier checks it and M10
 // renders it. Text the engine writes here contains no numerals: they live in facts (report-schema §3).
+
 import { nextFactNumber, persistFacts } from "@agentic-analytics/analysis";
 import { describeMetric } from "@agentic-analytics/metrics";
 import {
@@ -31,6 +32,7 @@ import { sectionFactIds } from "./sections.ts";
 import { businessModelAffects, roleAssumptions, type SemanticsInput, semanticsParts, visibleRoles } from "./semantics.ts";
 import { noNumerals } from "./text-rules.ts";
 import type { OpenQuestionDraft } from "./tools.ts";
+import { withheld } from "./withhold.ts";
 
 export interface DraftInput {
   readonly jobId: string;
@@ -57,6 +59,8 @@ export interface DraftInput {
   readonly codeClaims?: ReadonlyMap<string, readonly Claim[]>;
   /** An incomplete last month the analysis left out (it becomes an assumption). */
   readonly partialPeriod?: string;
+  /** The measured file, when others with the same columns were not added to it (it becomes an assumption). */
+  readonly measuredAlone?: string;
   /** Roles, table kinds and the business model from PROFILE (M15; report-schema §5b). Absent: the report carries none. */
   readonly semantics?: SemanticsInput;
   /** The scorecard, concentration and "Analyses not run" sections the analysis built (M15; `reportSections`). */
@@ -318,6 +322,12 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
     assumptions.push({
       id: `A${assumptions.length + 1}`,
       text: "The data stops early in its last month, so that part-month is left out: comparing it with whole months would read as a fall.",
+      affects: input.findings.map((f) => f.id),
+    });
+  if (input.measuredAlone)
+    assumptions.push({
+      id: `A${assumptions.length + 1}`,
+      text: `${q(withheld(input.measuredAlone))} was measured without the other tables that have the same columns: put them in one table to see them together.`,
       affects: input.findings.map((f) => f.id),
     });
   assumptions.push(...caveatAssumptions(input.findings, input.codeClaims ?? new Map(), input.facts, assumptions.length + 1));

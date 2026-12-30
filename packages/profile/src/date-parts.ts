@@ -1,0 +1,98 @@
+// A date written across columns: "Day | Month | Year", or a month's name beside a year (docs/specs/semantics.md §2.1
+// "Period parts"). Whole-number year and month columns alone stay as they are: roles/period.ts reads those as a period.
+import { anyMonthNumber, type Cell } from "@agentic-analytics/ingest";
+import { headerTokens } from "./roles/header.ts";
+
+/** Year, month and day per language: a "Tag" is a day beside "Jahr" and "Monat", and a label beside "Year". */
+const LANGUAGES: readonly (readonly [year: string, month: string, day: string])[] = [
+  ["year yr", "month mon", "day"],
+  ["год", "месяц", "день"],
+  ["yil", "oy", "kun"],
+  ["tahun", "bulan", "hari tanggal"],
+  ["año ano", "mes mês", "día dia"],
+  ["année annee", "mois", "jour"],
+  ["jahr", "monat", "tag"],
+  ["anno", "mese", "giorno"],
+  ["yıl", "ay", "gün gun"],
+];
+const wordsOf = (part: 0 | 1 | 2): ReadonlySet<string> => new Set(LANGUAGES.flatMap((l) => l[part].split(" ")));
+export const YEAR_WORDS = wordsOf(0);
+export const MONTH_WORDS = wordsOf(1);
+export const YEAR_RANGE = { min: 1900, max: 2100 } as const;
+
+/** Years that aren't the calendar year of the row: a fiscal July 2025 may lie in 2024. */
+const OTHER_YEAR = /fiscal|financial|^fy$|model|built|birth|founded|финансов|рожд|выпуск/;
+/** What may stand beside the day word: "Day of month", "День месяца". "Day of week" and "Days open" are other things. */
+const DAY_NOTE = new Set(["of", "the", "month", "месяца"]);
+
+/** Fewer rows than this may well all fall in a month's first week. */
+const WEEKDAY_MIN_ROWS = 30;
+
+type Read = (c: Cell | undefined) => number | undefined;
+/** A part's number: a whole number in its range, or a month's name. */
+const partOf =
+  (min: number, max: number, named = false): Read =>
+  (c) => {
+    const text = String(c?.v ?? "").trim();
+    const n = named && !/^\d/.test(text) ? anyMonthNumber(text) : /^\d{1,4}$/.test(text) ? Number(text) : undefined;
+    return n !== undefined && n >= min && n <= max ? n : undefined;
+  };
+const YEAR = partOf(YEAR_RANGE.min, YEAR_RANGE.max);
+const MONTH = partOf(1, 12, true);
+const DAY = partOf(1, 31);
+
+export interface DateParts {
+  /** Positions of the year, month and, when there is one, day columns. */
+  readonly from: readonly number[];
+  /** The ISO date of a row (the 1st without a day column); undefined for a row with no year or month. */
+  readonly dateOf: (cells: readonly (Cell | undefined)[]) => string | undefined;
+}
+
+const filled = (c: Cell | undefined) => c !== undefined && c.v !== null && String(c.v).trim() !== "";
+
+/** The parts of a table's date, when its columns name them and every value fits; for a table with no date column. */
+export function dateParts(labels: readonly string[], columns: readonly (readonly (Cell | undefined)[])[]): DateParts | undefined {
+  const tokens = labels.map((l) => headerTokens(l));
+  const fits = (at: number, read: Read) => {
+    const cells = (columns[at] ?? []).filter(filled);
+    return cells.length > 0 && cells.every((c) => read(c) !== undefined);
+  };
+  // The barest header wins: "Year" over "Year of sale".
+  const find = (names: string, read: Read, allowed: (words: readonly string[], name: string) => boolean = () => true) =>
+    tokens
+      .map((words, at) => ({ at, words, name: words.find((t) => names.split(" ").includes(t)) }))
+      .filter(({ at, words, name }) => name !== undefined && allowed(words, name) && fits(at, read))
+      .sort((a, b) => a.words.length - b.words.length || a.at - b.at)[0]?.at;
+
+  for (const [years, months, days] of LANGUAGES) {
+    const year = find(years, YEAR, (words) => !words.some((w) => OTHER_YEAR.test(w)));
+    const month = find(months, MONTH, (words, name) => !words.some((w) => w !== name && days.split(" ").includes(w)));
+    if (year === undefined || month === undefined || year === month) continue;
+    const day = find(days, DAY, (words, name) => words.every((w) => w === name || DAY_NOTE.has(w)));
+    const dateOf = (cells: readonly (Cell | undefined)[], withDay: boolean) => {
+      const [y, m, d] = [YEAR(cells[year]), MONTH(cells[month]), withDay && day !== undefined ? DAY(cells[day]) : 1];
+      if (y === undefined || m === undefined || d === undefined) return undefined;
+      const date = new Date(Date.UTC(y, m - 1, d));
+      return date.getUTCDate() === d ? date.toISOString().slice(0, 10) : undefined;
+    };
+    // A day that is missing, or no day of its month, on any row: the month is all that every row has.
+    const rowOf = (i: number) => labels.map((_, at) => columns[at]?.[i]);
+    // "Day" 1 to 7 over many rows is a weekday's number: the first week of every month and nothing after it.
+    const weekday =
+      day !== undefined && (columns[day] ?? []).length >= WEEKDAY_MIN_ROWS && (columns[day] ?? []).every((c) => (DAY(c) ?? 0) <= 7);
+    const byDay =
+      day !== undefined &&
+      !weekday &&
+      day !== year &&
+      day !== month &&
+      (columns[month] ?? []).every((_, i) => dateOf(rowOf(i), false) === undefined || dateOf(rowOf(i), true) !== undefined);
+    const numbered = (columns[month] ?? []).every((c) => !filled(c) || /^\d/.test(String(c?.v).trim()));
+    if (!byDay && numbered) return undefined;
+    return { from: [year, month, ...(byDay && day !== undefined ? [day] : [])], dateOf: (cells) => dateOf(cells, byDay) };
+  }
+  return undefined;
+}
+
+/** Whether a column headed as a month holds months' names: the time itself, never a group a change can come from. */
+export const namesMonths = (label: string, values: readonly string[]): boolean =>
+  headerTokens(label).some((t) => MONTH_WORDS.has(t)) && values.length > 0 && values.every((v) => anyMonthNumber(v) !== undefined);

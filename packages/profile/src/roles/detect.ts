@@ -160,6 +160,9 @@ export async function detectRoles(
       .slice(0, PER_ROLE)
       .map((x) => x.c.name);
 
+  // The year, month and day columns a date was put together from are that date: no measure, group or period of their own.
+  for (const column of table.columns.find((c) => c.made_from)?.made_from ?? []) cands.set(column, []);
+
   const parts = periodParts(cols);
   if (parts) {
     for (const [kind, column] of [

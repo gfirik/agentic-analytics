@@ -1,3 +1,4 @@
+export { YEAR_RANGE } from "../date-parts.ts";
 export {
   BUSINESS_MODELS,
   type BusinessModel,
@@ -21,7 +22,8 @@ export {
 export { RoleError, type RoleErrorCode } from "./errors.ts";
 export { headerTokens } from "./header.ts";
 export { classifyKind, classifyTable, columnsWith, type KindContext, type KindResult, TABLE_KINDS, type TableKind } from "./kinds.ts";
-export { type PeriodParts, YEAR_RANGE } from "./period.ts";
+export { salesInUnits } from "./money.ts";
+export type { PeriodParts } from "./period.ts";
 export { reportSemantics, type SemanticsDraft, type SemanticsFact, type SemanticsRole, type SemanticsSummary } from "./report.ts";
 export { modelTables, type RevisableTable, type Revision, type RoleChange, type RoleEdit, reviseSemantics } from "./revise.ts";
 export { columnCandidates, type Evidence, PROPOSE_AT, type RoleCandidate, type RoleColumn, WEIGHTS } from "./score.ts";

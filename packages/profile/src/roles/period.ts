@@ -1,11 +1,9 @@
 // A period carried by plain integer columns instead of a date: a year column, and a month-number column beside it
 // (docs/specs/semantics.md §2.1 "Period parts"). The pair together is the period of an already-aggregated row.
+import { MONTH_WORDS, YEAR_RANGE, YEAR_WORDS } from "../date-parts.ts";
+
 import { headerTokens } from "./header.ts";
 import { isDateType, type RoleCandidate, type RoleColumn, WEIGHTS } from "./score.ts";
-
-const YEAR_WORDS = new Set(["year", "yr", "год", "yil"]);
-const MONTH_WORDS = new Set(["month", "mon", "месяц", "oy"]);
-export const YEAR_RANGE = { min: 1900, max: 2100 } as const;
 
 const hasWord = (c: RoleColumn, words: ReadonlySet<string>) => headerTokens(c.label).some((t) => words.has(t));
 const num = (s: string | null) => (s === null || s === "" ? Number.NaN : Number(s));

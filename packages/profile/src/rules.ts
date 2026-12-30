@@ -49,6 +49,7 @@ export interface RuleIssue {
 const MAX_ROWS = 20;
 
 const RATE_NAME = /\b(rate|ratio|share|percent|pct)\b|%|доля|ставка|процент|ulush|foiz/i;
+const CHANGE_NAME = /(?<!\p{L})(?:difference|diff|change|growth|increase|yoy|mom|delta|markup|изменени|прирост|рост|темп|osish|o'sish)/iu;
 /**
  * A header that marks a running total (ingestion spec §5, cumulative columns), also in Russian. Short words count only
  * as their own token: `\b` treats `_` as a letter, so "revenue_ytd" and "cum_sales" need the explicit lookarounds.
@@ -181,7 +182,8 @@ export async function runRules(
     }
     // Percent columns hold fractions (above 1 = above 100%); rate-named plain numbers hold points (above 100).
     const rateNamed = (c.type === "decimal" || c.type === "integer") && RATE_NAME.test(c.label);
-    if (c.type === "percent" || rateNamed) {
+    // A change or a growth in percent has no ceiling: +240% on last year is no error.
+    if ((c.type === "percent" || rateNamed) && !CHANGE_NAME.test(c.label.replace(/_/g, " "))) {
       for (const r of await ws.all<{ _row: number }>(c.type === "percent" ? aboveOneRows(name, c.name) : aboveHundredRows(name, c.name))) {
         issues.push({
           ...base,

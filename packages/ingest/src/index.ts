@@ -6,7 +6,7 @@ export { readWorkbookGrids, serialToIso } from "./grid.ts";
 export { sha256Hex } from "./hash.ts";
 export { DEFAULT_LIMITS, type IngestLimits, type IngestOptions, ingest } from "./ingest.ts";
 export { MAX_CELLS_PER_SHEET, MAX_CELLS_PER_WORKBOOK } from "./limits.ts";
-export { century, monthNumber, type PeriodLabel, periodLabel } from "./months.ts";
+export { anyMonthNumber, century, monthNumber, type PeriodLabel, periodLabel } from "./months.ts";
 export {
   type ColumnDecimal,
   columnDecimal,
