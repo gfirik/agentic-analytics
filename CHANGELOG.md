@@ -8,6 +8,7 @@
   - Number styles are decided per column and then per table; a column that could be read two ways says so.
   - Headers and month names in Indonesian, Spanish, Portuguese, French, German, Italian and Turkish.
   - A day, month and year in separate columns are one date. Unit sales are units, not money.
+  - A group that is new since the compared month is no longer said to have sold "nothing before".
   - When several files have the same columns, the report says that only one was measured.
   - More encodings, ids longer than 15 digits kept as text, bounds against files made to exhaust memory.
 - **Analysis.**
