@@ -7,7 +7,8 @@ import { type JobManager, type JobOptions, ManagerError, rolesScreenLines } from
 import type { InputFile } from "@agentic-analytics/ingest";
 import { metricsYaml, parseMetricsYaml, type ReviewChoice, rolesYaml } from "@agentic-analytics/metrics";
 import { reportSummaryText } from "@agentic-analytics/report";
-import type { BusinessModelEntry, ConfirmView, MetricDef, RoleEntry } from "@agentic-analytics/schema";
+import { type BusinessModelEntry, type ConfirmView, type MetricDef, type RoleEntry, STAGE_NAMES } from "@agentic-analytics/schema";
+import { endingLines } from "./ending.ts";
 import { ReviewEndedError, reviewEndedLines } from "./prompt.ts";
 import { formatEvent, NO_NUMBERS_EXIT } from "./run.ts";
 
@@ -32,6 +33,12 @@ export interface AnalyzeDeps {
   readonly print: (line: string) => void;
   /** Present unless --yes: the job pauses for review. */
   readonly review?: ReviewPrompt;
+}
+
+export interface ResumeDeps extends Omit<AnalyzeDeps, "review"> {
+  readonly review: ReviewPrompt;
+  /** Throws, with the fix, when no model would answer. */
+  readonly preflight?: () => Promise<void>;
 }
 
 export interface AnalyzeResult {
@@ -109,11 +116,21 @@ async function reviewMetricsPass(yaml: string, review: ReviewPrompt, texts: read
   return metricsYaml(kept, { grain, roles: pass.roles, business_model: pass.business_model });
 }
 
-export async function analyzeCommand(input: AnalyzeInput, deps: AnalyzeDeps): Promise<AnalyzeResult> {
+function copyReport(manager: JobManager, id: string, out: string): string {
+  const dest = join(out, "agentic-analytics");
+  mkdirSync(dest, { recursive: true });
+  const jobDir = join(manager.root, id);
+  copyFileSync(join(jobDir, "report.json"), join(dest, "report.json"));
+  copyFileSync(join(jobDir, "report.html"), join(dest, "report.html"));
+  return dest;
+}
+
+/**
+ * Follows a started job to its end: the live stage view, the review when it waits for one, then the summary and the
+ * report's copy in `<out>/agentic-analytics/`.
+ */
+async function follow(id: string, out: string, deps: AnalyzeDeps): Promise<AnalyzeResult> {
   const { manager, print } = deps;
-  const s = await manager.create(input.files, { ...input.options, autoConfirm: !deps.review }, input.jobId);
-  const id = s.job_id;
-  print(`job ${id}`);
   const unsubscribe = await manager.subscribe(id, (e) => {
     const line = formatEvent(e);
     if (line) print(line);
@@ -153,7 +170,8 @@ export async function analyzeCommand(input: AnalyzeInput, deps: AnalyzeDeps): Pr
         // The input ended (piped answers ran out, or stdin is closed): stop instead of asking again forever.
         if (err instanceof ReviewEndedError) {
           print("");
-          for (const l of reviewEndedLines("the job is waiting for its roles and metrics")) print(l);
+          const next = `Continue where you stopped: aa jobs resume ${id}`;
+          for (const l of reviewEndedLines("the job is waiting for its roles and metrics", next)) print(l);
           return { code: 1, jobId: id };
         }
         // A role the engine refuses (not in the vocabulary, no such column): say why and review again.
@@ -178,19 +196,18 @@ export async function analyzeCommand(input: AnalyzeInput, deps: AnalyzeDeps): Pr
     }
     if (status.status !== "done") {
       print("");
-      print(`The job stopped at ${status.error?.stage ?? status.stage ?? "?"}: ${status.error?.code}: ${status.error?.message}`);
+      const at = status.error?.stage ?? status.stage;
+      print(`The job stopped at ${at ? STAGE_NAMES[at] : "?"}: ${status.error?.code}: ${status.error?.message}`);
       print("Completed stages are saved; fix the cause, then continue with:");
       print(`  aa jobs resume ${id}`);
       return { code: 1, jobId: id };
     }
     const report = await manager.report(id);
-    const dest = join(input.out, "agentic-analytics");
-    mkdirSync(dest, { recursive: true });
-    const jobDir = join(manager.root, id);
-    copyFileSync(join(jobDir, "report.json"), join(dest, "report.json"));
-    copyFileSync(join(jobDir, "report.html"), join(dest, "report.html"));
+    const dest = copyReport(manager, id, out);
     print("");
     for (const l of reportSummaryText(report).split("\n")) print(l);
+    print("");
+    for (const l of endingLines(report, id)) print(l);
     print("");
     print(`report: ${join(dest, "report.json")}`);
     print(`html:   ${join(dest, "report.html")}`);
@@ -204,4 +221,24 @@ export async function analyzeCommand(input: AnalyzeInput, deps: AnalyzeDeps): Pr
   } finally {
     unsubscribe();
   }
+}
+
+export async function analyzeCommand(input: AnalyzeInput, deps: AnalyzeDeps): Promise<AnalyzeResult> {
+  const s = await deps.manager.create(input.files, { ...input.options, autoConfirm: !deps.review }, input.jobId);
+  deps.print(`job ${s.job_id}`);
+  return follow(s.job_id, input.out, deps);
+}
+
+/** `aa jobs resume`: a stopped job runs on, one waiting for review is reviewed here, a finished one says so. */
+export async function resumeCommand(id: string, out: string, deps: ResumeDeps): Promise<AnalyzeResult> {
+  const { manager, print } = deps;
+  const { status } = await manager.status(id);
+  if (status === "done") {
+    print(`job ${id} is already finished; its report: ${join(manager.root, id, "report.html")}`);
+    print(`Ask about it: aa ask ${id} "why did it change?"`);
+    return { code: 0, jobId: id };
+  }
+  if (status === "awaiting_confirmation") await deps.preflight?.();
+  else await manager.resume(id);
+  return follow(id, out, deps);
 }

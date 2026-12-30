@@ -78,7 +78,7 @@ Everything up to M12 uses free and local models only.
 ## M5: Analysis library ∥
 
 **Build:**
-- `packages/analysis`: measure, baselines and noise, every insight template, `contribution.v1`, `pvm.v1`, `ratemix.v1` + the Simpson guard, `diff.v1`, `impact.v1`, ranking (specs/analysis-library.md).
+- `packages/analysis`: measure, baselines and noise, every insight template, `contribution.v1`, `pvm.v1`, `ratemix.v1` + the Simpson guard, `impact.v1`, ranking (specs/analysis-library.md).
 
 **Acceptance:**
 - Every method has hand-computed tests.

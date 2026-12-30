@@ -100,7 +100,8 @@ describe("aa doctor", () => {
   });
 
   it("reports a failing model call without failing the doctor", async () => {
-    const fetch = stubFetch({ "http://localhost:11434/api/tags": { models: [] } });
+    // The model is pulled: without it the call is not attempted (providers.test.ts).
+    const fetch = stubFetch({ "http://localhost:11434/api/tags": { models: [{ name: "qwen3.5:9b" }] } });
     const results = await runDoctor(base({ fetch, modelClient: () => new FakeModel() }));
     expect(results.find((r) => r.name === "model call")).toMatchObject({ status: "error" });
     expect(results.find((r) => r.name === "model call")?.detail).toContain("FAKE_NO_SCRIPT");

@@ -345,10 +345,11 @@ describe("HTTP API", () => {
     expect(await (await app.request("/")).text()).toContain("This build has no viewer");
   });
 
-  it("POST /resume re-queues a finished job (completed stages are kept) and 404s an unknown one", async () => {
+  // Changed: resuming a finished job used to queue it again (202); it is now refused, since there is nothing to do.
+  it("POST /resume of a finished job is 409 FINISHED, and an unknown one 404", async () => {
     const r = await app.request(`/v1/jobs/${id}/resume`, { method: "POST" });
-    expect(r.status).toBe(202);
-    expect((await manager.wait(id)).status).toBe("done");
+    expect(r.status).toBe(409);
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("FINISHED");
     expect((await app.request("/v1/jobs/nope/resume", { method: "POST" })).status).toBe(404);
   }, 60_000);
 
@@ -360,6 +361,19 @@ describe("HTTP API", () => {
     expect((await app.request("/v1/jobs", { headers: { origin: "http://evil.example" } })).status).toBe(403);
     expect((await app.request("/v1/jobs", { method: "POST", headers: { origin: "null" }, body: new FormData() })).status).toBe(403);
     expect((await app.request("http://127.0.0.1:8080/v1/jobs", { headers: { origin: "http://localhost:5173" } })).status).toBe(200);
+    // Another local program's page may not start a job; the viewer's own page and a named host may (400: no files).
+    const post = (origin: string, a = app) =>
+      a.request("http://localhost:8080/v1/jobs", { method: "POST", headers: { origin, host: "localhost:8080" }, body: new FormData() });
+    expect((await post("http://localhost:3000")).status).toBe(403);
+    expect((await post("http://localhost:8080")).status).toBe(400);
+    const proxied = createApp(manager, { allowedHosts: ["reports.example"] });
+    expect((await post("https://reports.example", proxied)).status).toBe(400);
+  });
+
+  it("no other page may show the viewer in a frame", async () => {
+    const page = await app.request("/jobs/x");
+    expect(page.headers.get("x-frame-options")).toBe("DENY");
+    expect(page.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     expect((await createApp(manager, { allowedHosts: ["aa.lan"] }).request("http://aa.lan/v1/jobs")).status).toBe(200);
     const dir = join(root, "viewer-dist");
     const withViewer = createApp(manager, { viewerDir: dir });

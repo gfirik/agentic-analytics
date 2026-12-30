@@ -1,7 +1,7 @@
 // Backtest pre-tag 5: an engine caveat follows what justifies it, and none is left orphaned by VERIFY.
 import type { Assumption, Claim, Fact, Finding } from "@agentic-analytics/schema";
 import { describe, expect, it } from "vitest";
-import { liveAssumptions, withoutLostCaveats } from "../src/verify.ts";
+import { liveAssumptions, withoutLostCaveats } from "../src/cascade.ts";
 
 const a = (id: string, affects: string[], caveat?: Assumption["caveat"]): Assumption => ({
   id,

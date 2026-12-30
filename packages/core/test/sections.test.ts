@@ -12,7 +12,8 @@ import { checkReportIntegrity, type Fact, type MetricDef, type Report } from "@a
 import { sql, Workspace } from "@agentic-analytics/store";
 import { verifyReport } from "@agentic-analytics/verify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type JobOutcome, runJob } from "../src/index.ts";
+import { runJob } from "../src/index.ts";
+import type { JobOutcome } from "../src/job.ts";
 import { coffeePlanner } from "../testing/coffee-planner.ts";
 
 const files = Object.entries(coffeeRoasterFiles()).map(([name, bytes]) => ({ name, bytes }));

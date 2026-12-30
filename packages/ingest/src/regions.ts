@@ -1,7 +1,12 @@
 // Table-region detection (docs/specs/ingestion-and-profiling.md §3). Real sheets hold titles, notes,
 // several tables, spacer rows, merged headers and totals; this turns a cell grid into clean tables.
 import { addr, colLetter, rangeA1 } from "./a1.ts";
-import type { Cell, TableColumn, TableRow } from "./types.ts";
+import { MAX_CELLS_PER_SHEET } from "./limits.ts";
+import { periodLabel } from "./months.ts";
+import { parseNumber } from "./numbers.ts";
+import { pivot } from "./pivot.ts";
+import { isDate, rowTotal, totalFlags, totalLabel } from "./totals.ts";
+import type { Cell, TableCheck, TableColumn, TableRow } from "./types.ts";
 
 export interface Grid {
   readonly sheet?: string;
@@ -23,6 +28,7 @@ export interface DetectedTable {
   readonly rows: TableRow[];
   readonly transposed: boolean;
   readonly notes: string[];
+  readonly checks?: TableCheck[];
 }
 
 export interface DetectOptions {
@@ -46,30 +52,47 @@ interface Layout {
   readonly cols: number[];
 }
 
-const TOTAL_WORDS = /^(grand\s+)?(sub\s*-?\s*)?totals?\b|^итого|^всего|^jami\b|^sum\b|^summa\b/i;
 const MIN_DATA_ROWS = 3;
 const MIN_COLS = 2;
 const MIN_TYPE_SHARE = 0.8;
 
+/** Cells filled from merged ranges in one sheet: Excel's own ranges never overlap, so a real sheet stays far below. */
+const MAX_MERGED_CELLS = MAX_CELLS_PER_SHEET;
+
 /** Grid with merged ranges unmerged: every cell of a merge carries the top-left value (spec §3.3). */
 class View {
   readonly cells: (Cell | undefined)[][];
-  readonly mergedAcross = new Set<string>(); // "r,c" of cells inside a horizontal merge
+  /** Per row, the column spans [from, to] inside a horizontal merge. */
+  private readonly across = new Map<number, [number, number][]>();
   constructor(readonly grid: Grid) {
     this.cells = grid.cells.map((row) => [...row]);
+    // A merge is as large as the file says; only the part over the used range is walked.
+    const lastRow = this.nRows - 1;
+    const lastCol = this.nCols - 1;
+    let budget = MAX_MERGED_CELLS;
     for (const m of grid.merges) {
       const top = grid.cells[m.s.r - grid.r0]?.[m.s.c - grid.c0];
-      for (let r = m.s.r; r <= m.e.r; r++) {
-        for (let c = m.s.c; c <= m.e.c; c++) {
-          const rr = r - grid.r0;
-          const cc = c - grid.c0;
-          const row = this.cells[rr];
-          if (!row) continue;
-          if (top) row[cc] = top;
-          if (m.e.c > m.s.c) this.mergedAcross.add(`${rr},${cc}`);
-        }
+      const [r0, r1] = [Math.max(0, m.s.r - grid.r0), Math.min(lastRow, m.e.r - grid.r0)];
+      const [c0, c1] = [Math.max(0, m.s.c - grid.c0), Math.min(lastCol, m.e.c - grid.c0)];
+      if (r1 < r0 || c1 < c0) continue;
+      budget -= (r1 - r0 + 1) * (c1 - c0 + 1);
+      if (budget < 0) break;
+      for (let r = r0; r <= r1; r++) {
+        if (top) this.cells[r]?.fill(top, c0, c1 + 1);
+        if (m.e.c === m.s.c) continue;
+        const spans = this.across.get(r);
+        if (spans) spans.push([c0, c1]);
+        else this.across.set(r, [[c0, c1]]);
       }
     }
+  }
+  /** Whether a horizontal merge touches these columns of the row. */
+  mergedIn(r: number, c0: number, c1: number): boolean {
+    return (this.across.get(r) ?? []).some(([a, b]) => a <= c1 && b >= c0);
+  }
+  /** The last column the row has a cell in: rows of a delimited file differ in length. */
+  lastCol(r: number): number {
+    return (this.cells[r]?.length ?? 0) - 1;
   }
   get nRows(): number {
     return this.cells.length;
@@ -87,11 +110,22 @@ class View {
   }
 }
 
+/** Whether some region has a header row and too few data rows under it to count as a table. */
+export function hasShortTable(grid: Grid, options: DetectOptions = {}): boolean {
+  const view = new View(grid);
+  return components(view).some((box) => {
+    const b = trim(view, box);
+    const l = b ? analyze(view, b, options) : undefined;
+    return !!l && l.headerRows.length > 0 && l.cols.length >= MIN_COLS && l.dataRows.length < MIN_DATA_ROWS;
+  });
+}
+
 export function detectTables(grid: Grid, options: DetectOptions = {}): DetectedTable[] {
   const view = new View(grid);
   const out: DetectedTable[] = [];
+  const room = roomFor(view);
   for (const box of components(view)) {
-    for (const part of split(view, box, options)) {
+    for (const part of split(view, box, options, room)) {
       const layout = analyze(view, part, options);
       if (layout && qualifies(view, layout)) out.push(build(view, layout));
     }
@@ -105,7 +139,7 @@ function components(view: View): Box[] {
   const W = view.nCols;
   const boxes: Box[] = [];
   for (let r = 0; r < view.nRows; r++) {
-    for (let c = 0; c < W; c++) {
+    for (let c = 0; c <= view.lastCol(r); c++) {
       if (!view.occupied(r, c) || seen.has(r * W + c)) continue;
       const box: Box = { r0: r, r1: r, c0: c, c1: c };
       const stack = [[r, c] as const];
@@ -134,7 +168,7 @@ function components(view: View): Box[] {
 
 function trim(view: View, b: Box): Box | undefined {
   let { r0, r1, c0, c1 } = b;
-  const rowEmpty = (r: number) => cols(c0, c1).every((c) => !view.occupied(r, c));
+  const rowEmpty = (r: number) => cols(c0, Math.min(c1, view.lastCol(r))).every((c) => !view.occupied(r, c));
   const colEmpty = (c: number) => rows(r0, r1).every((r) => !view.occupied(r, c));
   while (r0 <= r1 && rowEmpty(r0)) r0++;
   while (r1 >= r0 && rowEmpty(r1)) r1--;
@@ -149,32 +183,73 @@ function trim(view: View, b: Box): Box | undefined {
  * column or repeated header names to the right, or its own header row below. A blank spacer column or row
  * inside one table fails those tests and stays joined.
  */
-function split(view: View, box: Box, options: DetectOptions): Box[] {
+function split(view: View, box: Box, options: DetectOptions, room: Room): Box[] {
   const b = trim(view, box);
   if (!b) return [];
-  for (let c = b.c0 + 1; c < b.c1; c++) {
-    if (rows(b.r0, b.r1).some((r) => view.occupied(r, c))) continue;
+  const table = (x: Box) => {
+    room.cells -= (x.r1 - x.r0 + 1) * (x.c1 - x.c0 + 1);
+    const layout = analyze(view, x, options);
+    return layout && qualifies(view, layout) ? layout : undefined;
+  };
+  for (let c = b.c0 + 1; c < b.c1 && room.cells > 0; c++) {
+    if (someRow(b, (r) => view.occupied(r, c))) continue;
     const left = trim(view, { ...b, c1: c - 1 });
     const right = trim(view, { ...b, c0: c + 1 });
     if (!left || !right) continue;
-    const L = analyze(view, left, options);
-    const R = analyze(view, right, options);
-    if (L && R && qualifies(view, L) && qualifies(view, R) && startsNewTable(view, L, R)) {
-      return [...split(view, left, options), ...split(view, right, options)];
-    }
+    const L = table(left);
+    const R = L && table(right);
+    if (L && R && startsNewTable(view, L, R)) return [...split(view, left, options, room), ...split(view, right, options, room)];
   }
-  for (let r = b.r0 + 1; r < b.r1; r++) {
-    if (cols(b.c0, b.c1).some((c) => view.occupied(r, c))) continue;
+  for (let r = b.r0 + 1; r < b.r1 && room.cells > 0; r++) {
+    if (occupiedCount(view, r, b) || !headerBelow(view, r, b, options)) continue;
     const top = trim(view, { ...b, r1: r - 1 });
     const bottom = trim(view, { ...b, r0: r + 1 });
-    if (!top || !bottom) continue;
-    const T = analyze(view, top, options);
-    const B = analyze(view, bottom, options);
-    if (T && B && qualifies(view, T) && qualifies(view, B) && B.headerRows.length > 0) {
-      return [...split(view, top, options), ...split(view, bottom, options)];
-    }
+    if (top && bottom && table(top) && table(bottom)?.headerRows.length)
+      return [...split(view, top, options, room), ...split(view, bottom, options, room)];
   }
   return [b];
+}
+
+/**
+ * What looking for separate tables may still cost, in cells read. Each try reads both sides whole, so a file made of
+ * blank rows and headers would be read thousands of times; past the limit the rest of a region stays one table.
+ */
+interface Room {
+  cells: number;
+}
+const roomFor = (view: View): Room => ({ cells: Math.max(4_000_000, 6 * view.nRows * view.nCols) });
+
+const someRow = (b: Box, test: (r: number) => boolean): boolean => {
+  for (let r = b.r0; r <= b.r1; r++) if (test(r)) return true;
+  return false;
+};
+
+/** Titles, header rows and the first data rows of a table fit in this many rows. */
+const HEAD_ROWS = 30;
+
+/** Whether a header follows this blank row, below any titles: a cheap look before both sides are read whole. */
+function headerBelow(view: View, r: number, b: Box, options: DetectOptions): boolean {
+  const head = trim(view, { ...b, r0: r + 1, r1: Math.min(b.r1, r + HEAD_ROWS) });
+  const row = head && analyze(view, head, options)?.headerRows[0];
+  if (row === undefined) return false;
+  // A delimited file has no styles to go by, and its first row always counts as a header.
+  return !options.headerFirstRow || namesRow(view, row, b);
+}
+
+/**
+ * Whether a row of a delimited file reads as names with data under it: text cells, or a text cell and then years, dates
+ * or periods the next row doesn't have. "Latte,4,4" is data, and so is any row with a blank one after it.
+ */
+function namesRow(view: View, r: number, b: Box): boolean {
+  const filled = (row: number) => cols(b.c0, Math.min(b.c1, view.lastCol(row))).filter((c) => view.occupied(row, c));
+  const isText = (c: number) => kindOf(view.cell(r, c)) === "s" && !isPeriod(r, c);
+  const isPeriod = (row: number, c: number) => {
+    const text = String(view.cell(row, c)?.v ?? "").trim();
+    return isDate(view.cell(row, c)) || /^(?:19|20)\d\d$/.test(text) || periodLabel(text) !== undefined;
+  };
+  const [first, ...rest] = filled(r);
+  if (first === undefined || !rest.length || !isText(first) || !filled(r + 1).length) return false;
+  return rest.every((c) => isText(c) || (isPeriod(r, c) && !isPeriod(r + 1, c)));
 }
 
 function startsNewTable(view: View, left: Layout, right: Layout): boolean {
@@ -192,12 +267,19 @@ function isString(cell: Cell | undefined): boolean {
 }
 
 function occupiedCount(view: View, r: number, b: Box): number {
-  return cols(b.c0, b.c1).filter((c) => view.occupied(r, c)).length;
+  return cols(b.c0, Math.min(b.c1, view.lastCol(r))).filter((c) => view.occupied(r, c)).length;
 }
 
 function stringy(view: View, r: number, b: Box): boolean {
   const occ = occupiedCount(view, r, b);
-  const strings = cols(b.c0, b.c1).filter((c) => isString(view.cell(r, c))).length;
+  // Three or more date cells over a row with none are month headers, not data.
+  const dates = (row: number) => cols(b.c0, b.c1).filter((c) => view.cell(row, c)?.t === "d").length;
+  const months = dates(r) >= 3 && dates(r + 1) === 0 ? dates(r) : 0;
+  // A year over month names ("2026" over "Jan | Feb | Mar") is a header too, though Excel stores it as a number.
+  const isYear = (c: number) => /^(?:19|20)\d\d$/.test(String(view.cell(r, c)?.v ?? ""));
+  const overMonths = cols(b.c0, b.c1).filter((c) => periodLabel(String(view.cell(r + 1, c)?.v ?? ""))).length >= 3;
+  const years = overMonths ? cols(b.c0, b.c1).filter((c) => view.cell(r, c)?.t === "n" && isYear(c)).length : 0;
+  const strings = cols(b.c0, b.c1).filter((c) => isString(view.cell(r, c))).length + months + years;
   return strings >= 2 && strings / occ >= 0.6;
 }
 
@@ -205,10 +287,9 @@ function analyze(view: View, b: Box, options: DetectOptions): Layout | undefined
   const all = rows(b.r0, b.r1).filter((r) => occupiedCount(view, r, b) > 0);
   const width = b.c1 - b.c0 + 1;
   if (width < MIN_COLS) return undefined;
-  let i = 0;
-  const topNotes: number[] = [];
-  // Titles and notes above the table: rows with a single filled cell (spec §3, "notes above the table").
-  while (!options.headerFirstRow && i < all.length && isNoteRow(view, all[i] ?? 0, b)) topNotes.push(all[i++] ?? 0);
+  const skip = titleRows(view, b, all, options);
+  const topNotes = all.slice(0, skip);
+  const i = skip;
   const body = all.slice(i);
   if (!body.length) return undefined;
 
@@ -221,7 +302,7 @@ function analyze(view: View, b: Box, options: DetectOptions): Layout | undefined
       const prev = body[k - 1] ?? 0;
       const next = body[k] ?? 0;
       if (next !== prev + 1 || options.headerFirstRow || !stringy(view, next, b)) break;
-      const parentMerged = cols(b.c0, b.c1).some((c) => view.mergedAcross.has(`${prev},${c}`));
+      const parentMerged = view.mergedIn(prev, b.c0, b.c1);
       const parentGaps = cols(b.c0, b.c1).some((c) => !view.occupied(prev, c) && view.occupied(next, c));
       const restAllStringy = body.slice(k + 1).every((r) => stringy(view, r, b));
       if (!(parentMerged || parentGaps) || restAllStringy) break;
@@ -234,7 +315,7 @@ function analyze(view: View, b: Box, options: DetectOptions): Layout | undefined
   while (width >= 3 && dataRows.length) {
     const last = dataRows[dataRows.length - 1] ?? 0;
     const only = cols(b.c0, b.c1).filter((c) => view.occupied(last, c));
-    if (only.length === 1 && only[0] === b.c0 && isString(view.cell(last, b.c0)) && !TOTAL_WORDS.test(String(view.cell(last, b.c0)?.v))) {
+    if (only.length === 1 && only[0] === b.c0 && isString(view.cell(last, b.c0)) && totalLabel(String(view.cell(last, b.c0)?.v)) === "no") {
       bottomNotes.unshift(last);
       dataRows = dataRows.slice(0, -1);
     } else break;
@@ -243,10 +324,28 @@ function analyze(view: View, b: Box, options: DetectOptions): Layout | undefined
   return { box: b, topNotes, headerRows, dataRows, bottomNotes, cols: columns };
 }
 
-/** Any single-cell row above the header (title, date, note) is kept in `notes`, never dropped silently. */
-function isNoteRow(view: View, r: number, b: Box): boolean {
-  return cols(b.c0, b.c1).filter((c) => view.occupied(r, c)).length === 1;
+/**
+ * How many leading rows are titles and notes (spec §3): single-cell rows, and in a wide sheet rows with two filled
+ * cells ("Parameters: | Period: …") above the header. A delimited file has no merges, so only a lone first cell above a
+ * row of names is a title there.
+ */
+function titleRows(view: View, b: Box, all: readonly number[], options: DetectOptions): number {
+  const count = (r: number) => occupiedCount(view, r, b);
+  let n = 0;
+  if (options.headerFirstRow) {
+    while (n < all.length && count(all[n] ?? 0) === 1 && view.occupied(all[n] ?? 0, b.c0)) n++;
+    return n && stringy(view, all[n] ?? 0, b) ? n : 0;
+  }
+  const merged = (r: number) => view.mergedIn(r, b.c0, b.c1);
+  const title = (r: number, i: number) =>
+    count(r) === 1 || (count(r) === 2 && !merged(r) && all.slice(i + 1, i + 6).some((x) => count(x) >= 5 && stringy(view, x, b)));
+  while (n < all.length && title(all[n] ?? 0, n)) n++;
+  return n;
 }
+
+/** A cell's type, an amount written as text ("1.200", "980,50") counted with the numbers it stands among. */
+const kindOf = (c: Cell | undefined): string =>
+  c?.t === "s" && (parseNumber(String(c.v), ".") ?? parseNumber(String(c.v), ",")) ? "n" : (c?.t ?? "z");
 
 /**
  * Spec §3.2: ≥ 2 columns, ≥ 3 data rows, and type consistency below the header — at least two columns whose
@@ -254,23 +353,15 @@ function isNoteRow(view: View, r: number, b: Box): boolean {
  */
 function qualifies(view: View, l: Layout): boolean {
   if (l.dataRows.length < MIN_DATA_ROWS) return false;
-  const detail = l.dataRows.filter((r) => !isKeywordTotal(view, r, l.cols));
+  const detail = l.dataRows.filter((r) => !["yes", "likely"].includes(rowTotal(l.cols.map((c) => view.cell(r, c))).verdict));
   const consistent = l.cols.filter((c) => {
-    const types = detail.filter((r) => view.occupied(r, c)).map((r) => view.cell(r, c)?.t ?? "z");
+    const types = detail.filter((r) => view.occupied(r, c)).map((r) => kindOf(view.cell(r, c)));
     if (!types.length) return false;
     const counts = new Map<string, number>();
     for (const t of types) counts.set(t, (counts.get(t) ?? 0) + 1);
     return Math.max(...counts.values()) / types.length >= MIN_TYPE_SHARE;
   });
   return consistent.length >= MIN_COLS;
-}
-
-function isKeywordTotal(view: View, r: number, columns: readonly number[]): boolean {
-  const label = columns
-    .slice(0, 2)
-    .map((c) => view.cell(r, c))
-    .find((x) => isString(x));
-  return label !== undefined && TOTAL_WORDS.test(String(label.v).trim());
 }
 
 function headerName(view: View, headerRows: readonly number[], c: number): string {
@@ -281,31 +372,6 @@ function headerName(view: View, headerRows: readonly number[], c: number): strin
     if (s && parts[parts.length - 1] !== s) parts.push(s);
   }
   return parts.join(" / ");
-}
-
-const MONTHS = [
-  ["jan", "january", "янв", "январь", "yanvar"],
-  ["feb", "february", "фев", "февраль", "fevral"],
-  ["mar", "march", "мар", "март", "mart"],
-  ["apr", "april", "апр", "апрель", "aprel"],
-  ["may", "май", "may"],
-  ["jun", "june", "июн", "июнь", "iyun"],
-  ["jul", "july", "июл", "июль", "iyul"],
-  ["aug", "august", "авг", "август", "avgust"],
-  ["sep", "sept", "september", "сен", "сентябрь", "sentyabr"],
-  ["oct", "october", "окт", "октябрь", "oktyabr"],
-  ["nov", "november", "ноя", "ноябрь", "noyabr"],
-  ["dec", "december", "дек", "декабрь", "dekabr"],
-].flat();
-
-export function isPeriodLabel(cell: Cell | undefined): boolean {
-  if (!cell || cell.v === null) return false;
-  if (cell.t === "d") return true;
-  if (typeof cell.v !== "string") return false;
-  const s = cell.v.trim().toLowerCase().replace(/[.,]/g, "");
-  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(s) || /^(q[1-4])(\s+\d{4})?$/.test(s)) return true;
-  const word = s.split(/[\s'-]+/)[0] ?? "";
-  return MONTHS.includes(word);
 }
 
 function build(view: View, l: Layout): DetectedTable {
@@ -323,82 +389,42 @@ function build(view: View, l: Layout): DetectedTable {
   const cFirst = l.cols[0] ?? box.c0;
   const cLast = l.cols[l.cols.length - 1] ?? box.c1;
   const range = rangeA1(firstRow + view.grid.r0, cFirst + view.grid.c0, lastRow + view.grid.r0, cLast + view.grid.c0);
-  const totals = totalFlags(view, dataRows, l.cols);
-
-  // Transposed: periods across the header, labels down the first column → pivot to long (spec §3.5).
-  const [labelCol, ...rest] = l.cols;
-  const periodCols = rest.filter((c) => headerRows.some((r) => isPeriodLabel(view.cell(r, c))));
-  const labelsAreText = dataRows.every((r) => !view.occupied(r, labelCol ?? 0) || isString(view.cell(r, labelCol ?? 0)));
-  if (headerRows.length && labelCol !== undefined && periodCols.length >= 3 && labelsAreText) {
-    const h = headerRows[headerRows.length - 1] ?? 0;
-    const pivoted: TableRow[] = [];
-    for (const [i, r] of dataRows.entries()) {
-      for (const c of rest) {
-        const isPeriod = periodCols.includes(c);
-        pivoted.push({
-          row: sheetRow(r),
-          cells: [view.cell(r, labelCol) ?? empty, view.cell(h, c) ?? empty, view.cell(r, c) ?? empty],
-          is_total: (totals[i] ?? false) || !isPeriod,
-          refs: [ref(r, labelCol), ref(h, c), ref(r, c)],
-        });
-      }
-    }
-    return {
-      ...(view.grid.sheet !== undefined ? { sheet: view.grid.sheet } : {}),
-      hidden_sheet: view.grid.hidden,
-      range,
-      header_rows: headerRows.map(sheetRow),
-      columns: [
-        { name: headerName(view, headerRows, labelCol) || "metric", letter: "" },
-        { name: "period", letter: "" },
-        { name: "value", letter: "" },
-      ],
-      rows: pivoted,
-      transposed: true,
-      notes,
-    };
-  }
-
-  return {
+  const cells = dataRows.map((r) => l.cols.map((c) => view.cell(r, c)));
+  const totals = totalFlags(cells, names);
+  const plain = dataRows.map((r, i) => ({
+    row: sheetRow(r),
+    cells: (cells[i] ?? []).map((c) => c ?? empty),
+    is_total: totals[i] ?? false,
+  }));
+  const base = {
     ...(view.grid.sheet !== undefined ? { sheet: view.grid.sheet } : {}),
     hidden_sheet: view.grid.hidden,
     range,
     header_rows: headerRows.map(sheetRow),
-    columns: l.cols.map((c, i) => ({ name: names[i] ?? "", letter: colLetter(c + view.grid.c0) })),
-    rows: dataRows.map((r, i) => ({ row: sheetRow(r), cells: l.cols.map((c) => view.cell(r, c) ?? empty), is_total: totals[i] ?? false })),
-    transposed: false,
     notes,
   };
-}
 
-/**
- * Total and subtotal rows (spec §3.4): a total keyword in the first two columns, or — with an empty label —
- * numbers that equal the column sums of the rows above since the previous total (or of all detail rows).
- */
-function totalFlags(view: View, dataRows: readonly number[], columns: readonly number[]): boolean[] {
-  const flags: boolean[] = [];
-  let since: number[] = [];
-  const detail: number[] = [];
-  for (const r of dataRows) {
-    let total = isKeywordTotal(view, r, columns);
-    if (!total && !view.occupied(r, columns[0] ?? 0)) {
-      const numeric = columns.filter((c) => typeof view.cell(r, c)?.v === "number");
-      const sums = (rs: number[]) => (c: number) =>
-        rs.reduce((s, x) => s + (typeof view.cell(x, c)?.v === "number" ? (view.cell(x, c)?.v as number) : 0), 0);
-      const matches = (rs: number[]) =>
-        rs.length >= 2 &&
-        numeric.length > 0 &&
-        numeric.every((c) => Math.abs((view.cell(r, c)?.v as number) - sums(rs)(c)) <= 1e-9 * Math.max(1, Math.abs(sums(rs)(c))));
-      total = matches(since) || matches(detail);
-    }
-    flags.push(total);
-    if (total) since = [];
-    else {
-      since.push(r);
-      detail.push(r);
-    }
-  }
-  return flags;
+  // Periods across the header → long format (spec §3.5).
+  const long = headerRows.length
+    ? pivot({
+        headers: l.cols.map((c) => headerRows.map((r) => view.cell(r, c))),
+        names: l.cols.map((c) => headerName(view, headerRows, c)),
+        rows: plain,
+        notes: view.grid.sheet ? [...notes, view.grid.sheet] : notes,
+        ref: (row, column) => addr(row - 1, (l.cols[column] ?? 0) + view.grid.c0),
+        headerRef: (column) => ref(headerRows.at(-1) ?? 0, l.cols[column] ?? 0),
+      })
+    : { checks: [] };
+  const checks = long.checks.length ? { checks: long.checks } : {};
+  if (long.pivot) return { ...base, ...checks, ...long.pivot, transposed: true };
+
+  return {
+    ...base,
+    ...checks,
+    columns: l.cols.map((c, i) => ({ name: names[i] ?? "", letter: colLetter(c + view.grid.c0) })),
+    rows: plain,
+    transposed: false,
+  };
 }
 
 function dedupe(names: string[]): string[] {

@@ -9,3 +9,11 @@ data
 !.env.example
 .git
 .autopilot
+# Secrets and local output at any depth: a local build pushed to a registry must not carry them.
+**/.env
+**/.env.*
+!**/.env.example
+**/.dev.vars*
+.claude
+/agentic-analytics
+**/eval-results

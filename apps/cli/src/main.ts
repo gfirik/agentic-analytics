@@ -1,57 +1,31 @@
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createLogger, type JobDeps, JobManager, type JobOptions, jsonLines } from "@agentic-analytics/core";
-import { coffeePlanner } from "@agentic-analytics/core/testing";
-import {
-  evalCommand,
-  evalMatrix,
-  evalRepeat,
-  goldenEvalCommand,
-  realEvalCommand,
-  repeatPassed,
-  runRolesSuite,
-} from "@agentic-analytics/eval-runner";
+import { acquireLock, ENGINE_VERSION, ManagerError } from "@agentic-analytics/core";
 import { mcpHttpHandler, serveStdio } from "@agentic-analytics/mcp";
 import type { ReviewChoice, ReviewIO } from "@agentic-analytics/metrics";
-import {
-  type CallRecord,
-  createModelClient,
-  dailyTokenLimit,
-  describeRoleModel,
-  fileCache,
-  type ModelClient,
-  ModelError,
-  profileFor,
-  Router,
-  resolveModelConfig,
-} from "@agentic-analytics/models";
-import { hashEmbedder, transformersEmbedder } from "@agentic-analytics/retrieval";
+import { createModelClient, dailyTokenLimit, type ModelClient, ModelError, resolveModelConfig } from "@agentic-analytics/models";
 import { ServeError, startServer } from "@agentic-analytics/server";
 import { duckdbVersion } from "@agentic-analytics/store";
-import { searxngProvider } from "@agentic-analytics/web";
-import { defineCommand, runMain } from "citty";
-import { parse } from "yaml";
-import { analyzeCommand, type ReviewPrompt } from "./analyze.ts";
+import { defineCommand, runCommand as runCommand_, runMain } from "citty";
+import { analyzeCommand, type ReviewPrompt, resumeCommand } from "./analyze.ts";
+import { argsProblem, type CommandShape, currencyProblem, errorLine, portProblem } from "./args.ts";
 import { collectPaths } from "./collect.ts";
 import { exitCode, formatReport, runDoctor } from "./doctor.ts";
 import { loadDotEnv } from "./env.ts";
-import { CACHE_ARG, nightlyArgs, noCacheFlag, repeatArgs } from "./eval-args.ts";
-import { evalModelFor } from "./eval-models.ts";
+import { evalCmd } from "./eval-command.ts";
 import { askCommand, explainCommand, jobsList } from "./followup.ts";
 import { runMetricsCommand } from "./metrics.ts";
 import { lineReader } from "./prompt.ts";
-import { formatEvent, runCommand } from "./run.ts";
-import { embedderChoice, isStandalone, onlyIds, onlyProblem, replayProblem, resultsLocation, runtimeVersion } from "./standalone.ts";
+import { NO_NUMBERS_EXIT, runCommand } from "./run.ts";
+import { configFile, jobsRoot, logCall, print, runtime } from "./runtime.ts";
+import { isStandalone, runtimeVersion } from "./standalone.ts";
 import { todayOf, todayProblem } from "./today.ts";
 import { UsageError, usageCommand } from "./usage.ts";
 
 // .env from the folder `aa` runs in; one outside the repo is named (env.ts, security §6).
 loadDotEnv(import.meta.dirname);
-const CONFIG_FILE = "agentic-analytics.config.yaml";
-const configFile = () => (existsSync(CONFIG_FILE) ? (parse(readFileSync(CONFIG_FILE, "utf8")) as unknown) : undefined);
 
 const doctor = defineCommand({
   meta: {
@@ -75,86 +49,9 @@ const doctor = defineCommand({
   },
 });
 
-const ENGINE_VERSION = "0.0.0";
-const jobsRoot = () => process.env.AA_JOBS_DIR ?? join("data", "jobs");
-const print = (l: string) => process.stdout.write(`${l}\n`);
 /** Unexpected server and MCP errors: the full detail goes to stderr, the caller gets a generic message. */
 const logInternal = (err: unknown) =>
   process.stderr.write(`internal error: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
-
-/**
- * Every model call, with the provider and model that served it (M13a): appended to data/logs/model-calls.jsonl,
- * and echoed to stderr when AA_LOG_CALLS is set. No prompt or answer text is logged.
- */
-function logCall(c: CallRecord): void {
-  const line = `${JSON.stringify({ at: new Date().toISOString(), ...c })}\n`;
-  try {
-    mkdirSync(join("data", "logs"), { recursive: true });
-    appendFileSync(join("data", "logs", "model-calls.jsonl"), line);
-  } catch {
-    // Logging must never stop a job (a read-only folder, for example).
-  }
-  if (process.env.AA_LOG_CALLS) process.stderr.write(line);
-}
-
-/** The embedder for a run: see embedderChoice (standalone.ts) for the binary's default. */
-function pickEmbedder(arg: string | undefined, configured: string, cacheDir: string) {
-  const choice = embedderChoice(arg, process.env);
-  if (choice.kind === "hash") {
-    if (choice.notice) process.stderr.write(`${choice.notice}\n`);
-    return hashEmbedder();
-  }
-  return transformersEmbedder({ model: choice.model ?? configured, cacheDir });
-}
-
-/** Where transformers models are cached (AA_MODELS_DIR, else the user cache). */
-const modelsDir = () => process.env.AA_MODELS_DIR ?? join(homedir(), ".cache", "agentic-analytics", "models");
-
-/** The self-hosted SearXNG search provider (docker compose --profile web up -d searxng). */
-const searxng = () =>
-  searxngProvider({
-    baseUrl: process.env.SEARXNG_URL ?? "http://localhost:8888",
-    ...(process.env.SEARXNG_ENGINES ? { engines: process.env.SEARXNG_ENGINES } : {}),
-  });
-
-/** Models, embedder and web lane from the environment and config file, as every door uses them. */
-function runtime(embedderArg?: string) {
-  const config = resolveModelConfig(process.env, configFile());
-  // AA_DEMO_MODEL=scripted: the scripted coffee-roaster planner (no LLM), for the deterministic README demo only.
-  const scripted = process.env.AA_DEMO_MODEL === "scripted";
-  if (scripted) process.stderr.write("Scripted demo model (no LLM): a deterministic replay for examples/coffee-roaster.\n");
-  const model: ModelClient = scripted
-    ? coffeePlanner()
-    : createModelClient(config, {
-        env: process.env,
-        onCall: logCall,
-        ...(process.env.AA_MODEL_CACHE ? { cache: fileCache(process.env.AA_MODEL_CACHE) } : {}),
-      });
-  const embedder = pickEmbedder(embedderArg, config.models.embedder.model, modelsDir());
-  const plannerProfile = profileFor(describeRoleModel(config.models.planner));
-  const engine = {
-    version: ENGINE_VERSION,
-    // The report's provenance names the scripted planner when it ran, never a model that wasn't called.
-    models: (["planner", "extractor", "judge"] as const).map((role) =>
-      scripted
-        ? { role, provider: "scripted", model: "coffee-roaster demo planner (no LLM)" }
-        : { role, provider: config.models[role].provider, model: config.models[role].model },
-    ),
-  };
-  const web = () => ({ provider: searxng() });
-  const deps = (o: JobOptions, log?: boolean): JobDeps => ({
-    model,
-    embedder,
-    engine,
-    ...(o.web ? { web: web() } : {}),
-    ...(log ? { log: createLogger(jsonLines((l) => process.stderr.write(l))) } : {}),
-  });
-  const smallModel = plannerProfile?.smallModel === true;
-  // Defaults live in the manager so every door (CLI, API, MCP, Telegram) runs the same job for the same files.
-  const manager = (log?: boolean) =>
-    new JobManager({ root: jobsRoot(), model, deps: (o) => deps(o, log), ...(smallModel ? { defaults: { smallModel: true } } : {}) });
-  return { config, model, embedder, engine, web, manager };
-}
 
 /** Terminal review: one letter per choice; edits are YAML typed or pasted, ended by an empty line. */
 function terminalIO(): ReviewIO & { close(): void } {
@@ -188,9 +85,8 @@ function terminalReview(): ReviewPrompt & { close(): void } {
   return { show: io.show, choose: (q) => io.choose(q, ["accept", "edit", "drop"]), edit: io.edit, close: io.close };
 }
 
-/** Stops the command with a one-line message (exit 1) when `--today` is not a calendar date. */
-function refuseBadToday(command: string, raw: string | undefined): boolean {
-  const problem = todayProblem(raw);
+/** Stops the command with a one-line message (exit 1) when an argument is not usable. */
+function refuse(command: string, problem: string | undefined): boolean {
   if (!problem) return false;
   process.stderr.write(`aa ${command}: ${problem}\n`);
   process.exitCode = 1;
@@ -215,7 +111,7 @@ const analyze = defineCommand({
     log: { type: "boolean", description: "Write structured logs to stderr" },
   },
   async run({ args }) {
-    if (refuseBadToday("analyze", args.today)) return;
+    if (refuse("analyze", todayProblem(args.today) ?? currencyProblem(args.currency))) return;
     const paths = collectPaths(args._ as string[]);
     if (!paths.length) throw new Error("give one or more files or folders: aa analyze <paths…>");
     const rt = runtime(args.embedder);
@@ -250,7 +146,12 @@ const ask = defineCommand({
   meta: { name: "ask", description: "Ask a follow-up question about a finished job; the answer is verified claims" },
   args: { job: { type: "positional", required: true }, question: { type: "positional", required: true } },
   async run({ args }) {
-    process.exitCode = await askCommand(runtime("hash").manager(), args.job, args.question, print);
+    const rt = runtime("hash");
+    const manager = rt.manager();
+    // An unknown job is said before a missing model is.
+    await manager.report(args.job);
+    await rt.preflight();
+    process.exitCode = await askCommand(manager, args.job, args.question, print);
   },
 });
 
@@ -275,6 +176,8 @@ const serveCmd = defineCommand({
     },
   },
   async run({ args }) {
+    const port = args.port ?? process.env.PORT ?? "8080";
+    if (refuse("serve", portProblem(port))) return;
     const rt = runtime(args.embedder);
     const manager = rt.manager(Boolean(args.log));
     let cached: { at: number; value: Record<string, { ok: boolean; detail?: string }> } | undefined;
@@ -296,7 +199,7 @@ const serveCmd = defineCommand({
       return value;
     };
     const s = await startServer(manager, {
-      port: Number(args.port ?? process.env.PORT ?? 8080),
+      port: Number(port),
       ...(args.host ? { hostname: args.host } : {}),
       ...(process.env.API_TOKEN ? { token: process.env.API_TOKEN } : {}),
       ...(args["allow-no-auth"] || process.env.AA_ALLOW_NO_AUTH === "1" ? { allowNoAuth: true } : {}),
@@ -364,261 +267,24 @@ const jobs = defineCommand({
       },
     }),
     resume: defineCommand({
-      meta: { name: "resume", description: "Continue a stopped job from its last completed stage" },
-      args: { job: { type: "positional", required: true }, embedder: { type: "string", description: "'hash' for the offline embedder" } },
+      meta: { name: "resume", description: "Continue a stopped job, or one waiting for your review, from where it stopped" },
+      args: {
+        job: { type: "positional", required: true },
+        embedder: { type: "string", description: "'hash' for the offline embedder (a job keeps the one it was started with)" },
+        out: { type: "string", description: "Folder for the report (default: the current folder)" },
+      },
       async run({ args }) {
-        const manager = runtime(args.embedder).manager();
-        await manager.resume(args.job);
-        const unsubscribe = await manager.subscribe(args.job, (e) => {
-          const line = formatEvent(e);
-          if (line) print(line);
-        });
-        const s = await manager.wait(args.job);
-        unsubscribe();
-        print(`${args.job}: ${s.status}`);
-        process.exitCode = s.status === "done" ? 0 : 1;
+        const rt = runtime(args.embedder);
+        const review = terminalReview();
+        try {
+          const r = await resumeCommand(args.job, args.out ?? ".", { manager: rt.manager(), print, review, preflight: rt.preflight });
+          // A finished job that read no numbers still exits 0 here (interfaces §2).
+          process.exitCode = r.code === NO_NUMBERS_EXIT ? 0 : r.code;
+        } finally {
+          review.close();
+        }
       },
     }),
-  },
-});
-
-/**
- * The generated-data suite `--suite` names: full, heldout (the held-out generated set, read only by release runs,
- * docs/specs/accuracy.md §9) or smoke (the default). An unknown name is refused rather than run as smoke.
- */
-function generatedSuite(suite: string | undefined): "smoke" | "full" | "heldout" {
-  if (suite === undefined || suite === "smoke" || suite === "full" || suite === "heldout") return suite ?? "smoke";
-  throw new Error(`--suite must be smoke, full, heldout, real, golden or roles, not "${suite}"`);
-}
-
-const evalCmd = defineCommand({
-  meta: { name: "eval", description: "Run the eval suite on the generated datasets (or the real public ones) and update evals/RESULTS.md" },
-  args: {
-    suite: {
-      type: "string",
-      description:
-        "smoke (4 datasets), full (the 30 development datasets), heldout (the held-out generated set; release runs only), real (public datasets; run `bun run eval:real:fetch` first) golden (the real datasets' golden sets) or roles (the role detector against the hand labels; no model); default smoke",
-    },
-    model: {
-      type: "string",
-      description: "baseline (scripted heuristic, no LLM), configured (the .env/config models), or a model like ollama:qwen3.5:9b",
-    },
-    "small-model": { type: "boolean", description: "Small-model mode" },
-    embedder: { type: "string", description: "'hash' (default) or a transformers embedding model" },
-    "keep-reports": { type: "string", description: "Keep each dataset's report.json in this folder" },
-    "replay-drafts": {
-      type: "string",
-      description:
-        "With --model baseline: a --keep-reports folder whose <dataset>.metrics.drafted.json answer the metric drafts (a real model's metrics, no model call)",
-    },
-    "results-dir": {
-      type: "string",
-      description: "Where results files and RESULTS.md go (default evals/results; ./eval-results with --answers)",
-    },
-    label: {
-      type: "string",
-      description: 'The model name in RESULTS.md, the README and the results file name, e.g. "vllm (Kaggle 2×T4) Qwen3.8-27B-AWQ"',
-    },
-    note: { type: "string", description: "A note shown above the run's table in RESULTS.md (hardware, caveats)" },
-    passes: {
-      type: "string",
-      description:
-        "Carry the run over up to this many passes (e.g. 2 nights): resume this row's unfinished jobs from its latest result instead of starting again",
-    },
-    only: {
-      type: "string",
-      description: "Comma-separated dataset ids to run (a chunk of a long run; needs --results-dir so it never lands in evals/results)",
-    },
-    answers: {
-      type: "string",
-      description: "With --suite real: a folder of your own answer files (<dataset>.yaml) instead of evals/real/answers",
-    },
-    models: {
-      type: "string",
-      description: "Comma-separated models to run the suite with one after another, each its own results row (the model matrix)",
-    },
-    data: {
-      type: "string",
-      description: "With --suite real: the folder holding the files the answer files name (default: the --answers folder)",
-    },
-    repeat: {
-      type: "string",
-      description:
-        "Run the suite N times (N ≥ 2) with the response cache off and measure how often the runs agree (numbers, findings, driver, cause grade, action)",
-    },
-    ...CACHE_ARG,
-    dataset: { type: "string", description: "With --suite golden: one dataset (default: every real dataset with a golden set)" },
-    split: { type: "string", description: "With --suite golden: dev (default) or heldout (release runs only)" },
-  },
-  async run({ args }) {
-    const model = args.model ?? "baseline";
-    if ((args.answers || args.data) && args.suite !== "real") throw new Error("--answers and --data go with --suite real");
-    if ((args.dataset || args.split) && args.suite !== "golden") throw new Error("--dataset and --split go with --suite golden");
-    if (
-      args.suite === "roles" &&
-      ((args.model && args.model !== "baseline") || args["keep-reports"] || args["small-model"] || args["replay-drafts"] || args.models)
-    )
-      throw new Error(
-        "--suite roles scores the detector with no model and takes --only (generated, real, or dataset ids) and --results-dir; the model tie-break's own measurement (roles-m15) is queued for the nightly slot",
-      );
-    if (args.suite === "golden" && (args["keep-reports"] || args["small-model"] || args["replay-drafts"] || args["results-dir"]))
-      throw new Error("--suite golden takes --dataset, --split, --model and --embedder only (it writes evals/results/golden/)");
-    if (
-      (args.label || args.note || args.only !== undefined || args.passes !== undefined) &&
-      (args.suite === "real" || args.suite === "golden")
-    )
-      throw new Error("--label, --note, --only and --passes go with --suite smoke|full|heldout");
-    const nightly = nightlyArgs(
-      { model, ...(args.label ? { label: args.label } : {}), ...(args.passes !== undefined ? { passes: args.passes } : {}) },
-      () => resolveModelConfig(process.env, configFile()).models,
-    );
-    const checkoutResults = fileURLToPath(new URL("../../../evals/results", import.meta.url));
-    // A chunk is a partial run: it must never become the published row in evals/results.
-    // (--suite roles reads --only as a group or dataset ids and writes its own folder: no chunk is merged later.)
-    const refused =
-      (args.suite === "roles" ? undefined : onlyProblem(args.only, args["results-dir"], process.cwd(), checkoutResults)) ??
-      replayProblem(args["replay-drafts"], args["results-dir"], process.cwd(), checkoutResults);
-    if (refused) throw new Error(refused);
-    const only = args.only === undefined ? undefined : onlyIds(args.only);
-    const cacheDir = modelsDir();
-    const where = resultsLocation(args["results-dir"], process.env, process.cwd(), checkoutResults, Boolean(args.answers));
-    const noCache = noCacheFlag(args);
-    const { repeat, cacheOff } = repeatArgs({
-      ...(args.repeat !== undefined ? { repeat: args.repeat } : {}),
-      ...(noCache ? { noCache: true } : {}),
-      ...(args.suite !== undefined ? { suite: args.suite } : {}),
-      ...(args.passes !== undefined ? { passes: args.passes } : {}),
-    });
-    if (repeat !== undefined && !noCache && (args.models !== undefined || model !== "baseline"))
-      print("--repeat: the response cache is off, so every call is live (runs 2..N can't replay run 1)");
-    const deps = {
-      // Evals default to the hash embedder everywhere (deterministic, no download), unlike analyze.
-      embedder: !args.embedder || args.embedder === "hash" ? hashEmbedder() : transformersEmbedder({ model: args.embedder, cacheDir }),
-      print,
-      // Shared across datasets: the router keeps each route's rate state, the cache makes reruns free (unless it's off).
-      modelFor: evalModelFor({
-        env: process.env,
-        config: (env) => resolveModelConfig(env, configFile()),
-        router: new Router(),
-        cache: () => fileCache(process.env.AA_MODEL_CACHE ?? fileURLToPath(new URL("../../../evals/.cache", import.meta.url))),
-        cacheOff,
-        log: logCall,
-      }),
-    };
-    if (args.models !== undefined) {
-      if (args.suite !== undefined && args.suite !== "smoke" && args.suite !== "full" && args.suite !== "heldout")
-        throw new Error(`--models runs --suite smoke, full or heldout, not ${args.suite}`);
-      if (args.model || args.label || args.passes !== undefined || args["replay-drafts"])
-        throw new Error(
-          "--models runs a smoke, full or heldout suite per model: drop --model, --label, --passes and --replay-drafts, and use --suite smoke|full|heldout",
-        );
-      const runs = await evalMatrix(
-        args.models
-          .split(",")
-          .map((m) => m.trim())
-          .filter(Boolean),
-        {
-          suite: generatedSuite(args.suite),
-          ...(args["small-model"] ? { smallModel: true } : {}),
-          ...(args["keep-reports"] ? { keepReports: args["keep-reports"] } : {}),
-          ...(args.note ? { note: args.note } : {}),
-          ...(only?.length ? { only } : {}),
-          ...(repeat !== undefined ? { repeat } : {}),
-          resultsDir: where.dir,
-          ...(where.page ? { resultsPage: where.page } : {}),
-        },
-        deps,
-      );
-      process.exitCode = runs.every((r) => (r.repeat ? repeatPassed(r.repeat) : r.result?.bars.every((b) => b.pass !== false))) ? 0 : 1;
-      return;
-    }
-    if (args.suite === "roles") {
-      const r = await runRolesSuite(
-        {
-          resultsDir: where.dir,
-          ...(only?.length ? { only } : {}),
-          dataDir: fileURLToPath(new URL("../../../evals/real/data", import.meta.url)),
-          datasetsDir: fileURLToPath(new URL("../../../evals/datasets", import.meta.url)),
-        },
-        print,
-      );
-      process.exitCode = r.pass ? 0 : 1;
-      return;
-    }
-    if (args.suite === "golden") {
-      if (args.split !== undefined && args.split !== "dev" && args.split !== "heldout")
-        throw new Error(`--split must be dev or heldout, not "${args.split}"`);
-      // Scored, printed and written to evals/results/golden/; RESULTS.md shows only the committed baseline report
-      // (evals/results/m14-baseline), so a local golden run never changes the page.
-      const runs = await goldenEvalCommand(
-        {
-          model,
-          resultsDir: where.dir,
-          ...(args.dataset ? { dataset: args.dataset } : {}),
-          split: args.split === "heldout" ? "heldout" : "dev",
-          dataDir: fileURLToPath(new URL("../../../evals/real/data", import.meta.url)),
-          answersDir: fileURLToPath(new URL("../../../evals/real/answers", import.meta.url)),
-        },
-        deps,
-      );
-      process.exitCode = runs.every((r) => r.completed) ? 0 : 1;
-      return;
-    }
-    if (args.suite === "real") {
-      const r = await realEvalCommand(
-        {
-          model,
-          resultsDir: where.dir,
-          ...(where.page ? { resultsPage: where.page } : {}),
-          dataDir: args.data ?? args.answers ?? fileURLToPath(new URL("../../../evals/real/data", import.meta.url)),
-          answersDir: args.answers ?? fileURLToPath(new URL("../../../evals/real/answers", import.meta.url)),
-          ...(args["keep-reports"] ? { keepReports: args["keep-reports"] } : {}),
-        },
-        deps,
-      );
-      process.exitCode = r.datasets.every((d) => d.checks.every((c) => c.pass)) ? 0 : 1;
-      return;
-    }
-    if (repeat !== undefined) {
-      const { passes: _passes, ...named } = nightly;
-      const r = await evalRepeat(
-        {
-          suite: generatedSuite(args.suite),
-          model,
-          repeat,
-          ...(args["small-model"] ? { smallModel: true } : {}),
-          ...(args["keep-reports"] ? { keepReports: args["keep-reports"] } : {}),
-          ...(args.label ? { label: args.label } : {}),
-          ...(args.note ? { note: args.note } : {}),
-          ...(args["replay-drafts"] ? { replayDrafts: args["replay-drafts"] } : {}),
-          ...named,
-          ...(only?.length ? { only } : {}),
-          resultsDir: where.dir,
-        },
-        deps,
-      );
-      process.exitCode = repeatPassed(r) ? 0 : 1;
-      return;
-    }
-    const r = await evalCommand(
-      {
-        suite: generatedSuite(args.suite),
-        model,
-        ...(args["small-model"] ? { smallModel: true } : {}),
-        ...(args["keep-reports"] ? { keepReports: args["keep-reports"] } : {}),
-        ...(args.label ? { label: args.label } : {}),
-        ...(args.note ? { note: args.note } : {}),
-        ...(args["replay-drafts"] ? { replayDrafts: args["replay-drafts"] } : {}),
-        // A configured run is named after its routes (its file keeps the "configured" name), and --passes checks
-        // each role's model before carrying an earlier result on.
-        ...nightly,
-        ...(only?.length ? { only } : {}),
-        resultsDir: where.dir,
-        ...(where.page ? { resultsPage: where.page } : {}),
-      },
-      deps,
-    );
-    process.exitCode = r.bars.every((b) => b.pass !== false) ? 0 : 1;
   },
 });
 
@@ -632,7 +298,7 @@ const metrics = defineCommand({
     today: { type: "string", description: "Today's date for the future-date check (YYYY-MM-DD)" },
   },
   async run({ args }) {
-    if (refuseBadToday("metrics", args.today)) return;
+    if (refuse("metrics", todayProblem(args.today) ?? currencyProblem(args.currency))) return;
     const paths = collectPaths(args._ as string[]);
     if (!paths.length) throw new Error("give one or more files or folders: aa metrics <paths…>");
     let model: ModelClient | undefined;
@@ -727,71 +393,76 @@ const run = defineCommand({
     log: { type: "boolean", description: "Write structured logs to stderr" },
   },
   async run({ args }) {
-    if (refuseBadToday("run", args.today)) return;
+    if (refuse("run", todayProblem(args.today) ?? currencyProblem(args.currency))) return;
     const resume = args.resume;
     const paths = collectPaths(args._ as string[]);
     if (!resume && !paths.length) throw new Error("give files or folders (aa run <paths…>), or --resume <job folder>");
-    const config = resolveModelConfig(process.env, configFile());
-    const plannerProfile = profileFor(describeRoleModel(config.models.planner));
-    const model = createModelClient(config, {
-      env: process.env,
-      onCall: logCall,
-      ...(process.env.AA_MODEL_CACHE ? { cache: fileCache(process.env.AA_MODEL_CACHE) } : {}),
-    });
-    const embedder = pickEmbedder(args.embedder, config.models.embedder.model, modelsDir());
+    const rt = runtime(args.embedder);
+    await rt.preflight();
     const dir =
       resume ??
       args.dir ??
       join(
-        "data",
-        "jobs",
+        jobsRoot(),
         new Date()
           .toISOString()
           .replace(/[-:.TZ]/g, "")
           .slice(0, 14),
       );
-    process.exitCode = await runCommand(
-      {
-        dir,
-        files: paths.map((p) => ({ name: basename(p), bytes: new Uint8Array(readFileSync(p)) })),
-        ...(resume
-          ? {}
-          : {
-              options: {
-                today: todayOf(args.today),
-                ...(args.currency ? { currency: args.currency.toUpperCase() } : {}),
-                ...(args.objective ? { objective: args.objective } : {}),
-                // --small-model, or the planner model's profile (models §4, agent-and-verifier §8).
-                ...(args["small-model"] || plannerProfile?.smallModel ? { smallModel: true } : {}),
-                ...(args.web ? { web: true } : {}),
-              },
-            }),
-      },
-      {
-        model,
-        embedder,
-        // The web lane uses the self-hosted SearXNG (docker compose --profile web up -d searxng).
-        ...(args.web ? { web: { provider: searxng() } } : {}),
-        engine: {
-          version: ENGINE_VERSION,
-          models: (["planner", "extractor", "judge"] as const).map((role) => ({
-            role,
-            provider: config.models[role].provider,
-            model: config.models[role].model,
-          })),
+    const files = paths.map((p) => ({ name: basename(p), bytes: new Uint8Array(readFileSync(p)) }));
+    // Held like any job's, so `aa jobs rm` or a server can't remove or rerun the folder under this run.
+    mkdirSync(dir, { recursive: true });
+    const release = acquireLock(dir);
+    if (!release) throw new ManagerError("BUSY", `another process is running the job in ${dir}`);
+    try {
+      process.exitCode = await runCommand(
+        {
+          dir,
+          files,
+          ...(resume
+            ? {}
+            : {
+                options: {
+                  today: todayOf(args.today),
+                  ...(args.currency ? { currency: args.currency.toUpperCase() } : {}),
+                  ...(args.objective ? { objective: args.objective } : {}),
+                  // --small-model, or the planner model's profile (models §4, agent-and-verifier §8).
+                  ...(args["small-model"] || rt.smallModel ? { smallModel: true } : {}),
+                  ...(args.web ? { web: true } : {}),
+                },
+              }),
         },
-        ...(args.log ? { log: createLogger(jsonLines((l) => process.stderr.write(l))) } : {}),
-        out: (l) => process.stdout.write(`${l}\n`),
-        // The resume hint must keep the embedder the job was indexed with.
-        resumeFlags: [...(args.embedder ? ["--embedder", args.embedder] : []), ...(args.web ? ["--web"] : [])],
-      },
-    );
+        {
+          ...rt.deps({ today: todayOf(args.today), ...(args.web ? { web: true } : {}) }, Boolean(args.log)),
+          out: print,
+          // The resume hint must keep the embedder the job was indexed with.
+          resumeFlags: [...(args.embedder ? ["--embedder", args.embedder] : []), ...(args.web ? ["--web"] : [])],
+        },
+      );
+    } finally {
+      release();
+    }
   },
 });
 
 export const main = defineCommand({
-  meta: { name: "aa", description: "agentic-analytics: files in, verified report out" },
+  meta: { name: "aa", version: ENGINE_VERSION, description: "agentic-analytics: files in, verified report out" },
   subCommands: { analyze, ask, explain, serve: serveCmd, mcp, jobs, eval: evalCmd, doctor, metrics, run, usage },
 });
 
-await runMain(main);
+const raw = process.argv.slice(2);
+// Help and version are citty's; everything else is checked and run here, so a mistake prints one line, not a stack.
+if (raw.includes("--help") || raw.includes("-h") || (raw.length === 1 && raw[0] === "--version")) await runMain(main);
+else {
+  const fail = (line: string) => {
+    process.stderr.write(`aa: ${line}\n`);
+    process.exitCode = 1;
+  };
+  const problem = argsProblem(main as CommandShape, raw);
+  if (problem) fail(problem);
+  else
+    await runCommand_(main, { rawArgs: raw }).catch((err: unknown) => {
+      fail(errorLine(err));
+      if (process.env.AA_DEBUG && err instanceof Error) process.stderr.write(`${err.stack}\n`);
+    });
+}

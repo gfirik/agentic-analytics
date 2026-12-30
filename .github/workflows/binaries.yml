@@ -11,6 +11,8 @@ on:
       - apps/cli/src/standalone.ts
       - evals/runner/**
       - apps/cli/src/main.ts
+      - apps/cli/src/eval-command.ts
+      - apps/cli/src/runtime.ts
       - .github/workflows/binaries.yml
       - .github/workflows/release.yml
       - package.json
@@ -35,8 +37,8 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
@@ -58,7 +60,7 @@ jobs:
           ls eval-results/*.json
           test -f eval-results/RESULTS.md
           test ! -f RESULTS.md
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.name }}
           path: |

@@ -2,10 +2,10 @@
 // recommendations, and report.html. The bot calls the API with auto_confirm=true, so metrics are assumed and the
 // reply says so; one status message is edited as stages pass. Long polling by default: no public URL needed.
 import { reportSummaryText } from "@agentic-analytics/report";
-import type { Stage } from "@agentic-analytics/schema";
+import { STAGE_NAMES } from "@agentic-analytics/schema/stages";
 import { Bot, type Context, InputFile } from "grammy";
 import type { UserFromGetMe } from "grammy/types";
-import type { ApiClient } from "./client.ts";
+import { type ApiClient, ApiError } from "./client.ts";
 
 export interface BotOptions {
   /** Downloads a Telegram file by its `file_path` (default: the Bot API file URL). */
@@ -35,21 +35,6 @@ export type AaBot = Bot & { idle(): Promise<void> };
 
 /** The API's limit on an objective (apps/server: `objective` max 500). */
 const MAX_QUESTION = 500;
-
-const STAGE_WORDS: Partial<Record<Stage, string>> = {
-  INGEST: "Reading files",
-  PROFILE: "Profiling tables",
-  METRICS_DRAFT: "Drafting metrics",
-  MEASURE: "Measuring",
-  DETECT: "Finding changes",
-  DECOMPOSE: "Breaking changes down",
-  INDEX_DOCS: "Reading documents",
-  WEB_CONTEXT: "Preparing web search",
-  EXPLAIN: "Explaining the changes",
-  DECIDE: "Choosing actions",
-  VERIFY: "Verifying every number",
-  RENDER: "Writing the report",
-};
 
 const HELP =
   "Send me your business files (Excel, CSV, PDF, Word, email), then a message with your question or /analyze. I reply with what changed, why, and what to do, plus the full report. Metric definitions are assumed; the report lists them.";
@@ -95,7 +80,7 @@ export function createBot(token: string, api: ApiClient, o: BotOptions = {}): Aa
     try {
       const jobId = await api.createJob(files, { auto_confirm: true, ...(question ? { objective: question } : {}) });
       const last = await api.follow(jobId, async (e) => {
-        if (e.type === "stage_started" && STAGE_WORDS[e.stage]) await show(`${STAGE_WORDS[e.stage]}…`);
+        if (e.type === "stage_started") await show(`${STAGE_NAMES[e.stage]}…`);
       });
       if (last?.type !== "done") {
         // The code only: an error message can name files, paths or provider details meant for the owner's log.
@@ -111,7 +96,9 @@ export function createBot(token: string, api: ApiClient, o: BotOptions = {}): Aa
       await ctx.replyWithDocument(new InputFile(new TextEncoder().encode(html), "report.html"), { caption: `Full report · job ${jobId}` });
     } catch (err) {
       o.onError?.(err);
-      await show("Something went wrong (details are in the bot's log).");
+      // "No model" says what to fix and names no file or key; every other error stays in the log.
+      const fix = err instanceof ApiError && err.code === "NO_MODEL" ? err.message : undefined;
+      await show(fix ?? "Something went wrong (details are in the bot's log).");
     }
   };
 

@@ -3,10 +3,10 @@
 //   and mean facts; a different flag is a mismatch, an engine bug like any other V2 mismatch.
 // - V1 holds "Analyses not run" to the rule of every report text: its reason carries no number, so an entry with a free
 //   numeral (or a placeholder) is dropped and listed.
-import { materiality } from "@agentic-analytics/analysis";
+import { materiality, relativeChangePct } from "@agentic-analytics/analysis";
 import { type Fact, findFreeNumerals, type NotRun, placeholders, type Report } from "@agentic-analytics/schema";
+import type { CheckRow } from "./check-row.ts";
 import { VerifyError } from "./recompute.ts";
-import type { CheckRow } from "./verify.ts";
 
 export interface MaterialCheck {
   readonly metric: string;
@@ -22,8 +22,13 @@ export function recheckMaterial(scorecard: Report["scorecard"], facts: ReadonlyM
   return (scorecard?.rows ?? []).map((r) => {
     const band = r.materiality_inputs?.band;
     let computed: boolean | null = null;
-    if (!("na" in r.vs_base) && band !== undefined && r.materiality_inputs)
-      computed = materiality(value(r.vs_base.change), value(r.vs_base.change_pct), value(band), value(r.materiality_inputs.mean)).material;
+    if (!("na" in r.vs_base) && band !== undefined && r.materiality_inputs) {
+      const change = value(r.vs_base.change);
+      // No change % on a negative base (§12): the change is read against the size of the base.
+      const base = value(facts.get(r.vs_base.change)?.computation.inputs?.[1]);
+      const pct = r.vs_base.change_pct === undefined ? relativeChangePct(change, base) : value(r.vs_base.change_pct);
+      computed = materiality(change, pct, value(band), value(r.materiality_inputs.mean)).material;
+    }
     return {
       metric: r.metric_id,
       stored: r.material,

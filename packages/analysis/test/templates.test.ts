@@ -251,11 +251,10 @@ describe("new/lost and mix shift", () => {
 });
 
 describe("ratio_shift.v1 and benchmark_gap.v1", () => {
-  it("uses a two-proportion test when counts are known", () => {
-    const i = ratioShift(REFUND_RATE, { before: { num: 12, den: 1000 }, after: { num: 34, den: 1000 } });
-    // z = 3.2817 → p = 0.00103 (see stats tests)
-    expect(calc(i as Insight, "p_value")).toBeCloseTo(0.00103, 4);
-    expect([i?.material, i?.confidence, i?.details.test]).toEqual([true, "high", "two_proportion_z"]);
+  it("tests a rate against the noise band", () => {
+    const i = ratioShift(REFUND_RATE);
+    expect(calc(i as Insight, "change")).toBeCloseTo(0.5, 12); // 3.4 − 2.9
+    expect([i?.template, i?.details.test]).toEqual(["ratio_shift.v1", "noise_band"]);
   });
 
   it("measures the gap to an external range and labels it external", () => {

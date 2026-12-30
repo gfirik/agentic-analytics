@@ -715,6 +715,29 @@
               ]
             }
           },
+          "drivers_total": {
+            "type": "string",
+            "minLength": 1
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "period": {
+                  "type": "string"
+                },
+                "fact": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "period",
+                "fact"
+              ]
+            }
+          },
           "method": {
             "type": "string"
           },
@@ -1233,7 +1256,6 @@
                     }
                   },
                   "required": [
-                    "letter",
                     "name"
                   ]
                 }
@@ -1666,6 +1688,25 @@
                 "required": [
                   "mean"
                 ]
+              },
+              "series": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "period": {
+                      "type": "string"
+                    },
+                    "fact": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "period",
+                    "fact"
+                  ]
+                }
               }
             },
             "required": [

@@ -84,6 +84,38 @@ describe("JobManager", () => {
     await expect(manager.explain(id, "N999999")).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
+  it("lists a finished job from its status alone, and an older status.json from its report", async () => {
+    const dir = join(root, id);
+    const status = join(dir, "status.json");
+    const report = join(dir, "report.json");
+    const names = readdirSync(join(dir, "input")).sort();
+    const [listed] = await manager.list();
+    expect(listed?.files).toEqual(names);
+    expect(listed?.headline).toBeTruthy();
+    expect(listed?.headline).not.toMatch(/\{\{N\d+\}\}/);
+    // A status is not a listing: it carries neither field.
+    expect(await manager.status(id)).not.toHaveProperty("headline");
+    expect(await manager.status(id)).not.toHaveProperty("files");
+
+    const written = readFileSync(report);
+    rmSync(report);
+    try {
+      expect((await manager.list())[0]).toEqual(listed);
+    } finally {
+      writeFileSync(report, written);
+    }
+
+    // A job finished by an earlier version has neither field in its status.
+    const saved = readFileSync(status, "utf8");
+    const { files: _files, headline: _headline, ...old } = JSON.parse(saved) as JobStatus;
+    writeFileSync(status, JSON.stringify(old));
+    try {
+      expect((await manager.list())[0]).toEqual(listed);
+    } finally {
+      writeFileSync(status, saved);
+    }
+  });
+
   it("keeps every uploaded file (no overwrite, no '..'), and one broken job doesn't stall the queue", async () => {
     const m = new JobManager({
       root: join(root, "edge"),
@@ -246,8 +278,9 @@ describe("JobManager: status files and upload names", () => {
     await m.wait("torn");
     writeFileSync(join(m.root, "torn", "status.json"), '{"job_id": "torn", "sta');
     const list = await m.list();
-    expect(list.map((s) => s.job_id)).toEqual(["good", "torn"]);
-    expect(list[1]).toMatchObject({ status: "failed", error: { code: "UNREADABLE_STATUS" } });
+    // Newest first (it was by id before); "torn" falls back to its file time, which is later than any job time.
+    expect(list.map((s) => s.job_id)).toEqual(["torn", "good"]);
+    expect(list[0]).toMatchObject({ status: "failed", error: { code: "UNREADABLE_STATUS" } });
     // A resume writes a whole status again.
     await m.resume("torn");
     await m.wait("torn");

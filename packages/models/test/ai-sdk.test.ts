@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createModelClient, ModelError, resolveModelConfig } from "../src/index.ts";
 
-type Reply = { content?: string; tool_calls?: { id: string; name: string; arguments: string }[] };
+type Reply = { content?: string; finish?: string; tool_calls?: { id: string; name: string; arguments: string }[] };
 
 function stubFetch(replies: Reply[], seen: { url: string; auth: string | null; body: Record<string, unknown> }[]): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
@@ -32,7 +32,7 @@ function stubFetch(replies: Reply[], seen: { url: string; auth: string | null; b
       object: "chat.completion",
       created: 0,
       model: "stub",
-      choices: [{ index: 0, message, finish_reason: r.tool_calls ? "tool_calls" : "stop" }],
+      choices: [{ index: 0, message, finish_reason: r.finish ?? (r.tool_calls ? "tool_calls" : "stop") }],
       usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 },
     });
   }) as typeof fetch;
@@ -223,5 +223,29 @@ describe("AI SDK model client (stubbed transport)", () => {
     const client = createModelClient(resolveModelConfig(env, file), { env, fetch: stubFetch([{ content: '{"ok":true}' }], seen) });
     await client.generateObject({ role: "planner", schema: z.object({ ok: z.boolean() }), system: "s", prompt: "p" });
     expect((seen[0]?.body.response_format as { type: string } | undefined)?.type).toBe("json_schema");
+  });
+});
+
+describe("tolerant JSON (models §5)", () => {
+  const ask = async (replies: Reply[]) => {
+    const seen: { url: string; auth: string | null; body: Record<string, unknown> }[] = [];
+    const client = createModelClient(resolveModelConfig({}), { env: {}, fetch: stubFetch(replies, seen) });
+    const res = await client.generateObject({ role: "planner", schema: z.object({ reply: z.string() }), system: "s", prompt: "p" });
+    return { reply: res.object.reply, calls: seen.length };
+  };
+
+  it("reads JSON in one code fence or after a leading think block, without a retry", async () => {
+    for (const content of [
+      '```json\n{"reply":"OK"}\n```',
+      '```\n{"reply":"OK"}\n```',
+      '<think>the user wants {braces}</think>\n{"reply":"OK"}',
+      '<think>hm</think>\n```json\n{"reply":"OK"}\n```',
+    ])
+      expect(await ask([{ content }]), content).toEqual({ reply: "OK", calls: 1 });
+  });
+
+  it("retries an empty answer and one cut off at the length limit", async () => {
+    for (const first of [{ content: "", finish: "length" }, { content: "" }, { content: '{"reply":"O', finish: "length" }])
+      expect(await ask([first, { content: '{"reply":"OK"}' }]), JSON.stringify(first)).toEqual({ reply: "OK", calls: 2 });
   });
 });

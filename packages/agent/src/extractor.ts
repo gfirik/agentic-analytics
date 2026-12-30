@@ -49,8 +49,6 @@ export interface ExtractResult {
   readonly extracts: Extract[];
   /** Source ids quarantined for suspicious instructions (their extracts are stored, flagged, and excluded). */
   readonly quarantined: string[];
-  /** Quotes the model returned that are not in the excerpt. */
-  readonly droppedQuotes: number;
 }
 
 async function nextExtract(ws: Workspace): Promise<number> {
@@ -64,13 +62,16 @@ export async function extractFromHits(
   model: ModelClient,
   hits: readonly SearchHit[],
   task: string,
-  options: { readonly external?: boolean } = {},
+  options: {
+    readonly external?: boolean;
+    /** The job's reading of each chunk for each task, so the same question about the same text is asked once. */
+    readonly read?: Map<string, ExtractOutput>;
+  } = {},
 ): Promise<ExtractResult> {
   const kept: { e: Extract; source: string }[] = [];
   // Quarantine is per source (security §3): one injected chunk excludes every extract of its document, in this
   // call and in earlier or later ones.
   const quarantined = new Set(await quarantinedSources(ws));
-  let droppedQuotes = 0;
   let n = await nextExtract(ws);
   for (const hit of hits) {
     // A source already quarantined is never read by a model again.
@@ -80,13 +81,18 @@ export async function extractFromHits(
       await quarantine(ws, hit.source_id, "text addressed to a model", "screen");
       continue;
     }
-    const { object } = await model.generateObject({
-      role: "extractor",
-      schema: ExtractOutput,
-      system: renderPrompt("extract", { task }),
-      // The data can't close its own block: a literal "</document>" in the text is neutralised.
-      prompt: `<document source="${hit.file.replace(/["<>]/g, "_")}">\n${hit.text.replace(/<\/?document/gi, "‹document")}\n</document>`,
-    });
+    const key = JSON.stringify([hit.chunk_id, task]);
+    const known = options.read?.get(key);
+    const { object } = known
+      ? { object: known }
+      : await model.generateObject({
+          role: "extractor",
+          schema: ExtractOutput,
+          system: renderPrompt("extract", { task }),
+          // The data can't close its own block: a literal "</document>" in the text is neutralised.
+          prompt: `<document source="${hit.file.replace(/["<>]/g, "_")}">\n${hit.text.replace(/<\/?document/gi, "‹document")}\n</document>`,
+        });
+    options.read?.set(key, object);
     const items = [
       ...object.events.map((e) => ({ kind: "event" as const, text: e.what, quote: e.quote, date: e.date, actor: e.actor })),
       ...object.statements.map((s) => ({ kind: "statement" as const, text: s.claim, quote: s.quote, topic: s.topic })),
@@ -105,7 +111,6 @@ export async function extractFromHits(
     for (const item of items) {
       const q = findQuote(hit, item.quote);
       if (!q) {
-        droppedQuotes++;
         continue;
       }
       const e: Extract = {
@@ -140,7 +145,7 @@ export async function extractFromHits(
   }
   const extracts = kept.filter((k) => !quarantined.has(k.source)).map((k) => k.e);
   const touched = new Set(hits.map((h) => h.source_id));
-  return { extracts, quarantined: [...quarantined].filter((s) => touched.has(s)), droppedQuotes };
+  return { extracts, quarantined: [...quarantined].filter((s) => touched.has(s)) };
 }
 
 /** Sources quarantined by the screen or the extractor (security §3). */

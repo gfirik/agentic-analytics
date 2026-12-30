@@ -1,4 +1,5 @@
-// The synonym list (docs/specs/semantics.md §2.3): English, Russian and Uzbek (Latin and Cyrillic), matched after the
+// The synonym list (docs/specs/semantics.md §2.3): English, Russian and Uzbek (Latin and Cyrillic), and the common
+// words of seven more languages, matched after the
 // header normalization of header.ts. A synonym is a phrase; the name signal decides how a header relates to it
 // (the whole header, its last words, or a word inside it).
 import { headerTokens } from "./header.ts";
@@ -21,6 +22,8 @@ const LIST: Partial<Record<Role, readonly string[]>> = {
     "дата заказа",
     "дата операции",
     "дата документа",
+    "дата отгрузки",
+    "дата реализации",
     "sana",
     "sotuv sanasi",
     "buyurtma sanasi",
@@ -55,6 +58,9 @@ const LIST: Partial<Record<Role, readonly string[]>> = {
     "клиент",
     "покупатель",
     "контрагент",
+    "торговая точка",
+    "заказчик",
+    "mijoz nomi",
     "mijoz",
     "xaridor",
   ],
@@ -69,6 +75,7 @@ const LIST: Partial<Record<Role, readonly string[]>> = {
     "товар",
     "наименование",
     "номенклатура",
+    "наименование товара",
     "mahsulot",
     "tovar",
   ],
@@ -132,9 +139,27 @@ const LIST: Partial<Record<Role, readonly string[]>> = {
     "summa",
     "tushum",
     "savdo",
+    "сумма реализации",
+    "сумма продажи",
+    "сумма продаж",
+    "сумма отгрузки",
+    "сумма заказа",
+    "сумма документа",
+    "сумма выручки",
+    "стоимость",
+    "стоимость товара",
+    "стоимость продажи",
+    "стоимость реализации",
+    "общая стоимость",
+    "продажи",
+    "реализация",
+    "выручка от реализации",
+    "sotuv summasi",
+    "savdo summasi",
+    "sotuv qiymati",
   ],
   quantity: ["qty", "quantity", "units", "pcs", "pieces", "nights", "кол-во", "количество", "шт", "soni", "miqdori", "dona"],
-  unit_price: ["price", "unit price", "rate", "adr", "selling price", "цена", "цена за ед", "narx", "birlik narxi"],
+  unit_price: ["price", "unit price", "rate", "adr", "selling price", "цена", "цена за ед", "narx", "narxi", "birlik narxi"],
   unit_cost: [
     "cost",
     "unit cost",
@@ -157,9 +182,13 @@ const LIST: Partial<Record<Role, readonly string[]>> = {
     "сумма себестоимости",
     "себестоимость продаж",
     "tannarx summasi",
+    "закупочная стоимость",
+    "стоимость закупки",
+    "сумма закупки",
+    "xarid summasi",
   ],
-  discount: ["discount", "rebate", "markdown", "скидка", "chegirma"],
-  tax: ["tax", "vat", "gst", "налог", "ндс", "soliq", "qqs"],
+  discount: ["discount", "rebate", "markdown", "скидка", "сумма скидки", "chegirma", "chegirma summasi"],
+  tax: ["tax", "vat", "gst", "налог", "ндс", "сумма ндс", "soliq", "qqs", "qqs summasi"],
   refund_amount: ["refund", "refunded", "refund amount", "returns amount", "возврат", "сумма возврата", "qaytarish"],
   paid_amount: ["paid", "paid amount", "payment", "amount paid", "received", "оплачено", "оплата", "tolangan", "to'langan"],
   balance: ["balance", "closing balance", "running balance", "баланс", "saldo"],
@@ -189,6 +218,16 @@ const LIST: Partial<Record<Role, readonly string[]>> = {
     "статус",
     "состояние",
     "holat",
+    // A column that says what kind of document or operation a line is marks returns as surely as a status does.
+    "operation type",
+    "transaction type",
+    "document type",
+    "вид операции",
+    "тип операции",
+    "вид документа",
+    "тип документа",
+    "operatsiya turi",
+    "amaliyot turi",
   ],
   currency: ["currency", "ccy", "curr", "валюта", "valyuta"],
   description: ["notes", "note", "comment", "comments", "memo", "remark", "remarks", "details", "примечание", "комментарий", "izoh"],
@@ -204,9 +243,35 @@ const UZ_CYRILLIC: Partial<Record<Role, readonly string[]>> = {
   quantity: ["сони", "миқдори", "дона"],
   unit_price: ["нарх", "бирлик нархи"],
   unit_cost: ["таннарх"],
-  amount: ["сумма", "тушум", "савдо"],
+  amount: ["сумма", "тушум", "савдо", "сотув суммаси", "савдо суммаси"],
   discount: ["чегирма"],
   status: ["ҳолат"],
+};
+
+/**
+ * Other languages real exports come in: Indonesian, Spanish, Portuguese, French, German, Italian, Turkish. Only words
+ * that mean one thing in all of them and in English: Portuguese "data" (date) is not here, nor Indonesian "jumlah", which heads quantities and line totals alike.
+ */
+const OTHER_LANGUAGES: Partial<Record<Role, string>> = {
+  transaction_date: "tanggal, tgl, tanggal transaksi, fecha, fecha de venta, data da venda, data do pedido, datum, bestelldatum, tarih",
+  period: "bulan, mes, mês, mois, monat, mese",
+  customer: "pelanggan, nama pelanggan, cliente, kunde, müşteri, musteri",
+  product:
+    "produk, nama produk, barang, nama barang, producto, produto, artículo, articulo, produit, produkt, artikel, prodotto, articolo, ürün, urun",
+  product_group: "kategori, categoría, categoria, catégorie, categorie, kategorie, warengruppe",
+  location:
+    "toko, cabang, kota, tienda, sucursal, ciudad, loja, cidade, magasin, ville, filiale, stadt, negozio, mağaza, magaza, şehir, sehir",
+  supplier: "pemasok, proveedor, fornecedor, fournisseur, lieferant, fornitore, tedarikçi, tedarikci",
+  salesperson: "vendedor, vendeur, verkäufer, venditore",
+  amount:
+    "pemasukan, pendapatan, jumlah harga, jumlah bayar, jumlah total, total bayar, precio total, preço total, preco total, prix total, prezzo totale, toplam fiyat, gesamtpreis, penjualan, omzet, total harga, importe, monto, ventas, ingresos, facturación, facturacion, valor, receita, vendas, faturamento, montant, chiffre d'affaires, ventes, umsatz, betrag, erlös, importo, ricavi, fatturato, vendite, tutar, ciro, satış",
+  quantity:
+    "jumlah terjual, jumlah barang, terjual, kuantitas, cantidad, unidades, quantidade, quantité, quantite, menge, anzahl, quantità, quantita, miktar, adet",
+  unit_price:
+    "harga, harga satuan, harga jual, precio, precio unitario, preço, preco, preço unitário, prix, prix unitaire, preis, einzelpreis, stückpreis, prezzo, fiyat, birim fiyat",
+  unit_cost: "harga beli, harga pokok, coste, costo, costo unitario, custo, coût, cout, einkaufspreis, maliyet",
+  discount: "diskon, descuento, desconto, remise, rabatt, sconto, indirim",
+  tax: "pajak, ppn, impuesto, iva, imposto, tva, mwst, steuer, kdv",
 };
 
 /** An id role, and the name role whose words plus an id suffix ("customer" + "id") also name it. */
@@ -232,9 +297,15 @@ export const ID_SUFFIXES: ReadonlySet<string> = new Set([
 export const SYNONYMS: ReadonlyMap<Role, readonly string[]> = new Map(
   (Object.entries(LIST) as [Role, readonly string[]][]).map(([role, phrases]) => [
     role,
-    [...phrases, ...(UZ_CYRILLIC[role] ?? [])].map((p) => headerTokens(p).join(" ")),
+    [...phrases, ...(UZ_CYRILLIC[role] ?? []), ...(OTHER_LANGUAGES[role]?.split(", ") ?? [])].map((p) => headerTokens(p).join(" ")),
   ]),
 );
+
+/**
+ * Words that name money only as the whole header: "Остаточная стоимость", "Стоимость доставки" or "Прошлые продажи"
+ * are not the sale's amount.
+ */
+export const WHOLE_HEADER_ONLY: ReadonlySet<string> = new Set(["стоимость", "продажи", "реализация"]);
 
 /** Every role that has synonyms, in vocabulary order. */
 export const SYNONYM_ROLES: readonly Role[] = [...SYNONYMS.keys()];

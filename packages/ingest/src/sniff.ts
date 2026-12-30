@@ -80,8 +80,13 @@ export function sniff(bytes: Uint8Array, name: string): Sniffed {
   return d ? known("csv") : known("txt");
 }
 
-/** UTF-8 text with no NUL bytes, or undefined for binary content. */
+/**
+ * The text of a file: UTF-16 with a byte order mark, UTF-8, or Windows-1251 whose high bytes read as Cyrillic words.
+ * Undefined for binary content and other encodings.
+ */
 export function decodeText(bytes: Uint8Array): string | undefined {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
   if (bytes.includes(0)) return undefined;
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -90,9 +95,24 @@ export function decodeText(bytes: Uint8Array): string | undefined {
     try {
       return new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, Math.max(0, bytes.length - 3)));
     } catch {
-      return undefined;
+      return decodeCyrillic(bytes);
     }
   }
+}
+
+/**
+ * Windows-1251, only when it can't be something else: the words with non-ASCII letters are wholly Cyrillic (Western
+ * European accents land inside Latin words) and use the common Russian letters as often as real text does (Greek and
+ * other single-byte alphabets don't).
+ */
+function decodeCyrillic(bytes: Uint8Array): string | undefined {
+  const text = new TextDecoder("windows-1251").decode(bytes);
+  const accented = (text.match(/\p{L}+/gu) ?? []).filter((w) => /\P{ASCII}/u.test(w));
+  const cyrillic = accented.filter((w) => /^\p{Script=Cyrillic}+$/u.test(w));
+  const letters = cyrillic.join("");
+  const common = letters.match(/[оеаинтсрвл]/giu)?.length ?? 0;
+  const words = cyrillic.filter((w) => w.length >= 3).length;
+  return words >= 2 && cyrillic.length >= 0.9 * accented.length && common >= 0.45 * letters.length ? text : undefined;
 }
 
 function looksLikeEmail(text: string): boolean {
@@ -101,18 +121,30 @@ function looksLikeEmail(text: string): boolean {
   return headers.length >= 3;
 }
 
-/** The delimiter of a delimited text table: consistent count ≥ 1 on the first non-empty lines. */
+/** Title lines that may stand above a table's header. */
+const MAX_TITLE_LINES = 5;
+
+/**
+ * The delimiter of a delimited text table: the same count ≥ 1 on the first non-empty lines. Up to a few title lines
+ * with fewer of them may stand above.
+ */
 export function delimiterOf(text: string): "," | ";" | "\t" | "|" | undefined {
   const lines = text
     .split(/\r?\n/)
     .filter((l) => l.trim())
-    .slice(0, 10);
+    .slice(0, 10 + MAX_TITLE_LINES);
   if (lines.length < 2) return undefined;
   let best: { d: "," | ";" | "\t" | "|"; n: number } | undefined;
   for (const d of ["\t", ";", ",", "|"] as const) {
     const counts = lines.map((l) => countOutsideQuotes(l, d));
-    const first = counts[0] ?? 0;
-    if (first >= 1 && counts.every((c) => c === first) && (!best || first > best.n)) best = { d, n: first };
+    for (let skip = 0; skip <= MAX_TITLE_LINES; skip++) {
+      const table = counts.slice(skip, skip + 10);
+      const n = table[0] ?? 0;
+      // Below a title, three agreeing lines: two are too easily two sentences.
+      if (n < 1 || table.length < (skip ? 3 : 2) || !table.every((c) => c === n) || !counts.slice(0, skip).every((c) => c < n)) continue;
+      if (!best || n > best.n) best = { d, n };
+      break;
+    }
   }
   return best?.d;
 }

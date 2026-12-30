@@ -1,5 +1,6 @@
 // Intake → per-type parsing → tables, document sections and issues (docs/specs/ingestion-and-profiling.md §1–4).
 // Nothing here is fatal: every failure becomes an issue and the job continues.
+import { cleanText } from "./clean.ts";
 import { delimitedToGrid } from "./csv.ts";
 import type { DoclingClient } from "./docs/docling.ts";
 import { docxBlocks } from "./docs/docx.ts";
@@ -9,7 +10,7 @@ import { type RawSection, sectionsFromBlocks, sectionsFromText } from "./docs/se
 import { IngestError, withTimeout } from "./errors.ts";
 import { readWorkbookGrids } from "./grid.ts";
 import { sha256Hex } from "./hash.ts";
-import { type DetectedTable, detectTables } from "./regions.ts";
+import { type DetectedTable, detectTables, type Grid, hasShortTable } from "./regions.ts";
 import { decodeText, sniff } from "./sniff.ts";
 import type { DocumentMeta, DocumentSection, FileKind, FileRecord, IngestIssue, IngestResult, InputFile, TableRegion } from "./types.ts";
 import { measureZip, ZipError } from "./zip.ts";
@@ -185,6 +186,24 @@ async function parseFile(
   };
   const issue = (i: Omit<IngestIssue, "file" | "file_id">) =>
     out.issues.push({ file: file.name, file_id: fileId, ...i, message: oneLine(i.message) });
+  const noTables = (grids: Grid[], headerFirstRow: boolean, message: string) => {
+    const short = grids.some((g) => hasShortTable(g, { headerFirstRow }));
+    issue(
+      short
+        ? {
+            kind: "no_tables_found",
+            severity: "medium",
+            cause: "too_few_rows",
+            message: `"${cleanText(file.name)}" has too few rows to read as a table: it needs at least 3 data rows under the header`,
+          }
+        : { kind: "no_tables_found", severity: "low", message },
+    );
+  };
+  const textOf = (): string => {
+    const text = decodeText(file.bytes);
+    if (text === undefined) throw new IngestError("UNREADABLE", "the file is not UTF-8, UTF-16 or Windows-1251 text");
+    return cleanText(text);
+  };
 
   switch (kind) {
     case "xlsx":
@@ -201,22 +220,20 @@ async function parseFile(
       }
       const before = out.tables.length;
       for (const g of grids) addTables(detectTables(g));
-      if (out.tables.length === before)
-        issue({ kind: "no_tables_found", severity: "low", message: "no table-shaped region found in any sheet" });
+      if (out.tables.length === before) noTables(grids, false, "no table-shaped region found in any sheet");
       return;
     }
     case "csv":
     case "tsv": {
-      const text = decodeText(file.bytes);
-      if (text === undefined) throw new IngestError("UNREADABLE", "the file is not valid UTF-8 text");
+      const grid = delimitedToGrid(textOf(), kind === "tsv" ? "\t" : undefined);
       const before = out.tables.length;
-      addTables(detectTables(delimitedToGrid(text, kind === "tsv" ? "\t" : undefined), { headerFirstRow: true }));
+      addTables(detectTables(grid, { headerFirstRow: true }));
       // Like spreadsheets: a file with no table (e.g. fewer than three data rows) is reported, not silently dropped.
-      if (out.tables.length === before) issue({ kind: "no_tables_found", severity: "low", message: "no table-shaped region found" });
+      if (out.tables.length === before) noTables([grid], true, "no table-shaped region found");
       return;
     }
     case "pdf": {
-      let pages = await pdfPages(file.bytes);
+      let pages = (await pdfPages(file.bytes)).map(cleanText);
       let via: DocumentMeta["via"] = "unpdf";
       if (!hasTextLayer(pages)) {
         if (!options.docling) {
@@ -228,7 +245,7 @@ async function parseFile(
           out.documents_meta.push({ file_id: fileId, kind: "pdf", pages: pages.length, texts: pages, via });
           return;
         }
-        pages = await options.docling.convertPdf(file.bytes, file.name, signal);
+        pages = (await options.docling.convertPdf(file.bytes, file.name, signal)).map(cleanText);
         via = "docling";
       }
       out.documents_meta.push({ file_id: fileId, kind: "pdf", pages: pages.length, texts: pages, via });
@@ -263,8 +280,7 @@ async function parseFile(
     }
     case "txt":
     case "md": {
-      const text = decodeText(file.bytes);
-      if (text === undefined) throw new IngestError("UNREADABLE", "the file is not valid UTF-8 text");
+      const text = textOf();
       out.documents_meta.push({ file_id: fileId, kind, texts: [text], via: "text" });
       addSections(kind, sectionsFromText(text, kind === "md"));
       return;

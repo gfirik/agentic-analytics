@@ -2,7 +2,7 @@
 // shipped, so a note DECIDE set can never survive next to a recommendation, with no findings, or with no numbers.
 import type { Report } from "@agentic-analytics/schema";
 import { describe, expect, it } from "vitest";
-import { noteAfterVerify } from "../src/verify.ts";
+import { noteAfterVerify } from "../src/cascade.ts";
 
 const draft = (o: { recs?: number; note?: Report["recommendations_note"]; noNumbers?: boolean }): Report =>
   ({

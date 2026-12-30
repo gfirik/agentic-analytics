@@ -40,6 +40,7 @@ EXPLAIN and DECIDE.
   - Without a budget, the request is byte for byte the untrimmed one.
   - `test/fixtures/printing-shop-v1-decide.json` is a real request that a provider refused at 7,804 tokens.
 - **`noNumbersReason`, `noNumbersHeadline`**: when no metric was computed, the reason (`files_rejected`, `no_table`, `headers_not_recognised`) and the code-written headline; `buildDraft` takes it as `noNumbers` and sets `summary.no_numbers`.
+- **`codeTitle`, `NEUTRAL_TITLE`, `GRADE_RANK`**: the title code writes from what was measured, the one it falls back to, and the grade order, shared with the verifier. A failed model step in EXPLAIN, the headline or DECIDE is reported (warnings, `recommendations_note`) and does not fail the job.
 - **`writeHeadline`, `buildDraft`**: the headline and the report v1 draft. With `semantics` (from the profile) the draft also carries `roles`, `table_kinds` and `business_model`, their measurements as SQL facts and the business model as an assumption; a quarantined table and a column whose name addresses a model are left out.
   - Every fact referenced is included, with its inputs.
   - Quality issues and open questions are worded without numerals.

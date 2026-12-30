@@ -6,7 +6,7 @@ import { loadCatalog, salesKpiPack, validateMetrics } from "@agentic-analytics/m
 import { profileJob } from "@agentic-analytics/profile";
 import { Workspace } from "@agentic-analytics/store";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type AnalysisResult, analyzeJob } from "../src/index.ts";
+import { type AnalysisResult, analyzeJob } from "../src/runner.ts";
 
 const months = ["01", "02", "03", "04", "05", "06", "07", "08"];
 // Revenue 100 per store per month; costs 80 a month, then 140 in August: net = revenue − costs goes 120 → 60.

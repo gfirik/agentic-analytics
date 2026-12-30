@@ -11,7 +11,8 @@ import { hashEmbedder } from "@agentic-analytics/retrieval";
 import type { JobEvent, Report } from "@agentic-analytics/schema";
 import { sql, Workspace } from "@agentic-analytics/store";
 import { afterAll, describe, expect, it } from "vitest";
-import { EventBus, runJob } from "../src/index.ts";
+import { EventBus } from "../src/events.ts";
+import { runJob } from "../src/index.ts";
 import { coffeePlanner } from "../testing/coffee-planner.ts";
 
 const dirs: string[] = [];

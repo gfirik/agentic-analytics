@@ -12,6 +12,7 @@ import {
   sheetNotRun,
   sheetScorecard,
 } from "./sections.ts";
+import { literalBraces } from "./text-rules.ts";
 import { withheld, withheldKeys, withheldMember } from "./withhold.ts";
 
 export interface SheetFact {
@@ -19,6 +20,24 @@ export interface SheetFact {
   readonly value: number;
   readonly unit: string;
   readonly label: string;
+}
+
+/** Quality issues a prompt lists. Twenty-one files of one business held 1,873: more than a free tier takes in a minute. */
+const MAX_ISSUES = 20;
+
+/** The most severe issues, a kind's first one before its second. */
+function shownIssues(all: readonly { id: string; kind: string; severity: string }[]): { id: string; kind: string; severity: string }[] {
+  const seen = new Map<string, number>();
+  const weight = (s: string) => ["high", "medium", "low"].indexOf(s);
+  return all
+    .map(({ id, kind, severity }) => {
+      const nth = seen.get(kind) ?? 0;
+      seen.set(kind, nth + 1);
+      return { nth, q: { id, kind, severity } };
+    })
+    .sort((a, b) => Math.min(a.nth, 1) - Math.min(b.nth, 1) || weight(a.q.severity) - weight(b.q.severity))
+    .slice(0, MAX_ISSUES)
+    .map((x) => x.q);
 }
 
 export interface FactSheet {
@@ -52,7 +71,8 @@ export function sheetFact(f: Fact): SheetFact {
     id: f.id,
     value: round(f.value),
     unit: f.unit === "currency" && (f.currency || f.scale) ? [f.scale, f.currency].filter(Boolean).join(" ") : f.unit,
-    label: withheld(f.label),
+    // Braces in a cell must not read as a placeholder if the model copies the name.
+    label: literalBraces(withheld(f.label)),
   };
 }
 
@@ -109,7 +129,7 @@ export function buildFactSheet(input: {
         dimension: withheld(d.dimension),
         facts: withheldKeys(pick(d.facts)),
       })),
-    quality: input.quality.map((q) => ({ id: q.id, kind: q.kind, severity: q.severity })),
+    quality: shownIssues(input.quality),
     ...(sec?.scorecard ? { scorecard: sheetScorecard(sec.scorecard, input.facts) } : {}),
     ...(sec?.concentration?.length
       ? { concentration: sheetConcentration(sec.concentration, input.facts, sec.scorecard?.period ?? input.period.to) }

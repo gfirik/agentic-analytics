@@ -8,8 +8,8 @@ import { fallbackMetrics, loadCatalog, validateMetrics } from "@agentic-analytic
 import { profileJob } from "@agentic-analytics/profile";
 import { sql, Workspace } from "@agentic-analytics/store";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { type AnalysisResult, analyzeJob } from "../src/index.ts";
 import { flaggedPeriods } from "../src/quality-guard.ts";
+import { type AnalysisResult, analyzeJob } from "../src/runner.ts";
 
 const dir = join(import.meta.dirname, "..", "..", "..", "evals/datasets/coffee-roaster-v1/files");
 let ws: Workspace;

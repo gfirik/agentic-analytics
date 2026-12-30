@@ -309,7 +309,7 @@ export async function runSuite(o: RunOptions): Promise<SuiteResult> {
     try {
       const out = await runJob(
         { dir, jobId: ds.id, files: Object.entries(ds.files).map(([name, bytes]) => ({ name, bytes })), options },
-        { model, embedder: o.embedder },
+        { model, embedder: o.embedder, strictModel: true },
       );
       score = scoreReport(out.report, ds.answers, { seconds: (Date.now() - started) / 1000, tokens });
       if (o.keepReports) {

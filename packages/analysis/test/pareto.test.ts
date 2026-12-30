@@ -1,18 +1,10 @@
 // Pareto classes, top-N shares, the HHI and the windows they run over, with the hand computations of
 // docs/specs/analysis-library.md §11 (the same figures PR 9's V2 and pipeline tests use).
 import { describe, expect, it } from "vitest";
-import {
-  allStats,
-  classes,
-  concentrationTrend,
-  curve,
-  type Member,
-  mannKendall,
-  statValue,
-  theilSen,
-  trailingWindows,
-} from "../src/index.ts";
-import { calendarYear, completeYears, shiftPeriod } from "../src/windows.ts";
+import { concentrationTrend } from "../src/concentration-templates.ts";
+import { allStats, classes, curve, type Member, statValue } from "../src/pareto.ts";
+import { mannKendall, theilSen } from "../src/stats.ts";
+import { calendarYear, completeYears, shiftPeriod, trailingWindows } from "../src/windows.ts";
 
 const members = (...totals: number[]): Member[] => totals.map((total, i) => ({ key: `m${i + 1}`, total }));
 

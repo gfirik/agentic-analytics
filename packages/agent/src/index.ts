@@ -77,6 +77,8 @@ export {
 } from "./sections.ts";
 export { businessModelAffects, type SemanticsInput } from "./semantics.ts";
 export { type NoNumbersInput, type NoNumbersReason, noNumbersHeadline, noNumbersInput, noNumbersReason, writeHeadline } from "./summary.ts";
+export { flat, GRADE_RANK } from "./text-rules.ts";
+export { codeTitle, labelMember, labelPeriod, NEUTRAL_TITLE } from "./titles.ts";
 export { Budget, buildTools, type OpenQuestionDraft, type ToolContext } from "./tools.ts";
 export { privateTerms, searchAndStore, type WebLane } from "./web.ts";
 export { WITHHELD, withheld, withheldKeys, withheldMember } from "./withhold.ts";

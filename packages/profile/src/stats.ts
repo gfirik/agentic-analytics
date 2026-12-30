@@ -13,6 +13,7 @@ import {
   topValues,
 } from "./profile.sql.ts";
 
+const MAX_LISTED_VALUES = 100;
 const NUMERIC = new Set(["integer", "decimal", "currency", "percent"]);
 
 export interface ColumnProfile {
@@ -26,6 +27,8 @@ export interface ColumnProfile {
   readonly min_value: string | null;
   readonly max_value: string | null;
   readonly top_values: { value: string; n: number }[];
+  /** Every value of a category column with few of them: a mark ("Return") may sit outside the top ones. */
+  readonly values?: string[];
   readonly median?: number;
   readonly mad?: number;
   readonly outlier_rows: number[];
@@ -67,6 +70,11 @@ export async function profileTable(
       columnStats(name, c.name),
     );
     const top = await ws.all<{ value: string; n: number }>(topValues(name, c.name));
+    const distinct = s?.distinct_count ?? 0;
+    const values =
+      c.type === "category" && distinct > top.length && distinct <= MAX_LISTED_VALUES
+        ? (await ws.all<{ value: string }>(topValues(name, c.name, MAX_LISTED_VALUES))).map((v) => v.value)
+        : undefined;
     let center: { median: number | null; mad: number | null } | undefined;
     let outliers: number[] = [];
     if (NUMERIC.has(c.type)) {
@@ -87,6 +95,7 @@ export async function profileTable(
       min_value: s?.min_value ?? null,
       max_value: s?.max_value ?? null,
       top_values: top,
+      ...(values ? { values } : {}),
       ...(center?.median !== null && center?.median !== undefined ? { median: center.median } : {}),
       ...(center?.mad !== null && center?.mad !== undefined ? { mad: center.mad } : {}),
       outlier_rows: outliers,

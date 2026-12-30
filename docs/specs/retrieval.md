@@ -20,7 +20,7 @@ Retrieval covers documents and emails only. Tables are never retrieved as text: 
 
 1. The agent issues a query plus optional filters (source, date range) through the `search_documents` tool.
 2. BM25 top 50 and vector top 50 are fused with Reciprocal Rank Fusion (k = 60).
-3. The top 30 fused results are reranked with `bge-reranker-v2-m3` (ONNX via `@huggingface/transformers`, CPU; default `onnx-community/bge-reranker-v2-m3-ONNX`), keeping the top 8. If the reranker isn't available, keep the fused order and set `degraded: rerank`.
+3. The top 30 fused results are reranked with `bge-reranker-v2-m3` (ONNX via `@huggingface/transformers`, CPU; default `onnx-community/bge-reranker-v2-m3-ONNX`), keeping the top 8. If the reranker isn't available, keep the fused order and set `degraded: rerank`. In v0.x no app passes a reranker (`aa`, the server and the bot use the fused order, so every search reports `degraded: rerank`); only the retrieval evaluation builds one.
 4. Results go to the **quarantined extractor**, never straight to the planner (see specs/security.md). A source in the `quarantine` table is never returned: the search filter excludes it at query time.
 
 ## 4. Citations

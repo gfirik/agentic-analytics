@@ -4,12 +4,11 @@
 // - Cascade: a finding with no claims left is dropped, a recommendation without a surviving finding is dropped.
 // - Every check is a row in the `verification` table; drops and downgrades are listed in the report.
 
-import { data, renderPrompt, statesDecemberStep } from "@agentic-analytics/agent";
+import { codeTitle, data, flat, GRADE_RANK, NEUTRAL_TITLE, q, renderPrompt } from "@agentic-analytics/agent";
 import { externalFacts, readFacts } from "@agentic-analytics/analysis";
-import { type Catalog, compileMetric, compileMetricRows, type Grain, marginTerms, runMetric } from "@agentic-analytics/metrics";
+import { type Catalog, compileMetric, type Grain } from "@agentic-analytics/metrics";
 import { type ModelClient, ModelError } from "@agentic-analytics/models";
 import {
-  type Assumption,
   type Claim,
   checkReportIntegrity,
   type Fact,
@@ -18,18 +17,25 @@ import {
   type MetricDef,
   periodYears,
   placeholders,
+  QUOTED,
   type Recommendation,
   type Report,
   screen,
 } from "@agentic-analytics/schema";
-import { ident, sql, tableName, type Workspace } from "@agentic-analytics/store";
+import { sql, type Workspace } from "@agentic-analytics/store";
 import { z } from "zod";
+import { liveAssumptions, noteAfterVerify, withoutLostCaveats } from "./cascade.ts";
 import { isCausal, rewriteCorrelational } from "./causal.ts";
-import { dataNames, parseMeasured, quotedSpans } from "./labels.ts";
+import type { CheckRow } from "./check-row.ts";
+import { FALL_BY } from "./directions.ts";
+import { checkFactRows, rederive } from "./fact-checks.ts";
+import { dataNames, parseMeasured, quotedSpans, withoutDimension } from "./labels.ts";
 import { lexiconProblem } from "./lexicon.ts";
 import { costRoleMetrics, marginClaimProblem, marginFactProblem } from "./margin-check.ts";
-import { type Recomputed, recomputeFacts, same, VerifyError } from "./recompute.ts";
+import { meaningProblem, numberWord, plainNames, statesNumber, withoutNames } from "./meaning.ts";
+import { queryOf, type Recomputed, recomputeFacts, VerifyError } from "./recompute.ts";
 import { checkNotRun, verifyMaterial } from "./sections-check.ts";
+import { titleProblem } from "./title-check.ts";
 
 export interface VerifyContext {
   readonly ws: Workspace;
@@ -40,24 +46,17 @@ export interface VerifyContext {
   readonly periodEnd: string;
   /** The judge role (V5 entailment); without it the judge step is skipped and counted as such. */
   readonly judge?: ModelClient;
-}
-
-export interface CheckRow {
-  readonly check: "V1" | "V2" | "V3" | "V4" | "V5" | "V6" | "V7" | "V8";
-  readonly passed: boolean;
-  readonly fact?: string;
-  readonly claim?: string;
-  /** Where the claim sits ("finding F1", "recommendation R2"); stored as the check's claim reference. */
-  readonly where?: string;
-  readonly detail: string;
+  /** A judge the provider cuts off fails the pass instead of leaving claims unjudged (evals: §5). */
+  readonly strict?: boolean;
 }
 
 export interface VerifyResult {
   readonly report: Report;
   readonly checks: CheckRow[];
+  /** How many model sentences were replaced by their quotation because the judge's provider was unavailable. */
+  readonly unjudged: number;
 }
 
-const RANK: Record<string, number> = { observed: 0, correlated: 1, document_supported: 2, intervention_supported: 3 };
 /** V4 for money: a fact states the currency and scale of the metric it measures (report-schema §3); a mismatch would misstate the unit. */
 export function moneyUnitProblem(f: Fact, def: MetricDef): string | undefined {
   if (f.unit !== "currency") return undefined;
@@ -71,8 +70,8 @@ const UNIT: Record<string, string> = { currency: "currency", percent: "percent",
 
 const Judgement = z.object({ supported: z.boolean() });
 
-/** What a finding is called when its title breaks the claim rules (V1): plain words, no figure. */
-export const NEUTRAL_TITLE = "A change worth a look";
+/** A recommendation whose risk breaks the rules says so rather than showing it. */
+const NO_RISK = "No risk was stated.";
 
 export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<VerifyResult> {
   const checks: CheckRow[] = [];
@@ -166,11 +165,8 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
       grain: ctx.grain,
       ...(m.where ? { where: m.where } : {}),
     });
-    const stored = Object.entries(f.computation.params ?? {})
-      .filter(([k]) => /^\$\d+$/.test(k))
-      .sort((a, b) => Number(a[0].slice(1)) - Number(b[0].slice(1)))
-      .map(([, v]) => v);
-    const same = compiled.text === f.computation.sql && JSON.stringify(compiled.params) === JSON.stringify(stored);
+    const stored = queryOf(f);
+    const same = compiled.text === stored.text && JSON.stringify(compiled.params) === JSON.stringify(stored.params);
     return same ? undefined : `fact ${f.id}'s SQL is not the definition of ${def.id} for ${m.period}${m.where ? ` (${m.where})` : ""}`;
   };
   // V4 for margin: the metrics that read a cost role (agent-and-verifier §7).
@@ -182,6 +178,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
   let citationsUnsupported = 0;
   /** Claims whose judge step was skipped because the provider failed; after a rate limit the judge isn't asked again. */
   let judgeSkipped = 0;
+  let judgeLost = 0;
   let judgeDown: string | undefined;
 
   /**
@@ -192,6 +189,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
   // The job's own period years (from its facts' period labels and the data's end): a bare year in report text is a
   // date only if it is one of them (findFreeNumerals).
   const jobYears = periodYears([...[...all.values()].map((f) => f.label), ctx.periodEnd.slice(0, 7)]);
+  const metricNames = ctx.defs.flatMap((d) => [d.label, d.id]);
   const ruleBreak = (
     text: string,
     facts: readonly string[],
@@ -202,12 +200,23 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     if (free.length) return ["V1", `free numeral(s) ${free.join(", ")}`];
     const unknown = placeholders(text).find((id) => !factIds.has(id) || !facts.includes(id));
     if (unknown) return ["V1", `placeholder {{${unknown}}} is not a listed fact`];
-    // Quoted text may hold digits only when it really is quoted: from a cited source, or a name from the data.
-    for (const span of quotedSpans(text).filter((q) => /\p{Nd}/u.test(q))) {
+    // Names are the owner's words, not statements: the metrics', and those of the members the facts are for.
+    const labels = facts.map((id) => all.get(id)?.label ?? "");
+    const said = withoutNames(withoutDimension(text, labels), [
+      ...metricNames,
+      ...plainNames(labels.flatMap((l) => dataNames(l).slice(1))),
+    ]);
+    const spelled = numberWord(said);
+    if (spelled) return ["V1", `number word “${spelled}” (write numbers as fact placeholders)`];
+    // Quoted text may hold a number only when it really is quoted: from a cited source, or a name from the data.
+    for (const span of quotedSpans(text).filter(statesNumber)) {
       // From a cited source: its text, the quote, or the source's own file name ("“email-0412.eml” says: …", which
       // code writes in small-model mode).
       const fromSource = citations.some(
-        (x) => (x.quote ?? "").includes(span) || (sources.get(x.source_id)?.text ?? "").includes(span) || fileOf.get(x.source_id) === span,
+        (x) =>
+          flat(x.quote ?? "").includes(span) ||
+          flat(sources.get(x.source_id)?.text ?? "").includes(span) ||
+          flat(fileOf.get(x.source_id) ?? "") === span,
       );
       // A name from the data: a whole member value or label, never a fragment like a period's "04".
       const fromData =
@@ -216,9 +225,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     }
     // A decline is stated as a magnitude (report-schema §5a): "fell {{N}}" with a negative N reads as a double
     // negative ("fell −7,900") or an increase, depending on the renderer.
-    for (const m of text.matchAll(
-      /(?<![\p{L}])(?:fell|dropped|declined|decreased|shrank|lost|fall|drop|decline|decrease|упал\p{L}*|снизил\p{L}*|сократил\p{L}*|kamaydi|tushdi)(?![\p{L}])(?:\s+\p{L}+){0,3}\s+(?:by\s+|на\s+)?\{\{(N\d+)\}\}/giu,
-    )) {
+    for (const m of said.matchAll(FALL_BY)) {
       const v = all.get(m[1] ?? "")?.value ?? 0;
       if (v < 0) return ["V4", `a word of decline is followed by the signed value {{${m[1]}}} (state the magnitude)`];
     }
@@ -232,12 +239,18 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
       const backed = facts.some((id) => {
         const f = all.get(id);
         const first = all.get(f?.computation.inputs?.[0] ?? "");
-        return f?.computation.fn === "abs_exceeds" && f.value === 1 && named.some((n) => first?.label.endsWith(`:delta:${n}`));
+        return f?.computation.fn === "abs_exceeds" && f.value === 1 && named.some((n) => flat(first?.label ?? "").endsWith(`:delta:${n}`));
       });
       if (!backed) return ["V1", "“more than the whole” is not backed by a comparison fact for the member it names"];
     }
+    const meaning = meaningProblem(said, all);
+    if (meaning) return ["V4", meaning];
     return undefined;
   };
+
+  /** The code-written line that stands for a model sentence nothing judged: who said what, verbatim. */
+  const quoteLine = (quoted: Claim["citations"]): string =>
+    [...new Set(quoted.map((x) => `${q(fileOf.get(x.source_id) ?? x.source_id)} says: ${q(x.quote)}`))].join("; ");
 
   const checkClaim = async (c: Claim, where: string): Promise<Claim | undefined> => {
     const drop = (check: CheckRow["check"], reason: string) => {
@@ -288,7 +301,8 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     }
     checks.push({ check: "V8", passed: true, claim: c.text, detail: where });
 
-    // V5: quotes exist in their sources; the judge confirms the sources support the claim.
+    // V5: quotes exist in their sources; a claim shows a number or quotes a source; the judge confirms the quotes
+    // support it.
     const quoted = c.citations.filter((x) => x.quote !== undefined);
     for (const x of quoted) {
       citationsChecked++;
@@ -298,61 +312,77 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
         return drop("V5", `the quote is not in source ${x.source_id}`);
       }
     }
-    let judged = ctx.judge ? "" : ", judge not configured";
-    if (quoted.length && ctx.judge && judgeDown) {
-      judgeSkipped++;
-      judged = `, judge unavailable (${judgeDown})`;
-    } else if (quoted.length && ctx.judge) {
-      // A quoted member name that reads as an instruction goes to the judge withheld, like at every planner door
-      // (security §3): the judge still sees the claim's shape and the source excerpts.
-      const claim = c.text.replace(/“[^”]*”|"[^"]*"/g, (q) => (screen(q) ? "“withheld”" : q));
-      const system = renderPrompt("judge", {
-        claim: data(claim),
-        sources: data(quoted.map((x) => ({ source: x.source_id, quote: x.quote }))),
-      });
-      let supported = false;
-      try {
-        ({
-          object: { supported },
-        } = await ctx.judge.generateObject({ role: "judge", schema: Judgement, system, prompt: "Do these excerpts support the claim?" }));
-      } catch (err) {
-        // The provider is down, slow or out of quota: the judge step is skipped for this claim and the check row says
-        // so (spec §7 V5), as with no judge; the quotes were still found in their sources. An answer that never
-        // validated (the excerpts are untrusted text that could cause it) counts as "not supported". Anything else is
-        // an engine bug and stops VERIFY.
-        if (!(err instanceof ModelError)) throw err;
-        if (err.code === "INVALID_OUTPUT") {
-          citationsUnsupported++;
-          return drop("V5", "the judge's answer did not validate; treated as not supported");
-        }
-        if (["TIMEOUT", "RATE_LIMITED", "PROVIDER"].includes(err.code)) {
-          judgeSkipped++;
-          judged = `, judge unavailable (${err.code})`;
+    if (!quoted.length && !placeholders(c.text).length) return drop("V5", "no number and no quote to support it");
+    // A code-written quotation line is the quotation itself: nothing to judge.
+    const isQuoteLine = quoted.length > 0 && c.text === quoteLine(quoted);
+    /** Why the judge did not answer for this claim, when it did not. */
+    let unjudged: string | undefined;
+    if (quoted.length && !isQuoteLine) {
+      if (!ctx.judge) unjudged = "judge not configured";
+      else if (judgeDown) unjudged = `judge unavailable (${judgeDown})`;
+      else {
+        // A quoted member name that reads as an instruction goes to the judge withheld, like at every planner door
+        // (security §3): the judge still sees the claim's shape and the source excerpts.
+        const claim = c.text.replace(QUOTED, (x) => (screen(x) ? "“withheld”" : x));
+        const system = renderPrompt("judge", {
+          claim: data(claim),
+          sources: data(quoted.map((x) => ({ source: x.source_id, quote: x.quote }))),
+        });
+        let supported = false;
+        try {
+          ({
+            object: { supported },
+          } = await ctx.judge.generateObject({ role: "judge", schema: Judgement, system, prompt: "Do these excerpts support the claim?" }));
+        } catch (err) {
+          // An answer that never validated (the excerpts are untrusted text that could cause it) counts as "not
+          // supported". The provider being down, slow or out of quota leaves the claim unjudged. Anything else is an
+          // engine bug and stops VERIFY.
+          if (!(err instanceof ModelError)) throw err;
+          if (err.code === "INVALID_OUTPUT") {
+            citationsUnsupported++;
+            return drop("V5", "the judge's answer did not validate; treated as not supported");
+          }
+          if (ctx.strict || !["TIMEOUT", "RATE_LIMITED", "PROVIDER"].includes(err.code)) throw err;
+          unjudged = `judge unavailable (${err.code})`;
           if (err.code === "RATE_LIMITED") judgeDown = err.code;
-          supported = true;
-        } else throw err;
-      }
-      if (!supported) {
-        citationsUnsupported++;
-        return drop("V5", "the judge found the cited sources don't support the claim");
+        }
+        if (!unjudged && !supported) {
+          citationsUnsupported++;
+          return drop("V5", "the judge found the cited sources don't support the claim");
+        }
       }
     }
-    checks.push({
-      check: "V5",
-      passed: true,
-      claim: c.text,
-      detail: `${where}: ${quoted.length} quote(s)${quoted.length ? judged : ""}`,
-    });
+    if (unjudged) {
+      // The model's sentence was not judged, so it does not ship: the evidence does, as a quotation.
+      judgeSkipped++;
+      if (ctx.judge) judgeLost++;
+      const line = quoteLine(quoted);
+      checks.push({
+        check: "V5",
+        passed: false,
+        claim: c.text,
+        where,
+        detail: `${where}: ${unjudged}; the sentence was replaced by its quotation`,
+      });
+      downgraded.push({
+        claim: c.text,
+        from: c.causal_grade ?? "correlated",
+        to: "correlated",
+        reason: `V5: ${unjudged}; replaced by the quotation`,
+      });
+      return { text: line, facts: [], citations: quoted, causal_grade: "correlated", verified: true };
+    }
+    checks.push({ check: "V5", passed: true, claim: c.text, detail: `${where}: ${quoted.length} quote(s)` });
 
     // V6: causal wording needs a document; otherwise the claim is reworded to correlational.
     const docs = c.citations.some((x) => ["document", "email"].includes(sources.get(x.source_id)?.kind ?? ""));
     let grade = c.causal_grade;
-    if ((RANK[grade ?? "correlated"] ?? 1) >= 2 && !docs) {
+    if (GRADE_RANK[grade ?? "correlated"] >= 2 && !docs) {
       downgraded.push({ claim: c.text, from: grade ?? "", to: "correlated", reason: "V6: no source document cited" });
       grade = "correlated";
     }
     let text = c.text;
-    if (isCausal(text) && (RANK[grade ?? "correlated"] ?? 1) < 2) {
+    if (isCausal(text) && GRADE_RANK[grade ?? "correlated"] < 2) {
       text = rewriteCorrelational(text);
       downgraded.push({
         claim: c.text,
@@ -371,7 +401,8 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     const claims: Claim[] = [];
     for (const c of f.claims) {
       const ok = await checkClaim(c, `finding ${f.id}`);
-      if (ok) claims.push(ok);
+      // Two sentences replaced by the same quotation are one.
+      if (ok && !claims.some((x) => x.text === ok.text)) claims.push(ok);
     }
     // V7 (cascade): a finding needs at least one verified claim.
     if (!claims.length) {
@@ -384,7 +415,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
   // V6 for model-written plain text (titles, headline, actions): causal words need a document-supported claim
   // in the finding they speak for; otherwise they are reworded like claims.
   const documented = new Set(
-    findings.filter((f) => f.claims.some((c) => (RANK[c.causal_grade ?? "correlated"] ?? 1) >= 2)).map((f) => f.id),
+    findings.filter((f) => f.claims.some((c) => GRADE_RANK[c.causal_grade ?? "correlated"] >= 2)).map((f) => f.id),
   );
   const plain = (text: string, ok: boolean, where: string): string => {
     if (ok || !isCausal(text)) return text;
@@ -398,20 +429,42 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     checks.push({ check: "V6", passed: false, where, detail: `${where}: reworded` });
     return reworded;
   };
-  for (const [k, f] of findings.entries()) {
-    // A title is text the reader sees like a claim: the same rules, over its own claims' facts and citations. One that
-    // breaks them is replaced by a neutral title, not shipped (the finding's claims still stand).
+  /** Why a title or headline is not supported by these findings, else undefined. */
+  const unsupported = (text: string, about: readonly Finding[]): readonly [CheckRow["check"], string] | undefined => {
+    const claims = about.flatMap((f) => f.claims);
     const broken = ruleBreak(
-      f.title,
-      f.claims.flatMap((c) => c.facts),
-      f.claims.flatMap((c) => c.citations),
+      text,
+      claims.flatMap((c) => c.facts),
+      claims.flatMap((c) => c.citations),
     );
+    if (broken) return broken;
+    const problem = titleProblem(text, about, { facts: all, defs: ctx.defs, metricsOf });
+    return problem ? ["V5", problem] : undefined;
+  };
+  for (const [k, f] of findings.entries()) {
+    // A title is text the reader sees like a claim. One that its own claims don't support is replaced by the title
+    // code writes from what was measured.
+    const own = codeTitle(f, all, ctx.defs);
+    const broken = f.title === own ? undefined : unsupported(f.title, [f]);
     if (broken) {
       checks.push({ check: broken[0], passed: false, where: `the title of ${f.id}`, detail: `the title of ${f.id}: ${broken[1]}` });
-      dropped.push({ claim: f.title, reason: `${broken[0]}: the title of ${f.id}: ${broken[1]}; replaced by a neutral title` });
+      dropped.push({ claim: f.title, reason: `${broken[0]}: the title of ${f.id}: ${broken[1]}; replaced by a title written by code` });
     }
-    const title = broken ? NEUTRAL_TITLE : f.title;
+    const title = broken ? (own ?? NEUTRAL_TITLE) : f.title;
     findings[k] = { ...f, title: plain(title, documented.has(f.id), `the title of ${f.id}`) };
+  }
+  // Confidence reasons are model text too: one that breaks the rules is left out.
+  for (const [k, f] of findings.entries()) {
+    const facts = f.claims.flatMap((c) => c.facts);
+    const citations = f.claims.flatMap((c) => c.citations);
+    findings[k] = {
+      ...f,
+      confidence_reasons: f.confidence_reasons.filter((reason) => {
+        const broken = ruleBreak(reason, facts, citations);
+        if (broken) checks.push({ check: broken[0], passed: false, where: `finding ${f.id}`, detail: `a reason of ${f.id}: ${broken[1]}` });
+        return !broken;
+      }),
+    };
   }
   const kept = new Set(findings.map((f) => f.id));
 
@@ -438,9 +491,12 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
       if (ok) rationale.push(ok);
     }
     if (r.rationale.length && !rationale.length) {
-      dropped.push({ claim: r.action, reason: "V7: none of its rationale survived verification" });
-      checks.push({ check: "V7", passed: false, detail: `recommendation ${r.id}: rationale dropped` });
-      continue;
+      // The action keeps its grounding: the finding's own code-written claim stands in for the unsupported reason.
+      const backing = findings.find((f) => f.id === because[0]);
+      const own = backing?.claims.find((c) => c.causal_grade === "observed" && c.facts.length) ?? backing?.claims[0];
+      if (!own) continue;
+      checks.push({ check: "V7", passed: false, detail: `recommendation ${r.id}: rationale replaced by the claim of ${backing?.id}` });
+      rationale.push(own);
     }
     // The action and not_advised are text the reader sees: the same rules as claims (with the rationale's facts).
     const rationaleFacts = rationale.flatMap((c) => c.facts);
@@ -459,8 +515,15 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     const backed = because.some((b) => documented.has(b));
     // Built without the drafted not_advised, so a broken one is left out rather than spread back in.
     const { not_advised: _drafted, ...rest } = r;
+    const riskBroken = ruleBreak(
+      r.risk,
+      rationaleFacts,
+      rationale.flatMap((c) => c.citations),
+    );
+    if (riskBroken) checks.push({ check: riskBroken[0], passed: false, detail: `the risk of ${r.id}: ${riskBroken[1]}` });
     recommendations.push({
       ...rest,
+      risk: riskBroken ? NO_RISK : r.risk,
       action: plain(r.action, backed, `the action of ${r.id}`),
       ...(r.not_advised && !notAdvisedBroken ? { not_advised: plain(r.not_advised, backed, `not_advised of ${r.id}`) } : {}),
       because,
@@ -473,14 +536,13 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
   // Summary after the cascade: bullets from the surviving findings; a headline that no longer holds falls back.
   const bullets = findings.flatMap((f) => f.claims.slice(0, 1)).slice(0, 5);
   const surviving = new Set(findings.flatMap((f) => f.claims.flatMap((c) => c.facts)));
-  // The headline passes the claim rules over the surviving findings' facts and citations (V1, V4's decline sign).
-  const headlineBroken = ruleBreak(
-    draft.summary.headline,
-    [...surviving],
-    findings.flatMap((f) => f.claims.flatMap((c) => c.citations)),
-  );
-  // A headline that breaks the rules falls back to the first title that kept its own wording (a neutral title only
-  // when none did), and the replaced headline is listed like any dropped text.
+  // The headline is held to the titles' rule over all surviving findings. A replaced one is the first finding's title.
+  const headlineProblem = () => {
+    const { headline, no_numbers } = draft.summary;
+    if (!findings.length) return draft.findings.length ? (["V7", "no finding survived"] as const) : ruleBreak(headline, [...surviving], []);
+    return no_numbers || findings.some((f) => f.title === headline) ? undefined : unsupported(headline, findings);
+  };
+  const headlineBroken = headlineProblem();
   const fallback = findings.find((f) => f.title !== NEUTRAL_TITLE)?.title ?? findings[0]?.title ?? "No verified findings for this period.";
   if (headlineBroken)
     dropped.push({ claim: draft.summary.headline, reason: `${headlineBroken[0]}: the headline: ${headlineBroken[1]}; replaced` });
@@ -514,7 +576,10 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
   // References to dropped findings and recommendations go too (assumptions, open questions).
   const live = new Set([...findings.map((f) => f.id), ...recommendations.map((r) => r.id), ...draft.metrics.map((m) => m.id)]);
   const assumptions = liveAssumptions(draft.assumptions, findings, new Map(draft.facts.map((f) => [f.id, f])), live);
-  const openQuestions = draft.open_questions.map((q) => ({ ...q, would_change: q.would_change.filter((x) => live.has(x)) }));
+  const citations = findings.flatMap((f) => f.claims.flatMap((c) => c.citations));
+  const openQuestions = draft.open_questions
+    .filter((x) => !ruleBreak(x.question, [...surviving], citations) && !ruleBreak(x.why_it_matters, [...surviving], citations))
+    .map((x) => ({ ...x, would_change: x.would_change.filter((id) => live.has(id)) }));
   const { recommendations_note: _draftNote, ...draftRest } = draft;
   const report: Report = {
     ...draftRest,
@@ -549,106 +614,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     throw new VerifyError("UNVERIFIABLE", `the verified report breaks integrity: ${integrity[0]?.path} ${integrity[0]?.message}`, {
       integrity,
     });
-  return { report, checks };
-}
-
-/** V3: a total measure of a sum/count (or ratio) metric, recomputed grouped by a dimension and summed in code. */
-async function rederive(ctx: VerifyContext, f: Fact): Promise<(Recomputed & { path: string }) | undefined> {
-  const def = ctx.defs.find((d) => d.id === f.metric_id);
-  const period = new RegExp(`^${f.metric_id}_(.+)$`).exec(f.label)?.[1];
-  if (!def || !period) return undefined; // member facts carry a filter in their label: only totals are re-derived
-  const q = { from: period, to: period, grain: ctx.grain };
-  const grouped = async (d: MetricDef): Promise<number | undefined> => {
-    const dim = d.dimensions?.[0];
-    if (!dim || !(d.type === "sum" || d.type === "count")) return undefined;
-    const rows = await runMetric(ctx.ws, d.id, ctx.defs, ctx.catalog, { ...q, groupBy: [dim] });
-    return rows.reduce((a, r) => a + Number(r.value ?? 0), 0);
-  };
-  if (def.type === "sum" || def.type === "count") {
-    const v = await grouped(def);
-    if (v === undefined) return undefined;
-    return { fact: f.id, stored: f.value, computed: v, ok: same(f.value, v), how: "V3", path: `Σ of ${def.id} by ${def.dimensions?.[0]}` };
-  }
-  if (def.type === "ratio") {
-    const term = (t: unknown) =>
-      t && typeof t === "object" && "metric" in t ? ctx.defs.find((d) => d.id === (t as { metric: string }).metric) : undefined;
-    const num = term(def.numerator);
-    const den = term(def.denominator);
-    if (!num || !den) return undefined;
-    const [n, d] = [await grouped(num), await grouped(den)];
-    if (n === undefined || d === undefined || d === 0) return undefined;
-    const v = (n / d) * (def.unit === "percent" ? 100 : 1);
-    return { fact: f.id, stored: f.value, computed: v, ok: same(f.value, v), how: "V3", path: `Σ ${num.id} ÷ Σ ${den.id} by dimension` };
-  }
-  return undefined;
-}
-
-/**
- * V5 for facts: the cited rows are rows the fact's metric actually reads for its period (and member), found again
- * with the metric's own row query. Facts whose label can't be re-derived (helper metrics, "(other)") fall back to
- * checking that the rows exist in the cited table.
- */
-export async function checkFactRows(
-  ws: Workspace,
-  facts: readonly Fact[],
-  defs: readonly MetricDef[] = [],
-  catalog?: Catalog,
-  grain: Grain = "month",
-): Promise<CheckRow[]> {
-  const out: CheckRow[] = [];
-  // A metric's input rows for one period and filter, per source: facts of the same metric, period and member share
-  // them, so each set is read once per call.
-  const inputs = new Map<string, Map<string, Set<number>>>();
-  const inputRows = async (def: MetricDef, period: string, where: string | undefined, cat: Catalog) => {
-    const key = JSON.stringify([def.id, period, where]);
-    const cached = inputs.get(key);
-    if (cached) return cached;
-    const allowed = new Map<string, Set<number>>();
-    for (const q of compileMetricRows(def.id, defs, cat, { period, grain, ...(where ? { where } : {}), limit: 10_000_000 })) {
-      const id = cat.get(q.table)?.id ?? q.table;
-      const set = allowed.get(id) ?? new Set<number>();
-      for (const r of await ws.all<{ _row: number }>(q.rows)) set.add(r._row);
-      allowed.set(id, set);
-    }
-    inputs.set(key, allowed);
-    return allowed;
-  };
-  for (const f of facts) {
-    const cited = f.citations.filter((c) => c.rows?.length);
-    if (!cited.length) continue;
-    const m = parseMeasured(f.label);
-    const def = m ? defs.find((d) => d.id === m.metric) : undefined;
-    if (m && def && catalog && m.where !== null) {
-      const allowed = await inputRows(def, m.period, m.where, catalog);
-      for (const c of cited) {
-        const set = allowed.get(c.source_id);
-        const stray = (c.rows ?? []).filter((r) => !set?.has(r));
-        out.push({
-          check: "V5",
-          passed: stray.length === 0,
-          fact: f.id,
-          detail: stray.length
-            ? `rows ${stray.slice(0, 5).join(", ")} of ${c.source_id} are not read by ${def.id} for ${m.period}`
-            : `${c.rows?.length} cited row(s) are inputs of ${def.id} for ${m.period}`,
-        });
-      }
-      continue;
-    }
-    for (const c of cited) {
-      if (!/^T\d+$/.test(c.source_id)) continue;
-      const n = await ws.one<{ n: number }>(
-        sql`SELECT count(*) AS n FROM ${ident(tableName(c.source_id))} WHERE list_contains(${JSON.stringify(c.rows)}::INTEGER[], _row)`,
-      );
-      const ok = (n?.n ?? 0) === c.rows?.length;
-      out.push({
-        check: "V5",
-        passed: ok,
-        fact: f.id,
-        detail: ok ? `${c.rows?.length} cited row(s) exist in ${c.source_id}` : `cited rows missing from ${c.source_id}`,
-      });
-    }
-  }
-  return out;
+  return { report, checks, unjudged: judgeLost };
 }
 
 function dedupe<T>(xs: readonly T[]): T[] {
@@ -663,44 +629,12 @@ function dedupe<T>(xs: readonly T[]): T[] {
 
 export async function persistChecks(ws: Workspace, checks: readonly CheckRow[]): Promise<void> {
   await ws.run(sql`DELETE FROM verification`);
-  for (const [i, c] of checks.entries())
-    await ws.run(
-      // claim_id holds where the claim sits (e.g. "finding F1"); the claim text goes in the detail.
-      sql`INSERT INTO verification VALUES (${`V${i + 1}`}, ${c.where ?? null}, ${c.fact ?? null}, ${c.check}, ${c.passed}, ${c.claim ? `${c.detail} — “${c.claim}”` : c.detail})`,
-    );
-}
-
-/**
- * The note on an empty recommendations section (report-schema §1). Recommendations that reached this stage and
- * were all dropped here read as "none passed"; a note DECIDE set stays; any shipped recommendation clears it.
- */
-export function noteAfterVerify(draft: Report, findings: number, kept: number): Pick<Report, "recommendations_note"> {
-  if (kept > 0 || findings === 0 || draft.summary.no_numbers) return {};
-  if (draft.recommendations.length > 0) return { recommendations_note: "none_passed" };
-  return draft.recommendations_note ? { recommendations_note: draft.recommendations_note } : {};
-}
-
-/**
- * Assumptions after VERIFY: references to dropped findings go. An engine caveat follows what justifies it: the
- * seasonal one stays only on a finding that still has a claim comparing November with December, and a caveat left with
- * no finding to qualify is removed, so no orphan caveat stays in the report. Other assumptions stay as they were.
- */
-export function liveAssumptions(
-  assumptions: readonly Assumption[],
-  findings: readonly Finding[],
-  facts: ReadonlyMap<string, Fact>,
-  live: ReadonlySet<string>,
-): Assumption[] {
-  const justified = (id: string, caveat: Assumption["caveat"]) =>
-    caveat !== "seasonal" || (findings.find((f) => f.id === id)?.claims ?? []).some((c) => statesDecemberStep(c, facts));
-  return assumptions
-    .map((a) => ({ ...a, affects: a.affects.filter((x) => live.has(x) && justified(x, a.caveat)) }))
-    .filter((a) => !a.caveat || a.affects.length > 0);
-}
-
-/** A finding no longer lists a caveat that stopped applying to it (the caveat's `affects` is the source of truth). */
-export function withoutLostCaveats(findings: readonly Finding[], drafted: readonly Assumption[], kept: readonly Assumption[]): Finding[] {
-  const caveats = new Set(drafted.filter((a) => a.caveat).map((a) => a.id));
-  const applies = (id: string, finding: string) => kept.find((a) => a.id === id)?.affects.includes(finding) ?? false;
-  return findings.map((f) => ({ ...f, assumptions: f.assumptions.filter((id) => !caveats.has(id) || applies(id, f.id)) }));
+  // claim_id holds where the claim sits (e.g. "finding F1"); the claim text goes in the detail.
+  await ws.insert(
+    sql`INSERT INTO verification VALUES `,
+    checks.map(
+      (c, i) =>
+        sql`(${`V${i + 1}`}, ${c.where ?? null}, ${c.fact ?? null}, ${c.check}, ${c.passed}, ${c.claim ? `${c.detail} — “${c.claim}”` : c.detail})`,
+    ),
+  );
 }

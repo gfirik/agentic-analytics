@@ -9,6 +9,8 @@
 // no parser can be told to allocate more than was measured. The checks on the directory are strict on
 // purpose: the parsers must read exactly the entries we measured.
 
+import { createInflateRaw } from "node:zlib";
+
 export interface ZipEntry {
   readonly name: string;
   readonly method: number;
@@ -187,44 +189,23 @@ const tooLarge = (cap: number) => new ZipError("TOO_LARGE", `decompresses to mor
 /**
  * Inflates raw deflate data, counting the output without keeping it, and stops as soon as the count
  * passes `budget`. A stream that is corrupt or does not end inside `data` is MALFORMED. Bytes after the
- * stream's end (a data descriptor) are ignored, as Node's zlib does; a runtime that rejects them instead
- * fails closed, and the data-descriptor test in packages/ingest/test catches it.
+ * stream's end (a data descriptor) are ignored. This is zlib and not DecompressionStream, which rejects
+ * those bytes on newer Node versions.
  */
 async function inflatedSize(data: Uint8Array, budget: number): Promise<number> {
-  const stream = new DecompressionStream("deflate-raw");
-  const writer = stream.writable.getWriter();
-  const reader = stream.readable.getReader();
-  // Compression streams take ArrayBuffer-backed views only; a view on shared memory is copied.
-  const chunk = data.buffer instanceof ArrayBuffer ? new Uint8Array(data.buffer, data.byteOffset, data.byteLength) : new Uint8Array(data);
-  // The write side also fails when the read side cancels or errors; then the read side's outcome decides.
-  const feeding: Promise<unknown> = writer.write(chunk).then(
-    () =>
-      writer.close().then(
-        () => undefined,
-        (err: unknown) => err ?? new Error("close failed"),
-      ),
-    (err: unknown) => err ?? new Error("write failed"),
-  );
+  const inflate = createInflateRaw();
   let count = 0;
-  let cancelled = false;
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      count += value.byteLength;
-      if (count > budget) {
-        // Over the limit: the caller rejects the file, so the rest of the stream is never inflated.
-        cancelled = true;
-        await reader.cancel();
-        break;
-      }
+    inflate.end(data);
+    for await (const chunk of inflate) {
+      count += (chunk as Uint8Array).byteLength;
+      // Over the limit: the caller rejects the file, so the rest of the stream is never inflated.
+      if (count > budget) break;
     }
   } catch (err) {
-    await feeding;
     throw malformed("a compressed entry is corrupt or does not end inside its entry", err);
+  } finally {
+    inflate.destroy();
   }
-  const writeError = await feeding;
-  // The read side ended cleanly but the write side failed: that is not a measurement to trust.
-  if (writeError !== undefined && !cancelled) throw malformed("a compressed entry could not be read", writeError);
   return count;
 }

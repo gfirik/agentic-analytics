@@ -13,10 +13,10 @@ export class ReviewEndedError extends Error {
 }
 
 /** What `aa analyze` and `aa metrics` print when the input ends mid-review (they then exit 1). */
-export const reviewEndedLines = (waiting: string): readonly string[] => [
-  `The review ended before every metric was answered; ${waiting}.`,
-  "Run again and answer each one, or add --yes to keep the drafts as assumptions.",
-];
+export const reviewEndedLines = (
+  waiting: string,
+  next = "Run again and answer each one, or add --yes to keep the drafts as assumptions.",
+): readonly string[] => [`The review ended before every metric was answered; ${waiting}.`, next];
 
 export interface LineReader {
   /** Writes the prompt and resolves with the next line of input. */

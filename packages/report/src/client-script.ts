@@ -1,4 +1,4 @@
-// The only JavaScript in report.html: citation highlighting and the "explain this number" panel.
+// The only JavaScript in report.html: citation highlighting, chart tooltips and the "explain this number" panel.
 // Plain ES2020, inlined, no dependencies, no network. Text is written with textContent only, so report
 // strings can never become markup.
 export const CLIENT_SCRIPT = String.raw`(function () {
@@ -9,7 +9,12 @@ export const CLIENT_SCRIPT = String.raw`(function () {
   var facts = {};
   (data.facts || []).forEach(function (f) { facts[f.id] = f; });
   var panel = document.getElementById("aa-fact-panel");
+  var texts = data.texts || [];
+  var tip = document.getElementById("aa-tip");
+  var note = document.getElementById("aa-ev-note");
+  var back = document.getElementById("aa-ev-back");
   var lastTrigger = null;
+  var lastCite = null;
 
   function all(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
   function el(tag, cls, text) {
@@ -33,6 +38,8 @@ export const CLIENT_SCRIPT = String.raw`(function () {
     });
     var empty = document.getElementById("aa-ev-empty");
     if (empty) empty.hidden = !!shown;
+    if (note) note.hidden = true;
+    if (back) back.hidden = !shown;
     return shown;
   }
 
@@ -44,9 +51,21 @@ export const CLIENT_SCRIPT = String.raw`(function () {
     var source = btn.getAttribute("data-source");
     var box = showSource(source);
     if (!box) return;
-    (btn.getAttribute("data-rows") || "").split(",").filter(Boolean).forEach(function (r) {
-      all("tr[data-row='" + r + "']", box).forEach(function (e) { e.classList.add("hl"); });
+    lastCite = btn;
+    var rows = (btn.getAttribute("data-rows") || "").split(",").filter(Boolean);
+    var found = 0;
+    rows.forEach(function (r) {
+      var hit = all("tr[data-row='" + r + "']", box);
+      if (hit.length) found += 1;
+      hit.forEach(function (e) { e.classList.add("hl"); });
     });
+    // The excerpt holds a few rows of each citation: say so instead of letting a citation light up nothing.
+    if (note && found < rows.length) {
+      note.textContent = found
+        ? "Showing " + found + " of the " + rows.length + " cited rows. The rest are in the file."
+        : "The cited rows are not in this excerpt. Look them up in the file: " + (btn.title || btn.textContent) + ".";
+      note.hidden = false;
+    }
     (btn.getAttribute("data-cells") || "").split(",").filter(Boolean).forEach(function (c) {
       all("td[data-cell='" + c + "']", box).forEach(function (e) { e.classList.add("hl"); });
     });
@@ -61,20 +80,21 @@ export const CLIENT_SCRIPT = String.raw`(function () {
     lastTrigger = trigger;
     var body = panel.querySelector(".fp-body");
     body.textContent = "";
-    body.appendChild(el("p", "fp-value", trigger.textContent));
-    body.appendChild(el("p", "fp-label mono", f.id + " · " + f.label));
+    body.appendChild(el("p", "fp-value", f.display));
+    body.appendChild(el("p", "fp-label", f.name));
     var dl = el("dl", "kv");
     function row(k, v) { if (v == null || v === "") return; dl.appendChild(el("dt", null, k)); dl.appendChild(el("dd", null, v)); }
     row("Exact value", f.exact);
-    if (f.metric) row("Metric", f.metric);
+    if (f.metric != null) row("Metric", texts[f.metric]);
     row("Computed by", f.computation.kind === "sql" ? "SQL in DuckDB" : "function " + f.computation.fn);
     if (f.computation.params) row("Parameters", JSON.stringify(f.computation.params));
     if (f.computation.inputs && f.computation.inputs.length) {
-      row("Inputs", f.computation.inputs.map(function (i) { return i + " = " + (facts[i] ? facts[i].display : "?"); }).join(", "));
+      row("Inputs", f.computation.inputs.map(function (i) { return facts[i] ? facts[i].name + " (" + i + ") = " + facts[i].display : i + " = ?"; }).join(", "));
     }
+    row("Fact", f.id + " · " + f.label);
     row("Verified", f.verified ? "yes, re-derived by the verifier" : "no");
     body.appendChild(dl);
-    if (f.computation.sql) body.appendChild(el("pre", "sql mono", f.computation.sql));
+    if (f.sql != null) body.appendChild(el("pre", "sql mono", texts[f.sql]));
     if (f.cites && f.cites.length) {
       var holder = el("div", "chips");
       f.cites.forEach(function (c) {
@@ -106,10 +126,36 @@ export const CLIENT_SCRIPT = String.raw`(function () {
     if (!t || !t.closest) return;
     var cite = t.closest(".cite");
     if (cite) { highlightCitation(cite); return; }
-    var num = t.closest(".num");
+    if (back && t.closest("#aa-ev-back")) {
+      // A citation in the number panel is gone once the panel closes: go back to the number that opened it.
+      var from = lastCite && lastCite.isConnected && !lastCite.closest("[hidden]") ? lastCite : lastTrigger;
+      if (from && from.isConnected) { from.scrollIntoView({ block: "center" }); from.focus({ preventScroll: true }); }
+      return;
+    }
+    var num = t.closest("[data-fact]");
     if (num) { openFact(num.getAttribute("data-fact"), num); return; }
     if (t.closest("[data-close]")) closeFact();
   });
+  function hideTip() { if (tip) tip.hidden = true; }
+  document.addEventListener("pointermove", function (e) {
+    var at = e.target && e.target.closest ? e.target.closest("[data-tip]") : null;
+    if (!tip || !at) { hideTip(); return; }
+    tip.textContent = at.getAttribute("data-tip");
+    tip.hidden = false;
+    var w = tip.offsetWidth;
+    tip.style.left = Math.max(8, Math.min(e.clientX - w / 2, window.innerWidth - w - 8)) + "px";
+    tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 14) + "px";
+  });
+  document.addEventListener("scroll", hideTip, { passive: true });
+  // A link to a section inside a closed part opens it first.
+  function reveal() {
+    var target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+    var closed = target && target.closest("details:not([open])");
+    if (closed) { closed.open = true; target.scrollIntoView(); }
+  }
+  window.addEventListener("hashchange", reveal);
+  reveal();
+
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") { closeFact(); clearHighlights(); }
   });

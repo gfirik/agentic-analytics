@@ -11,6 +11,10 @@ Since 2026-10-16 (maintainer's instruction, from PR #15 on): post the spec-revie
 
 Since 2026-10-21 (maintainer's standing instruction): work through the whole plan without stopping (3D PR → code-quality review and fixes → M14 → M15 → M16 onwards). From then on every milestone's human gate is `notify`: merge when the gate, reviewer, QA and CI pass, then Telegram; rows before that date keep the gate they had. Where the plan asks the maintainer to review or decide something, the agent chooses the most spec-consistent option and records it under "Decisions made by agents". Still need the maintainer's explicit yes (noted under Blockers and skipped): a v* release tag or publishing a release, public announcements, repo settings and visibility, anything that costs money or needs their private credentials. A daily Telegram summary runs from the system crontab (`scripts/daily-summary.sh`).
 
+## Handoff (2026-12-30)
+
+An enhancement pass over what v0.1.0 shipped (branch `enhance/accuracy-charts`, see CHANGELOG "Unreleased"): how files are read, comparisons and level shifts, the report's charts, the verifier's rules on wording, titles and periods, job locking and the viewer's actions, and speed. The whole diff went through simplify, architecture, code and security reviews. No milestone is attached to it. The release (merge to `main`, tag) waits for the maintainer's yes. No real model was run; the nightly measures the new prompts (`explain-write` and `summary` version 4).
+
 ## Handoff (2026-11-12)
 
 The real-data backtest's seven pre-tag fixes are merged (#140–#146), the backtest was re-run on them (data/backtests/REPORT.md §7, local), and the final hands-on check is done: see [docs/LAUNCH-v0.1.md](../LAUNCH-v0.1.md) §1b and §1c. Work **stops** again for the maintainer's yes on the v0.1.0 tag. The defects the hands-on check found are fixed (#148: a documents-only upload with review on no longer dead-ends, and the README has the viewer build step; #149: the number-panel display). The main checkout, which runs the 03:00 nightly, is on main at 63cf0e5; its old uncommitted nightly results are in data/archive/nightly-uncommitted-2026-11-12/. The configured Groq quickstart run was skipped to protect tonight's uncached nightly (LAUNCH-v0.1.md §1c).
@@ -587,6 +591,15 @@ These are checks that need something this machine doesn't have yet, such as a re
 
 ## Known gaps carried forward
 
+- [2026-12] A parse still can't be stopped from outside: a killable, memory-limited worker is the fix (also [M13b])
+- [2026-12] Period sizes of the year-ago change are computed in the agent package; they belong in `packages/analysis`. Fact labels are read back with patterns in several packages; a typed label would replace them
+- [2026-12] A sentence names a column by its cleaned name, so a Russian or Uzbek header reads as "By kontragent"; its role ("customer") or its own header would read better
+- [2026-12] The engine image runs as root. A `USER` line alone would break installs whose `./data` belongs to root, so it needs an ownership step at start
+- [2026-12] Where the system does not tell a process's start time (macOS, Windows), a job lock whose heartbeat is silent for 2 minutes can still be taken from a live process
+- [2026-12] The check for nested rows compares every row with those under it, so a very wide and long sheet with negative values is read slowly
+- [2026-12] Without any model the job stops at the check up front, though every number could be computed; a numbers-only report is possible
+- [2026-12] Tables with the same columns in several files (a file a month, a year or a product) are not stacked: one is measured and the report says so. Met on a dairy's 21 workbooks.
+- [2026-12] A cell that says "none" is a group's name like any other, so a split can read “none” brought … (a batik shop's event column).
 - [pre-tag B3] A role edit may still draft no metric: the KPI pack needs more than the role (a dated table and a currency-typed amount, or a unit price with a quantity), so the viewer line says a role change "may" let one be drafted. An empty `metrics:` posted with role edits is a revision when the redraft has metrics (the job keeps waiting); with an empty redraft too it is accepted.
 - [pre-tag 5] YoY comparison: v0.2. The December caveat tells the reader to compare with December of last year but the report does not state that comparison as facts (last year's December and the change); it needs a new SQL-measured fact per finding and a VERIFY re-run.
 - [pre-tag 2] Mixed scales across metrics are not reconciled: ranking (`impactShare`, packages/analysis/src/rank.ts), recommendation scores (packages/agent/src/decide.ts) and benchmark gaps against an external quote (packages/analysis/src/slice.ts) compare raw values without looking at `scale`. Harmless while a job's money metrics share one scale (one table, one header); v0.2: refuse or convert mixed-scale comparisons. The docs site's own `formatFact` (apps/docs/src/components/format.ts) shows no scale; its fixtures have none.

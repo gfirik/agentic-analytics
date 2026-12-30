@@ -2,6 +2,7 @@
 // assumptions, data quality, open questions and every fact referenced (with the facts those depend on). The
 // draft is unverified (`verified: false` everywhere, zero verification counts); M9's verifier checks it and M10
 // renders it. Text the engine writes here contains no numerals: they live in facts (report-schema §3).
+
 import { nextFactNumber, persistFacts } from "@agentic-analytics/analysis";
 import { describeMetric } from "@agentic-analytics/metrics";
 import {
@@ -10,7 +11,6 @@ import {
   type Fact,
   FILE_NOT_READ_KINDS,
   type Finding,
-  findFreeNumerals,
   type MetricDef,
   type OpenQuestion,
   placeholders,
@@ -30,7 +30,9 @@ import { fileIssueText } from "./file-issues.ts";
 import { qualityCount } from "./quality.sql.ts";
 import { sectionFactIds } from "./sections.ts";
 import { businessModelAffects, roleAssumptions, type SemanticsInput, semanticsParts, visibleRoles } from "./semantics.ts";
+import { noNumerals } from "./text-rules.ts";
 import type { OpenQuestionDraft } from "./tools.ts";
+import { withheld } from "./withhold.ts";
 
 export interface DraftInput {
   readonly jobId: string;
@@ -57,13 +59,13 @@ export interface DraftInput {
   readonly codeClaims?: ReadonlyMap<string, readonly Claim[]>;
   /** An incomplete last month the analysis left out (it becomes an assumption). */
   readonly partialPeriod?: string;
+  /** The measured file, when others with the same columns were not added to it (it becomes an assumption). */
+  readonly measuredAlone?: string;
   /** Roles, table kinds and the business model from PROFILE (M15; report-schema §5b). Absent: the report carries none. */
   readonly semantics?: SemanticsInput;
   /** The scorecard, concentration and "Analyses not run" sections the analysis built (M15; `reportSections`). */
   readonly sections?: Pick<Report, "scorecard" | "concentration" | "analyses_not_run">;
 }
-
-const noNumerals = (s: string) => findFreeNumerals(s).length === 0;
 
 async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -146,12 +148,22 @@ const ISSUE_WORDING: Record<string, string> = {
   missing_cached_value: "Some formula results were not saved in the file",
   needs_ocr: "A scanned document has no text layer",
   no_tables_found: "No tables were found in a file",
+  total_mismatch:
+    "The rows do not add up to the total written in the file, so a row may be missing, repeated or read wrongly; the figures here use the rows",
+  ambiguous_number:
+    "Some numbers use a mark that could separate thousands or decimals, and nothing in the file decides; they were read as thousands",
+  column_left_out: "A column beside the month columns is not a month, so it was left out",
+  repeated_period: "Two columns name the same month, so the months across the sheet were not read as a series",
+  possible_subtotals: "Some rows equal the sum of the rows under them, so they may be subtotals counted twice",
   duplicate_file: "A file was uploaded twice",
   suspicious_instruction: "Text that looks like instructions to an AI was found; this source was quarantined",
   missing_id: "Some rows have no identifier, so they can't be linked to a customer, order or document",
   missing_value: "Some values are empty, so the totals of the periods they fall in leave them out",
   prefixed_id: "Some document numbers carry a letter prefix the others lack; these are often cancellations or credit notes",
 };
+
+/** A file whose table is too short to read says what is missing. */
+const TOO_FEW_ROWS = "A file has too few rows to read as a table: it needs at least three data rows under its header";
 
 /** Added to a future-date issue on the table's period column: those rows never reach a measured period. */
 const LEFT_OUT = "; those rows were left out of the analysis";
@@ -198,7 +210,8 @@ async function qualityIssues(ws: Workspace, quarantined: readonly string[]): Pro
       continue;
     }
     const leftOut = r.kind === "future_date" && g.some((x) => x.left_out === "true") ? LEFT_OUT : "";
-    const what = `${ISSUE_WORDING[r.kind] ?? `Data issue: ${r.kind.replace(/_/g, " ")}`}${leftOut}`;
+    const wording = r.kind === "no_tables_found" && r.cause === "too_few_rows" ? TOO_FEW_ROWS : ISSUE_WORDING[r.kind];
+    const what = `${wording ?? `Data issue: ${r.kind.replace(/_/g, " ")}`}${leftOut}`;
     const where = [r.column_name ? `column ${q(r.column_name)}` : "", r.file ? `in ${q(r.file)}` : ""].filter(Boolean).join(" ");
     const cited = [...new Set(g.flatMap((x) => x.rows ?? []))].sort((a, b) => a - b).slice(0, MAX_CITED_ROWS);
     const severity = g.map((x) => x.severity).sort((a, b) => rank[a] - rank[b])[0] ?? r.severity;
@@ -311,6 +324,12 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
       text: "The data stops early in its last month, so that part-month is left out: comparing it with whole months would read as a fall.",
       affects: input.findings.map((f) => f.id),
     });
+  if (input.measuredAlone)
+    assumptions.push({
+      id: `A${assumptions.length + 1}`,
+      text: `${q(withheld(input.measuredAlone))} was measured without the other tables that have the same columns: put them in one table to see them together.`,
+      affects: input.findings.map((f) => f.id),
+    });
   assumptions.push(...caveatAssumptions(input.findings, input.codeClaims ?? new Map(), input.facts, assumptions.length + 1));
   // One assumption per assumed role an analysis reads (semantics §5); confirmed roles need none.
   const roleReads = input.semantics
@@ -345,6 +364,8 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
   const bullets = findings.flatMap((f) => f.claims.slice(0, 1)).slice(0, 5);
   const referenced = [
     ...findings.flatMap((f) => [...f.claims.flatMap((c) => c.facts), ...(f.drivers ?? []).flatMap((d) => [d.fact, d.share_of_change])]),
+    // What the finding's charts draw (report-schema §5c).
+    ...findings.flatMap((f) => [...(f.series ?? []).map((p) => p.fact), ...(f.drivers_total ? [f.drivers_total] : [])]),
     ...input.recommendations.flatMap((r) => [
       ...r.rationale.flatMap((c) => c.facts),
       r.impact.low,

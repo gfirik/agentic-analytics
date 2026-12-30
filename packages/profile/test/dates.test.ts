@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { dateOrderEvidence, detectDateOrder, monthNumber, parseDate, serialToDate } from "../src/index.ts";
 
+it("gives up on a text no date is as long as, at once", () => {
+  const t0 = performance.now();
+  expect(parseDate(`a${" ".repeat(300_000)}гx`, "dmy")).toBeUndefined();
+  expect(performance.now() - t0).toBeLessThan(200);
+});
+
 describe("parseDate (spec §6 formats)", () => {
   it.each([
     ["2026-03-15", "dmy", "2026-03-15"],

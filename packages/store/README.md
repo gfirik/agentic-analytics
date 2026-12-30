@@ -11,6 +11,8 @@ The per-job DuckDB workspace: one database file per job, schema migrations, para
 |---|---|
 | `Workspace.open(path?)` | Opens or creates a job workspace (`:memory:` by default) and runs pending migrations |
 | `ws.run(sql)`, `ws.all(sql)`, `ws.one(sql)` | Execute parameterized SQL; rows come back as plain objects (BIGINT → number when safe) |
+| `ws.each(queries, use)` | Runs many independent read-only queries, four at a time, and hands each one's rows to `use` |
+| `ws.insert(head, rows)` | Inserts rows that need casts, a batch per statement |
 | `ws.append(table, rows)` | Bulk insert through DuckDB's appender |
 | `sql\`…${value}…\`` | Tagged template: values become `$n` parameters; `ident(name)` / `idents([...])` splice checked snake_case identifiers; `fragment(sql)` splices another template |
 | `loadJob(ws, { files, tables, sections, issues })` | Writes `files`, `sources` (tables and document sections, with provenance), one typed `t_<id>` per table (`_row`, `_is_total`, `_period` + data columns) and `quality_issues` |

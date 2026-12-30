@@ -156,10 +156,22 @@ export async function rateMixFor(
   const by = async (m: MetricDef) => runMetric(ws, m.id, defs, catalog, { ...range, groupBy: [dimension] });
   const [nRows, dRows] = [await by(n), await by(d)];
   const keys = [...new Set([...nRows, ...dRows].map((r) => (r[dimension] as string | null) ?? null))];
-  const v = (rows: typeof nRows, key: string | null, p: string) =>
-    Number(rows.find((r) => r.period === p && ((r[dimension] as string | null) ?? null) === key)?.value ?? 0);
+  // By member and period: a customer dimension has hundreds of members, and every one is asked for every period.
+  const index = (rows: typeof nRows) => {
+    const byKey = new Map<string | null, Map<string, number>>();
+    for (const r of rows) {
+      const key = (r[dimension] as string | null) ?? null;
+      const at = byKey.get(key) ?? new Map<string, number>();
+      byKey.set(key, at);
+      if (!at.has(r.period)) at.set(r.period, Number(r.value ?? 0));
+    }
+    return byKey;
+  };
+  const [nValues, dValues] = [index(nRows), index(dRows)];
+  const periods = allPeriods([...nRows, ...dRows], before, after);
+  const v = (values: typeof nValues, key: string | null, p: string) => values.get(key)?.get(p) ?? 0;
   // Each segment's numerator and denominator become measured points, so the mix and rate facts cite them.
-  const segmentSeries = (m: MetricDef, rows: typeof nRows, key: string | null): Series => {
+  const segmentSeries = (m: MetricDef, values: typeof nValues, key: string | null): Series => {
     const s: Series = {
       // Own id namespace: never overwrite the member series measured for the dimension analysis.
       id: `ratemix:${m.id}|${dimension}=${key ?? "(none)"}`,
@@ -167,20 +179,20 @@ export async function rateMixFor(
       unit: "other",
       member: { dimension, value: key },
       // Every period (see pvmFor): a later decomposition over other periods reuses this series id.
-      points: allPeriods([...nRows, ...dRows], before, after).map((p) => ({ period: p, value: v(rows, key, p) })),
+      points: periods.map((p) => ({ period: p, value: v(values, key, p) })),
     };
     series.set(s.id, { series: s, def: m, where: memberFilter(dimension, key) });
     return s;
   };
   const segments = keys.map((key) => {
-    const ns = segmentSeries(n, nRows, key);
-    const ds = segmentSeries(d, dRows, key);
+    const ns = segmentSeries(n, nValues, key);
+    const ds = segmentSeries(d, dValues, key);
     return {
       key: String(key),
-      num0: v(nRows, key, before),
-      den0: v(dRows, key, before),
-      num1: v(nRows, key, after),
-      den1: v(dRows, key, after),
+      num0: v(nValues, key, before),
+      den0: v(dValues, key, before),
+      num1: v(nValues, key, after),
+      den1: v(dValues, key, after),
       refs: [point(ns.id, before), point(ds.id, before), point(ns.id, after), point(ds.id, after)],
     };
   });

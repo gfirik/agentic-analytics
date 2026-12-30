@@ -7,6 +7,13 @@ import { join } from "node:path";
 import { expect, test } from "@playwright/test";
 import { BASE, LANDING } from "./helpers.ts";
 
+/** The figures the exhibit shows, by what they are: their ids move whenever the engine computes one fact more. */
+const { change } = JSON.parse(readFileSync(join(import.meta.dirname, "../../../docs/assets/readme/pipeline.json"), "utf8")) as {
+  change: { to: { id: string }; pct: { id: string } };
+};
+const AFTER = change.to.id;
+const PCT = change.pct.id;
+
 test("hero: the verification replays once, figure by figure, within 2.5 s", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(LANDING);
@@ -114,8 +121,8 @@ test("hero: at 1440 the exhibit pins and each scroll step opens the next figure'
   await jumpTo(page, (await sentinelY(2)) - 900 * 0.65 + 40);
   await expect.poll(() => shownStep(page), { timeout: 3_000 }).toBe(2);
   // Exploring mid-walkthrough: hovering another figure opens its note; leaving returns to the step's note.
-  await page.locator('.aa-exhibit a.aa-chip[data-note="N12"]').hover();
-  await expect(page.locator("#aa-note-N12")).toHaveClass(/is-open/);
+  await page.locator(`.aa-exhibit a.aa-chip[data-note="${AFTER}"]`).hover();
+  await expect(page.locator(`#aa-note-${AFTER}`)).toHaveClass(/is-open/);
   await page.mouse.move(5, 5);
   await expect(open).toHaveAttribute("id", `aa-note-${steps[1]}`);
   // Past the track the whole hero releases straight into the engine machine's band: the row scrolls away together and
@@ -218,8 +225,8 @@ test("hero: keyboard scrolling (Page Down, Space) steps the pinned walkthrough, 
     await expect.poll(() => shownStep(page), { timeout: 1_500 }).toBeLessThan(steps.length);
   }).toPass({ timeout: 10_000 });
   // Every figure stays reachable by Tab, and focusing one opens its note.
-  await page.locator('.aa-exhibit a.aa-chip[data-note="N12"]').focus();
-  await expect(page.locator("#aa-note-N12")).toHaveClass(/is-open/);
+  await page.locator(`.aa-exhibit a.aa-chip[data-note="${AFTER}"]`).focus();
+  await expect(page.locator(`#aa-note-${AFTER}`)).toHaveClass(/is-open/);
 });
 
 test("chips and the SQL toggle are at least 24 px tall to tap or click, and the hit box reaches above and below the chip", async ({
@@ -372,9 +379,9 @@ test("hero: hovering a figure opens its margin note (SQL and cited rows); Escape
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(LANDING, { waitUntil: "networkidle" });
-  const chip = page.locator('.aa-exhibit a.aa-chip[data-note="N12"]');
+  const chip = page.locator(`.aa-exhibit a.aa-chip[data-note="${AFTER}"]`);
   await chip.hover();
-  const note = page.locator("#aa-note-N12");
+  const note = page.locator(`#aa-note-${AFTER}`);
   await expect(note).toBeVisible();
   await expect(chip).toHaveAttribute("aria-expanded", "true");
   await expect(note.locator(".aa-note-sql")).toContainText("FROM");
@@ -387,16 +394,16 @@ test("hero: hovering a figure opens its margin note (SQL and cited rows); Escape
   await page.keyboard.press("Escape");
   await expect(note).toBeHidden();
   // Keyboard: focus opens it too; a function fact shows its inputs.
-  await page.locator('.aa-exhibit a.aa-chip[data-note="N30"]').focus();
-  await expect(page.locator("#aa-note-N30")).toContainText("pct_change");
+  await page.locator(`.aa-exhibit a.aa-chip[data-note="${PCT}"]`).focus();
+  await expect(page.locator(`#aa-note-${PCT}`)).toContainText("pct_change");
 });
 
 test("hero: under 900 px the margin note opens below the exhibit, on tap", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(LANDING, { waitUntil: "networkidle" });
-  await page.locator('.aa-exhibit a.aa-chip[data-note="N12"]').click();
-  const note = page.locator("#aa-note-N12");
+  await page.locator(`.aa-exhibit a.aa-chip[data-note="${AFTER}"]`).click();
+  const note = page.locator(`#aa-note-${AFTER}`);
   await expect(note).toBeVisible();
   const [b, e] = await Promise.all([note.boundingBox(), page.locator(".aa-exhibit").boundingBox()]);
   expect(b?.y ?? 0).toBeGreaterThan((e?.y ?? 0) + (e?.height ?? 0) - 1);

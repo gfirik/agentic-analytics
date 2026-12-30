@@ -4,7 +4,7 @@
 // is a mismatch and the class counts are recomputed from member values by a second path.
 import { CONCENTRATION_PARTS, type Member, PARETO_PARTS, type StatPart, statValue } from "@agentic-analytics/analysis";
 import type { Fact } from "@agentic-analytics/schema";
-import type { Workspace } from "@agentic-analytics/store";
+import type { Row } from "@agentic-analytics/store";
 
 export interface Recheck {
   readonly computed: number;
@@ -29,20 +29,16 @@ export function statOf(f: Fact): { part: StatPart; a: number; b: number } | unde
     : undefined;
 }
 
-export async function recheckStat(
-  ws: Workspace,
+/** `rows` are what the fact's own SQL returned when it was run again. */
+export function recheckStat(
+  rows: readonly Row[],
   f: Fact,
   stat: { part: StatPart; a: number; b: number },
   same: (a: number, b: number) => boolean,
-): Promise<Recheck> {
-  const params = Object.entries(f.computation.params ?? {})
-    .filter(([k]) => /^\$\d+$/.test(k))
-    .sort((x, y) => Number(x[0].slice(1)) - Number(y[0].slice(1)))
-    .map(([, v]) => v as string | number | boolean | null);
-  const rows = await ws.all<{ key: string | null; total: number | null; value: number | null }>({ text: f.computation.sql ?? "", params });
+): Recheck {
   // A member whose metric has no value over the window (every row's measure missing: its total is NULL) has no value to
   // rank or to count as non-positive; the template's `total > 0` and `total <= 0` leave it out the same way.
-  const members: Member[] = rows.flatMap((r) => (r.total === null ? [] : [{ key: r.key, total: Number(r.total) }]));
+  const members: Member[] = rows.flatMap((r) => (r.total === null ? [] : [{ key: r.key as string | null, total: Number(r.total) }]));
   const rerun = Number(rows[0]?.value ?? 0);
   const computed = statValue(stat.part, members, { a: stat.a, b: stat.b });
   const how = ruleOf(stat.part);

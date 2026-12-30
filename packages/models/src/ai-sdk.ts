@@ -4,13 +4,22 @@
 
 import type { Config, RoleModel, RouteModel } from "@agentic-analytics/schema";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { APICallError, generateText, type LanguageModel, NoObjectGeneratedError, Output, stepCountIs, tool } from "ai";
+import {
+  APICallError,
+  generateText,
+  type LanguageModel,
+  NoObjectGeneratedError,
+  NoOutputGeneratedError,
+  Output,
+  stepCountIs,
+  tool,
+} from "ai";
 import { checkInputBudget, schemaInstruction } from "./budget.ts";
 import type { ResponseCache } from "./cache.ts";
 import type { Env } from "./config.ts";
 import { ModelError } from "./errors.ts";
 import { type CallRecord, DEFAULT_MAX_RETRIES, DEFAULT_MAX_WAIT_MS, maskSecrets, providerFetch } from "./fetch.ts";
-import { generateValidated } from "./retry.ts";
+import { generateValidated, unwrappedJson } from "./retry.ts";
 import { type RouteLease, Router } from "./router.ts";
 import {
   addUsage,
@@ -151,11 +160,15 @@ export function createModelClient(config: Config, deps: ProviderDeps): ModelClie
                   };
                 }
                 if (NoObjectGeneratedError.isInstance(err)) {
-                  return {
-                    invalid: err.cause instanceof Error ? err.cause.message : err.message,
-                    usage: usageOf(err.usage, performance.now() - started),
-                  };
+                  const usage = usageOf(err.usage, performance.now() - started);
+                  // Small models often wrap good JSON in a code fence or a think block: that is read, not retried.
+                  const value = unwrappedJson(err.text ?? "");
+                  if (value !== undefined) return { value, usage };
+                  return { invalid: err.cause instanceof Error ? err.cause.message : err.message, usage };
                 }
+                // Nothing to read (a small model can spend its whole output limit thinking): try again.
+                if (NoOutputGeneratedError.isInstance(err))
+                  return { invalid: "the answer was empty", usage: usageOf(undefined, performance.now() - started) };
                 throw err;
               }
             });

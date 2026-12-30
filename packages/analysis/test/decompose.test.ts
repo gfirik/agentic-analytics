@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cancelsOut, contribution, diff, type PvmItem, pvm, rateMix } from "../src/decompose.ts";
+import { cancelsOut, contribution, type PvmItem, pvm, rateMix } from "../src/decompose.ts";
 
 describe("contribution.v1 (spec §4.1)", () => {
   it("coffee-roaster April: wholesale −8,500 and retail +600 → total −7,900, wholesale 108%", () => {
@@ -220,28 +220,6 @@ describe("ratemix.v1 and the Simpson guard (spec §4.3)", () => {
     expect(r.segments.every((s) => s.r1 > s.r0)).toBe(true);
     expect(r.simpsonRisk).toBe(true);
     expect(r.mix.value + r.rate.value).toBeCloseTo(r.overall1 - r.overall0, 12);
-  });
-});
-
-describe("diff.v1 (spec §4.4)", () => {
-  it("support, risk ratio, thresholds and ranking", () => {
-    // A has 100 events, B has 100. X: a = 40, b = 10 → c = 60, d = 90
-    // support = 40/100 = 0.4; RR = (40/50) / (60/150) = 0.8 / 0.4 = 2.0 → kept (≥ 5%, ≥ 2)
-    const groups = [
-      { attrs: { packaging: "new", channel: "retail" }, a: 40, b: 10 },
-      { attrs: { packaging: "old", channel: "retail" }, a: 30, b: 50 },
-      { attrs: { packaging: "old", channel: "wholesale" }, a: 30, b: 40 },
-    ];
-    const out = diff(groups);
-    const top = out[0];
-    expect(top?.attrs).toEqual({ packaging: "new" });
-    expect(top?.support).toBeCloseTo(0.4, 12);
-    expect(top?.riskRatio).toBeCloseTo(2, 12);
-    expect(top?.score).toBeCloseTo(0.4 * Math.log(2), 12);
-    // the 2-dimension combination {channel: retail, packaging: new} has the same counts → same score, listed too
-    expect(out.map((c) => JSON.stringify(c.attrs))).toContain(JSON.stringify({ channel: "retail", packaging: "new" }));
-    // channel = retail: a = 70, b = 60 → RR = (70/130)/(30/70) = 1.256 < 2 → dropped
-    expect(out.some((c) => JSON.stringify(c.attrs) === JSON.stringify({ channel: "retail" }))).toBe(false);
   });
 });
 

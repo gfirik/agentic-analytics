@@ -1,13 +1,13 @@
 // The report headline (report-schema §1): one sentence on the most important finding. The planner writes it with
 // placeholders from the findings only; small-model mode, or no findings, uses the first finding's title.
 import type { ModelClient } from "@agentic-analytics/models";
-import { FILE_NOT_READ_KINDS, type Finding, findFreeNumerals, placeholders, type Report } from "@agentic-analytics/schema";
+import { FILE_NOT_READ_KINDS, type Finding, placeholders, type Report } from "@agentic-analytics/schema";
 import { sql, type Workspace } from "@agentic-analytics/store";
 import { z } from "zod";
+import { lostStep } from "./degrade.ts";
 import { data, renderPrompt } from "./prompts.ts";
+import { noNumerals } from "./text-rules.ts";
 import { withheld } from "./withhold.ts";
-
-const noNumerals = (s: string) => findFreeNumerals(s).length === 0;
 
 /** Why a job read no numbers, or undefined when it read some (agent-and-verifier §6, report-schema §1). */
 export type NoNumbersReason = NonNullable<Report["summary"]["no_numbers"]>;
@@ -59,7 +59,17 @@ const NO_NUMBERS_TEXT: Record<NoNumbersReason, string> = {
 export const noNumbersHeadline = (reason: NoNumbersReason, filesNotRead = false): string =>
   `No numbers could be read from these files: ${NO_NUMBERS_TEXT[reason]}${filesNotRead && reason !== "files_rejected" ? "; some files were not read" : ""}.`;
 
-export async function writeHeadline(model: ModelClient, findings: readonly Finding[], small: boolean): Promise<string> {
+export async function writeHeadline(
+  model: ModelClient,
+  findings: readonly Finding[],
+  small: boolean,
+  options: {
+    /** Told when the model step failed and the first finding's title stands in. */
+    readonly onFail?: (code: string) => void | Promise<void>;
+    /** A model failure is thrown instead (`lostStep`). */
+    readonly strict?: boolean;
+  } = {},
+): Promise<string> {
   const first = findings[0];
   if (!first) return "No material changes were found in this period.";
   if (small) return first.title;
@@ -75,7 +85,7 @@ export async function writeHeadline(model: ModelClient, findings: readonly Findi
       )
       .refine((h) => placeholders(h).every((id) => allowed.has(id)), "use only fact placeholders that appear in the findings"),
   });
-  const { object } = await model.generateObject({
+  const written = model.generateObject({
     role: "planner",
     schema: Headline,
     system: renderPrompt("summary", {
@@ -84,5 +94,10 @@ export async function writeHeadline(model: ModelClient, findings: readonly Findi
     }),
     prompt: "Write the headline.",
   });
-  return object.headline;
+  try {
+    return (await written).object.headline;
+  } catch (err) {
+    await options.onFail?.(lostStep(err, options.strict));
+    return first.title;
+  }
 }

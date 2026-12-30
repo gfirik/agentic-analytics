@@ -52,6 +52,10 @@ const fakeApi = (over: Partial<Api>): Api => ({
   confirm: async () => {},
   reportHtml: async () => "<!doctype html><p>report</p>",
   jobs: async () => [],
+  status: async () => ({ job_id: "j", status: "running", updated_at: base.at }),
+  resume: async () => {},
+  remove: async () => {},
+  ask: async () => ({ texts: [], dropped: [] }),
   ...over,
 });
 

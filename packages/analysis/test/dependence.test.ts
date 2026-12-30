@@ -1,6 +1,8 @@
 // concentration.v1 and dependence.v1 over exact member totals (analysis-library §11.4), with hand-computed series.
 import { describe, expect, it } from "vitest";
-import { concentration, concentrationTrend, dependence, type Member, type Series } from "../src/index.ts";
+import { concentration, concentrationTrend, dependence } from "../src/concentration-templates.ts";
+import type { Member } from "../src/pareto.ts";
+import type { Series } from "../src/types.ts";
 
 const periods = ["2026-01", "2026-02", "2026-03", "2026-04", "2026-05"];
 const total: Series = { id: "revenue", metric: "revenue", unit: "currency", points: [] };

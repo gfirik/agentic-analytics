@@ -8,7 +8,6 @@ import { type ModelClient, ModelError } from "@agentic-analytics/models";
 import {
   type Fact,
   type Finding,
-  findFreeNumerals,
   type MetricDef,
   placeholders,
   type Recommendation,
@@ -17,16 +16,16 @@ import {
 import type { Workspace } from "@agentic-analytics/store";
 import { z } from "zod";
 import { type BudgetedRequest, type DecideFinding, fitToBudget } from "./budget.ts";
+import { lostStep } from "./degrade.ts";
 import type { Dropped } from "./explain.ts";
 import type { Extract } from "./extractor.ts";
 import type { FactSheet } from "./factsheet.ts";
+import { checkAlreadyMet, scenarioProblem } from "./guards.ts";
 import { data, renderPrompt } from "./prompts.ts";
 import { ScenarioInput } from "./scenario.ts";
+import { NUMERALS, noNumerals } from "./text-rules.ts";
 import { withheld } from "./withhold.ts";
 
-const noNumerals = (s: string) => findFreeNumerals(s).length === 0;
-const NUMERALS =
-  "write numbers only as {{N…}} fact placeholders; no other digits except dates (2026-04, March 2026, 2025-Q4; never a bare year) and quoted source text";
 const Text = z.string().min(3).max(400).refine(noNumerals, NUMERALS);
 /** Actions, risks, horizons, not_advised: plain words only; numbers belong in the rationale, where they're checked. */
 const Plain = Text.refine((t) => placeholders(t).length === 0, "no {{N…}} placeholders here; numbers belong in the rationale");
@@ -162,6 +161,11 @@ export interface DecideInput {
   readonly maxRecommendations: number;
   /** Input budget in estimated tokens (SMALL_MODEL_INPUT_BUDGET in small-model mode, §8.1); none by default. */
   readonly maxInputTokens?: number;
+  /**
+   * A provider failure is thrown instead of costing only the recommendations (`lostStep`). An invalid answer is not:
+   * a model that cannot propose valid actions is scored with none.
+   */
+  readonly strict?: boolean;
 }
 
 /** What DECIDE sends, the request's estimated size before and after trimming, and the trimming steps applied. */
@@ -199,6 +203,7 @@ export function decideRequest(input: {
 }
 
 const CONF = { high: 1, medium: 0.6, low: 0.3 } as const;
+const LEVEL = { low: 0, medium: 1, high: 2 } as const;
 const EFFORT = { low: 1, medium: 1.5, high: 2 } as const;
 
 export async function decide(input: DecideInput): Promise<{
@@ -244,14 +249,17 @@ export async function decide(input: DecideInput): Promise<{
       ...(input.maxInputTokens !== undefined ? { maxInputTokens: input.maxInputTokens } : {}),
     }));
   } catch (err) {
-    // The model couldn't produce valid candidate actions even after the validation retries (models §5). The
-    // findings still stand: the report ships with no recommendations, and the reason is recorded.
-    if (!(err instanceof Error && "code" in err && err.code === "INVALID_OUTPUT")) throw err;
-    dropped.push({ claim: "(candidate actions)", reason: `the model's candidate actions failed validation: ${err.message.slice(0, 200)}` });
+    // The model couldn't give candidate actions: no valid answer after the retries (models §5), or the provider was
+    // down, slow or out of quota. The findings still stand: the report ships with no recommendations.
+    const invalid = err instanceof Error && "code" in err && err.code === "INVALID_OUTPUT";
+    lostStep(err, input.strict && !invalid);
+    const what = invalid ? "failed validation" : "could not be produced";
+    const message = err instanceof Error ? err.message : String(err);
+    dropped.push({ claim: "(candidate actions)", reason: `the model's candidate actions ${what}: ${message.slice(0, 200)}` });
     return { recommendations: [], dropped, note: "step_failed", request };
   }
   const findingIds = new Set(input.findings.map((f) => f.id));
-  const scored: { rec: Omit<Recommendation, "id">; score: number }[] = [];
+  const scored: { rec: Omit<Recommendation, "id">; score: number; money: boolean }[] = [];
   for (const answered of object.candidates) {
     const repaired = repairCandidate(answered);
     if ("reason" in repaired) {
@@ -292,6 +300,15 @@ export async function decide(input: DecideInput): Promise<{
       drop(`rationale names unknown ${unknown}`);
       continue;
     }
+    const nothing = scenarioProblem(c.scenario, facts);
+    if (nothing) {
+      drop(nothing);
+      continue;
+    }
+    if (checkAlreadyMet(c.check, facts)) {
+      drop("the latest period already meets its check");
+      continue;
+    }
     let impact: Awaited<ReturnType<typeof scenarioFacts>>;
     try {
       impact = await scenarioFacts(input.ws, input.defs, input.catalog, input.grain, c.scenario as ScenarioRequest, c.justified_by);
@@ -304,8 +321,19 @@ export async function decide(input: DecideInput): Promise<{
       continue;
     }
     facts = await input.facts();
-    const low = facts.get(impact.low)?.value ?? 0;
-    const high = facts.get(impact.high)?.value ?? 0;
+    // Low first, whatever the sign of the amount the scenario started from.
+    const ends = [impact.low, impact.high].sort((a, b) => (facts.get(a)?.value ?? 0) - (facts.get(b)?.value ?? 0));
+    const [lowId, highId] = [ends[0] as string, ends[1] as string];
+    const low = facts.get(lowId)?.value ?? 0;
+    const high = facts.get(highId)?.value ?? 0;
+    if (low === 0 && high === 0) {
+      drop("its impact is zero");
+      continue;
+    }
+    // Never surer than the least sure finding it rests on.
+    const confidence = input.findings
+      .filter((f) => because.includes(f.id))
+      .reduce<Recommendation["confidence"]>((a, f) => (LEVEL[f.confidence] < LEVEL[a] ? f.confidence : a), c.confidence);
     const base = facts.get(scenarioBase(c.scenario));
     const metric_id =
       base?.metric_id ??
@@ -315,7 +343,9 @@ export async function decide(input: DecideInput): Promise<{
         .find(Boolean) ??
       c.check.metric_id;
     scored.push({
-      score: ((Math.abs(low + high) / 2) * CONF[c.confidence]) / EFFORT[c.effort],
+      // Signed money: a gain outranks a loss, and a percentage does not compete with money.
+      score: (((low + high) / 2) * CONF[confidence]) / EFFORT[c.effort],
+      money: facts.get(lowId)?.unit === "currency",
       rec: {
         action: c.action,
         because,
@@ -332,13 +362,13 @@ export async function decide(input: DecideInput): Promise<{
         ],
         impact: {
           metric_id,
-          low: impact.low,
-          high: impact.high,
+          low: lowId,
+          high: highId,
           horizon: c.horizon,
           method: impact.method,
           inputs: [scenarioBase(c.scenario), ...impact.params, ...c.justified_by],
         },
-        confidence: c.confidence,
+        confidence,
         effort: c.effort,
         risk: c.risk,
         check: c.check,
@@ -346,7 +376,7 @@ export async function decide(input: DecideInput): Promise<{
       },
     });
   }
-  scored.sort((a, b) => b.score - a.score);
+  scored.sort((a, b) => Number(b.money) - Number(a.money) || b.score - a.score);
   const recommendations = scored.slice(0, input.maxRecommendations).map((s, i) => ({ id: `R${i + 1}`, ...s.rec }));
   for (const s of scored.slice(input.maxRecommendations))
     dropped.push({ claim: s.rec.action, reason: "ranked below the kept recommendations" });

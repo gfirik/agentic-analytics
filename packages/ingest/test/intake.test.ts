@@ -77,7 +77,8 @@ describe("intake", () => {
   });
 
   it("names the cause of a text file with NUL bytes or invalid UTF-8", async () => {
-    const utf16 = new Uint8Array([0xff, 0xfe, 0x61, 0, 0x2c, 0, 0x62, 0, 0x0a, 0, 0x31, 0, 0x2c, 0, 0x32, 0]);
+    // UTF-16 with a byte order mark is read now (hardening.test.ts); without one it is still named as NUL bytes.
+    const utf16 = new Uint8Array([0x61, 0, 0x2c, 0, 0x62, 0, 0x0a, 0, 0x31, 0, 0x2c, 0, 0x32, 0]);
     const latin1 = new Uint8Array([0x61, 0x2c, 0x62, 0x0a, 0xe9, 0x2c, 0xe8, 0x0a]);
     const res = await ingest([
       { name: "form.csv", bytes: utf16 },

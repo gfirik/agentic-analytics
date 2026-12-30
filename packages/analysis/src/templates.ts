@@ -1,10 +1,12 @@
 // Insight templates (docs/specs/analysis-library.md §3). Each is a pure function over series that returns an
 // `Insight`: every number as a `Calc` (or a reference to a measured point), a materiality verdict, a
 // confidence, and notes for tests skipped for lack of data (each becomes an open question).
-import { type Baseline, chooseBaseline, type Grain, MIN_PERIODS, materiality, noiseBand } from "./baselines.ts";
+import { type Baseline, chooseBaseline, type Grain, MIN_PERIODS, materiality, noiseBand, relativeChangePct } from "./baselines.ts";
 import { type Contribution, contribution, contributionCalcs, type MemberChange } from "./decompose.ts";
-import { MAD_SCALE, mad, mannKendall, mean, median, sse, theilSen, twoProportionZ } from "./stats.ts";
+import { MIN_SPIKE } from "./seasonal.ts";
+import { lineSse, mannKendall, mean, median, outlierZ, sse, theilSen } from "./stats.ts";
 import { type Calc, type Confidence, calcRef, isOther, type Point, point, type Ref, type Series } from "./types.ts";
+import { yearAgoPoint } from "./windows.ts";
 
 export type TemplateId =
   | "period_change.v1"
@@ -47,8 +49,6 @@ const dir = (x: number): Insight["direction"] => (x > 0 ? "up" : x < 0 ? "down" 
  */
 const pctChange = (name: string, after: Ref, before: Ref, a: number, b: number, unit: Calc["unit"] = "percent"): Calc | undefined =>
   b > 0 ? { name, label: "percent change", value: (a / b - 1) * 100, unit, fn: "pct_change", inputs: [after, before] } : undefined;
-/** The relative size of a change for the materiality test only (never a fact): against |base|, NaN from 0. */
-const relative = (a: number, b: number) => (b !== 0 ? ((a - b) / Math.abs(b)) * 100 : Number.NaN);
 const valuesOf = (points: readonly Point[]) => points.map((p) => p.value).filter(Number.isFinite);
 
 function baselineRef(s: Series, b: Baseline, calcs: Calc[]): Ref {
@@ -67,11 +67,15 @@ function baselineRef(s: Series, b: Baseline, calcs: Calc[]): Ref {
 
 // ── period_change.v1 ───────────────────────────────────────────────────────────────────────────────────────
 
-/** Latest period vs its baseline (spec §2): Δ, Δ%, and the three-part materiality test. */
-export function periodChange(s: Series, grain: Grain = "month", minPct = 5): Insight | undefined {
+/** Latest period vs its baseline (spec §2), or vs `against` when the period before is a one-off: Δ, Δ%, and the three-part materiality test. */
+export function periodChange(s: Series, grain: Grain = "month", minPct = 5, against?: string): Insight | undefined {
   const i = s.points.length - 1;
   const last = s.points[i];
-  const base = chooseBaseline(s.points, i, grain);
+  const fixed = s.points.find((p) => p.period === against);
+  const base: Baseline | undefined =
+    fixed && Number.isFinite(fixed.value)
+      ? { method: "previous_period", value: fixed.value, periods: [fixed.period] }
+      : chooseBaseline(s.points, i, grain);
   if (!last || !base || !Number.isFinite(last.value)) return undefined;
   const calcs: Calc[] = [];
   const before = baselineRef(s, base, calcs);
@@ -90,7 +94,7 @@ export function periodChange(s: Series, grain: Grain = "month", minPct = 5): Ins
   // change with 6+ periods). For YoY there are rarely 6 year-over-year changes to measure, so the
   // period-over-period band stands in; recorded in STATE.md.
   const band = noiseBand(s.points, i);
-  const m = materiality(delta.value, relative(last.value, base.value), band, mean(valuesOf(s.points)), { minPct });
+  const m = materiality(delta.value, relativeChangePct(delta.value, base.value), band, mean(valuesOf(s.points)), { minPct });
   return {
     template: "period_change.v1",
     series: s.id,
@@ -144,24 +148,29 @@ export function trend(s: Series): Insight | { readonly skipped: string } {
 
 // ── trend_break.v1 ────────────────────────────────────────────────────────────────────────────────────────────
 
+/** From this many points on, a level shift must also beat a straight line. */
+const LINE_TEST_PERIODS = 8;
+
 /**
  * Level shift (spec §3): the single split minimizing within-segment SSE, with at least 3 points per side;
- * material when the difference of the segment means exceeds the noise band. Reports the change across the
- * break (last point before → first after) and from the last point before to the latest point.
+ * material when the difference of the segment means exceeds the noise band and, with 8+ points, the two levels
+ * fit better than one straight line (steady growth is not a break). Reports the change across the break (last
+ * point before → first after) and from the last point before to the latest point.
  */
 export function trendBreak(s: Series, minPct = 5): Insight | { readonly skipped: string } {
   const pts = s.points.filter((p) => Number.isFinite(p.value));
   const side = MIN_PERIODS.break_side;
   if (pts.length < 2 * side) return { skipped: `Trend-break test needs ${side}+ periods on each side; ${s.metric} has ${pts.length}.` };
-  let best = -1;
-  let bestSse = Number.POSITIVE_INFINITY;
-  for (let k = side; k <= pts.length - side; k++) {
-    const total = sse(pts.slice(0, k).map((p) => p.value)) + sse(pts.slice(k).map((p) => p.value));
-    if (total < bestSse) {
-      bestSse = total;
-      best = k;
-    }
-  }
+  const values = pts.map((p) => p.value);
+  const splits = Array.from({ length: pts.length - 2 * side + 1 }, (_, i) => side + i).map((k) => {
+    const [a, b] = [values.slice(0, k), values.slice(k)];
+    const edge = (values[k] as number) - (values[k - 1] as number);
+    return { k, sse: sse(a) + sse(b), atBreak: Math.sign(edge) === Math.sign(mean(b) - mean(a)) };
+  });
+  // The finding says what happened in the break's own period, so that change must go the way the level did: with three
+  // periods needed on each side, a shift in the last two would otherwise be dated to a flat or rising month before it.
+  const dated = splits.filter((x) => x.atBreak);
+  const { k: best, sse: bestSse } = (dated.length ? dated : splits).reduce((a, b) => (b.sse < a.sse ? b : a));
   const left = pts.slice(0, best);
   const right = pts.slice(best);
   const lastBefore = left[left.length - 1] as Point;
@@ -212,7 +221,12 @@ export function trendBreak(s: Series, minPct = 5): Insight | { readonly skipped:
   const sincePct = pctChange("change_since_pct", ref(latest), ref(lastBefore), latest.value, lastBefore.value);
   const band = noiseBand(pts, best);
   const shiftPct = meanBefore.value !== 0 ? (shift.value / meanBefore.value) * 100 : Number.NaN;
-  const material = band !== undefined && Math.abs(shift.value) > band && Math.abs(shiftPct) >= minPct;
+  const beatsLine = pts.length < LINE_TEST_PERIODS || bestSse < lineSse(pts.map((p) => p.value));
+  // One spike lifts a segment's mean but not its median: a level that shifted moves both.
+  const typical = median(right.map((p) => p.value)) - median(left.map((p) => p.value));
+  const standing = Math.sign(typical) === Math.sign(shift.value) && band !== undefined && Math.abs(typical) > band;
+  const material =
+    dated.length > 0 && standing && beatsLine && band !== undefined && Math.abs(shift.value) > band && Math.abs(shiftPct) >= minPct;
   return {
     template: "trend_break.v1",
     series: s.id,
@@ -242,8 +256,10 @@ export function trendBreak(s: Series, minPct = 5): Insight | { readonly skipped:
 
 /**
  * Unusual periods (spec §3): the residual of each period vs its previous-period baseline, scored by robust z
- * against the other residuals; |z| > 3.5 is an anomaly if the change also clears the % and absolute
- * materiality thresholds (a tiny change can have a large z when the series is otherwise steady). Needs 6+ periods.
+ * against the other residuals (`outlierZ`); |z| > 3.5 is an anomaly if the change also clears the % and absolute
+ * materiality thresholds (a tiny change can have a large z when the series is otherwise steady). When the other
+ * residuals don't spread at all, any change past those thresholds that differs from them is one, with no z.
+ * Needs 6+ periods.
  */
 export function anomalies(s: Series, threshold = 3.5, minPct = 5): Insight[] | { readonly skipped: string } {
   const pts = s.points.filter((p) => Number.isFinite(p.value));
@@ -253,31 +269,37 @@ export function anomalies(s: Series, threshold = 3.5, minPct = 5): Insight[] | {
   const out: Insight[] = [];
   residuals.forEach((r, i) => {
     const others = residuals.filter((_, j) => j !== i);
-    const center = median(others);
-    const m = mad(others);
-    const z = m > 0 ? (r - center) / (MAD_SCALE * m) : Number.NaN;
+    const z = outlierZ(r, others);
     const at = pts[i + 1] as Point;
     const prev = pts[i] as Point;
     // An unusual change must also be a real one: the % and absolute thresholds apply (spec §2 materiality).
-    const pct = relative(at.value, prev.value);
-    const real = materiality(r, pct, undefined, mean(valuesOf(pts)), { minPct });
-    if (!(Math.abs(z) > threshold) || !real.passesPct || !real.passesAbs) return;
+    const real = materiality(r, relativeChangePct(r, prev.value), undefined, mean(valuesOf(pts)), { minPct });
+    const center = median(others);
+    const differs = Math.abs(r - center) > 1e-9 * Math.max(1, Math.abs(r), Math.abs(center));
+    const unusual = Number.isFinite(z) ? Math.abs(z) > threshold : differs;
+    if (!unusual || !real.passesPct || !real.passesAbs) return;
+    const before = point(s.id, prev.period);
+    const after = point(s.id, at.period);
     const residual: Calc = {
       name: "change",
       label: "change vs previous period",
       value: r,
       unit: s.unit,
       fn: "delta",
-      inputs: [point(s.id, at.period), point(s.id, prev.period)],
+      inputs: [after, before],
     };
-    const score: Calc = {
-      name: "robust_z",
-      label: "robust z of the change",
-      value: z,
-      unit: "other",
-      fn: "robust_z",
-      inputs: pts.map((p) => point(s.id, p.period)),
-    };
+    const pct = pctChange("change_pct", after, before, at.value, prev.value);
+    // A score that isn't finite is never stored.
+    const score: Calc | undefined = Number.isFinite(z)
+      ? {
+          name: "robust_z",
+          label: "robust z of the change",
+          value: z,
+          unit: "other",
+          fn: "robust_z",
+          inputs: pts.map((p) => point(s.id, p.period)),
+        }
+      : undefined;
     out.push({
       template: "anomaly.v1",
       series: s.id,
@@ -287,13 +309,65 @@ export function anomalies(s: Series, threshold = 3.5, minPct = 5): Insight[] | {
       direction: dir(r),
       material: true,
       confidence: Math.abs(z) > 2 * threshold ? "high" : "medium",
-      calcs: [residual, score],
-      roles: { before: point(s.id, prev.period), after: point(s.id, at.period), change: calcRef("change"), robust_z: calcRef("robust_z") },
+      calcs: [residual, ...(pct ? [pct] : []), ...(score ? [score] : [])],
+      roles: {
+        before,
+        after,
+        change: calcRef("change"),
+        ...(pct ? { change_pct: calcRef("change_pct") } : {}),
+        ...(score ? { robust_z: calcRef("robust_z") } : {}),
+      },
       details: { threshold },
       notes: [],
     });
   });
   return out;
+}
+
+/**
+ * True when the value in `period` is back at the level of two points earlier (within 8% of it) after moving away in
+ * between: the point between them was a one-off, and this period's change only undoes it.
+ */
+export function backToLevel(s: Series, period: string): boolean {
+  const pts = s.points.filter((p) => Number.isFinite(p.value));
+  const i = pts.findIndex((p) => p.period === period);
+  if (i < 2) return false;
+  const [a, b, c] = pts.slice(i - 2, i + 1).map((p) => p.value) as [number, number, number];
+  const off = Math.abs(c - a);
+  return off < Math.abs(b - a) && off <= MIN_SPIKE * Math.abs(a);
+}
+
+// ── year over year ────────────────────────────────────────────────────────────────────────────────────────────
+
+const YOY_TEMPLATES: ReadonlySet<TemplateId> = new Set<TemplateId>(["period_change.v1", "ratio_shift.v1", "trend_break.v1", "anomaly.v1"]);
+
+/**
+ * A whole-metric finding with the change of its period against the same period a year earlier: `yoy_change` and, on a
+ * positive base, `yoy_change_pct`. Left as it is for a member, when that period has no value or is in `skip`
+ * (flagged data), and when the finding is already measured against it.
+ */
+export function withYoy(i: Insight, s: Series, grain: Grain = "month", skip?: ReadonlySet<string>): Insight {
+  if (i.member || !YOY_TEMPLATES.has(i.template)) return i;
+  const then = yearAgoPoint(s.points, i.period, grain);
+  const now = s.points.find((p) => p.period === i.period);
+  if (!then || !now || !Number.isFinite(now.value) || skip?.has(then.period)) return i;
+  if (i.roles.before?.kind === "point" && i.roles.before.period === then.period) return i;
+  const inputs = [point(s.id, now.period), point(s.id, then.period)] as const;
+  const change: Calc = {
+    name: "yoy_change",
+    label: "change vs the same period last year",
+    value: now.value - then.value,
+    unit: s.unit,
+    fn: "delta",
+    inputs,
+  };
+  const pct = pctChange("yoy_change_pct", inputs[0], inputs[1], now.value, then.value);
+  return {
+    ...i,
+    calcs: [...i.calcs, change, ...(pct ? [pct] : [])],
+    roles: { ...i.roles, yoy_change: calcRef("yoy_change"), ...(pct ? { yoy_change_pct: calcRef("yoy_change_pct") } : {}) },
+    details: { ...i.details, yoy_period: then.period },
+  };
 }
 
 // ── top_contributors.v1 ───────────────────────────────────────────────────────────────────────────────────────
@@ -329,7 +403,10 @@ export function topContributors(
 
 // ── new_lost.v1 ───────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Members present in the baseline and absent now (value at risk), and the reverse (spec §3). */
+/**
+ * Members present in the baseline and absent now (value at risk), and the reverse (spec §3). Material when the larger
+ * of the two is at least 1% of the metric's mean.
+ */
 export function newLost(
   metric: string,
   total: Series,
@@ -364,7 +441,7 @@ export function newLost(
     metric,
     period: after,
     direction: dir(added.value - atRisk.value),
-    material: true,
+    material: Math.max(atRisk.value, added.value) >= 0.01 * Math.abs(mean(valuesOf(total.points))),
     confidence: "high",
     // A side with no members would be a 0 citing nothing (AGENTS.md §2.2): only the sides that exist are facts.
     calcs: [...(lost.length ? [atRisk] : []), ...(gained.length ? [added] : [])],
@@ -379,7 +456,10 @@ export function newLost(
 
 // ── mix_shift.v1 ──────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Share changes between members in percentage points; material if any moves ≥ 3 pp (spec §3). */
+/**
+ * Share changes between members in percentage points; material if any moves ≥ 3 pp (spec §3). Not stated when a member
+ * is negative in either period: shares of a total then run past 100% and mean nothing.
+ */
 export function mixShift(
   metric: string,
   total: Series,
@@ -394,6 +474,7 @@ export function mixShift(
   const s0 = sum(before);
   const s1 = sum(after);
   if (!s0 || !s1) return undefined;
+  if (members.some((m) => val(m, before) < 0 || val(m, after) < 0)) return undefined;
   const shifts = members
     .map((m) => ({ m, pp: (val(m, after) / s1 - val(m, before) / s0) * 100 }))
     .sort((a, b) => Math.abs(b.pp) - Math.abs(a.pp));
@@ -425,41 +506,10 @@ export function mixShift(
 
 // ── ratio_shift.v1 ────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface RatioCounts {
-  readonly num: number;
-  readonly den: number;
-}
-
-/**
- * Change in a rate metric (spec §3): a two-proportion z-test (p < 0.05) when the event counts are known,
- * else the noise band. The series values are the rate (percent or ratio).
- */
-export function ratioShift(
-  s: Series,
-  counts?: { readonly before: RatioCounts; readonly after: RatioCounts },
-  grain: Grain = "month",
-): Insight | undefined {
+/** Change in a rate metric (spec §3), tested against the noise band. The series values are the rate. */
+export function ratioShift(s: Series, grain: Grain = "month"): Insight | undefined {
   const base = periodChange(s, grain);
-  if (!base) return undefined;
-  if (!counts) return { ...base, template: "ratio_shift.v1", details: { ...base.details, test: "noise_band" } };
-  const t = twoProportionZ(counts.before.num, counts.before.den, counts.after.num, counts.after.den);
-  const p: Calc = {
-    name: "p_value",
-    label: "two-proportion z-test p-value",
-    value: t.p,
-    unit: "ratio",
-    fn: "two_proportion_z",
-    inputs: [base.roles.after as Ref, base.roles.before as Ref],
-  };
-  return {
-    ...base,
-    template: "ratio_shift.v1",
-    material: t.p < 0.05,
-    confidence: t.p < 0.01 ? "high" : "medium",
-    calcs: [...base.calcs, p],
-    roles: { ...base.roles, p_value: calcRef("p_value") },
-    details: { ...base.details, test: "two_proportion_z", z: t.z },
-  };
+  return base ? { ...base, template: "ratio_shift.v1", details: { ...base.details, test: "noise_band" } } : undefined;
 }
 
 // ── benchmark_gap.v1 ──────────────────────────────────────────────────────────────────────────────────────────
@@ -498,3 +548,6 @@ export function benchmarkGap(
     notes: ["External benchmark: shown with the External badge and never mixed with the user's numbers."],
   };
 }
+
+/** The period of a point role (an insight's `before` or `after`); undefined for a role that isn't one point. */
+export const periodOf = (r: Insight["roles"][string] | undefined) => (r?.kind === "point" ? r.period : undefined);

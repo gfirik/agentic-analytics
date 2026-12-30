@@ -42,6 +42,15 @@ export interface TableRow {
   readonly is_total: boolean;
   /** A1 refs of each cell, only for pivoted (transposed) tables where they don't follow from row + letter. */
   readonly refs?: readonly string[];
+  /** A nested report's parent row (a total of the rows under it that carries no total word). */
+  readonly is_parent?: boolean;
+}
+
+/** Something about how a table was read that the owner should know. */
+export interface TableCheck {
+  readonly kind: "column_left_out" | "repeated_period" | "possible_subtotals";
+  readonly severity: "high" | "medium" | "low";
+  readonly column?: string;
 }
 
 export interface TableRegion {
@@ -56,6 +65,7 @@ export interface TableRegion {
   readonly rows: readonly TableRow[];
   readonly transposed: boolean;
   readonly notes: readonly string[];
+  readonly checks?: readonly TableCheck[];
 }
 
 export interface DocumentSection {
@@ -106,7 +116,8 @@ export type RejectCause =
   | "not_utf8"
   | "file_limit"
   | "job_limit"
-  | "unpacked_limit";
+  | "unpacked_limit"
+  | "too_few_rows";
 
 export interface IngestIssue {
   readonly kind: IngestIssueKind;

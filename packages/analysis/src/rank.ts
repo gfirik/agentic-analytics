@@ -18,11 +18,14 @@ export interface RankContext {
 
 /**
  * The change an insight is ranked by: for a break, the shift that persists to the latest period
- * (`change_since`), else its change, else the value of lost members. Used by the runner and its tests alike.
+ * (`change_since`), else its change, else the larger of the lost and the new members' values. Used by the runner and its
+ * tests alike.
  */
 export function insightChange(i: Insight): { readonly value: number; readonly unit: string } | undefined {
-  const name = i.roles.change_since ? "change_since" : i.roles.change ? "change" : i.roles.lost_value ? "lost_value" : undefined;
-  const c = name ? i.calcs.find((x) => x.name === name) : undefined;
+  const name = i.roles.change_since ? "change_since" : i.roles.change ? "change" : undefined;
+  const c = name
+    ? i.calcs.find((x) => x.name === name)
+    : i.calcs.filter((x) => x.name === "lost_value" || x.name === "new_value").sort((a, b) => Math.abs(b.value) - Math.abs(a.value))[0];
   return c ? { value: c.value, unit: c.unit } : undefined;
 }
 

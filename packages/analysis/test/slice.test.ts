@@ -8,8 +8,8 @@ import { profileJob } from "@agentic-analytics/profile";
 import type { MetricDef } from "@agentic-analytics/schema";
 import { Workspace } from "@agentic-analytics/store";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { analyzeJob } from "../src/runner.ts";
 import {
-  analyzeJob,
   benchmarkFacts,
   drillDown,
   externalFacts,
@@ -18,7 +18,7 @@ import {
   parseQuotedRange,
   readFacts,
   scenarioFacts,
-} from "../src/index.ts";
+} from "../src/slice.ts";
 
 const dir = join(import.meta.dirname, "..", "..", "..", "evals/datasets/coffee-roaster-v1/files");
 const range = { from: "2026-01", to: "2026-06", grain: "month" as const };

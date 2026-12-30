@@ -1,16 +1,33 @@
 // Column type inference and normalization (docs/specs/ingestion-and-profiling.md §5–6): ingestion's raw
 // cells become typed values (ISO dates, numbers, booleans, trimmed text) plus a `_period` at the job grain.
-import type { Cell, TableRegion } from "@agentic-analytics/ingest";
+import {
+  type Cell,
+  columnDecimal,
+  type DecimalSeparator,
+  decimalMajority,
+  detectCurrency,
+  NOT_ADDITIVE,
+  parseNumber,
+  type TableRegion,
+} from "@agentic-analytics/ingest";
 import type { Grain } from "@agentic-analytics/schema";
 import type { ColumnType, NormalizedColumn, NormalizedRow, NormalizedTable, NormalizedValue } from "@agentic-analytics/store";
+import { dateParts } from "./date-parts.ts";
 import { type DateOrderDecision, dateOrderEvidence, detectDateOrder, parseDate, serialToDate } from "./dates.ts";
 import { columnNames } from "./names.ts";
-import { type DecimalSeparator, detectCurrency, detectDecimal, parseNumber } from "./numbers.ts";
+import { isMoneyHeader } from "./roles/money.ts";
+import { checkTotals } from "./totals.ts";
 
 export type { Grain };
 
 export interface ColumnIssue {
-  readonly kind: "date_format_ambiguity" | "date_format_conflict" | "mixed_currency" | "unparseable_value";
+  readonly kind:
+    | "date_format_ambiguity"
+    | "date_format_conflict"
+    | "mixed_currency"
+    | "unparseable_value"
+    | "ambiguous_number"
+    | "total_mismatch";
   readonly severity: "high" | "medium" | "low";
   readonly message: string;
   readonly column: string; // snake_case name
@@ -29,11 +46,12 @@ export interface NormalizeResult {
 
 const MIN_SHARE = 0.9;
 const DATE_HEADER = /date|month|period|day|time|дата|месяц|период|день|sana|oy\b|kun/i;
-const MONEY_HEADER = /amount|revenue|sales|price|cost|sum\b|turnover|выручка|сумма|цена|стоимость|оборот|tushum|narx|summa/i;
 export const ID_HEADER = /(^|[\s_/(])(id|code|sku|№|no\.?|number|номер|код|артикул|raqam)($|[\s_/)])/i;
 const NOTE_HEADER = /note|comment|description|remark|memo|details|примечание|комментарий|описание|izoh/i;
 const TRUE_WORDS = new Set(["true", "yes", "y", "да", "ha", "1"]);
 const FALSE_WORDS = new Set(["false", "no", "n", "нет", "yo'q", "yoq", "0"]);
+/** More digits than a number holds exactly: an account or card number. */
+const LONG_DIGITS = /^\d{16,}$/;
 
 const isFilled = (c: Cell | undefined): c is Cell => c !== undefined && c.v !== null && !(typeof c.v === "string" && c.v.trim() === "");
 
@@ -50,7 +68,8 @@ interface Inferred {
 /** A document number behind a short letter prefix: "C489434", "CN-1021". */
 const PREFIXED_ID = /^[A-Za-z]{1,3}-?\d+$/;
 /** Headers that name a count (quantity, units): a few "x2" cells in one are typos, not document numbers. */
-export const COUNT_NAME = /qty|quantity|count|units|pcs|pieces|orders|кол|шт|количество|soni|dona/i;
+export const COUNT_NAME =
+  /qty|quantity|count|units|pcs|pieces|orders|кол|шт|количество|soni|dona|terjual|cantidad|unidades|quantid|quantit|menge|anzahl|adet|miktar/i;
 
 /**
  * `year.month` as a number → the month's first day ("2002-10-01"), or undefined. The month is the two decimals:
@@ -66,11 +85,21 @@ export function yearMonthOf(v: number): string | undefined {
   return `${y}-${String(m).padStart(2, "0")}-01`;
 }
 
-/** Decides a column's type from its detail (non-total) cells. */
-export function inferColumn(label: string, cells: readonly (Cell | undefined)[]): Inferred {
+const textsOf = (cells: readonly (Cell | undefined)[]): string[] =>
+  cells.filter(isFilled).flatMap((c) => (c.t === "s" ? [String(c.v).trim()] : []));
+
+/**
+ * Decides a column's type from its detail (non-total) cells. `tableDecimal` is the separator the table's other columns
+ * show, for a column whose own values don't say.
+ */
+export function inferColumn(label: string, cells: readonly (Cell | undefined)[], tableDecimal?: DecimalSeparator): Inferred {
   const filled = cells.filter(isFilled);
-  const strings = filled.filter((c) => c.t === "s").map((c) => String(c.v).trim());
-  const decimal = detectDecimal(strings);
+  const strings = textsOf(cells);
+  const money = isMoneyHeader(label);
+  const { decimal, doubt: twoWays } = columnDecimal(
+    filled.map((c) => (c.t === "n" ? (c.v as number) : String(c.v).trim())),
+    { fallback: tableDecimal, isCount: COUNT_NAME.test(label), isMoney: money && !NOT_ADDITIVE.test(label) },
+  );
   const share = (n: number) => (filled.length ? n / filled.length : 0);
   if (!filled.length) return { type: "text", decimal, issues: [] };
 
@@ -109,6 +138,10 @@ export function inferColumn(label: string, cells: readonly (Cell | undefined)[])
   if (share(bools.length) >= MIN_SHARE && filled.some((c) => c.t === "b" || !/^[01]$/.test(String(c.v))))
     return { type: "boolean", decimal, issues: [] };
 
+  // Long digit strings are identifiers: as numbers they would lose digits or overflow.
+  if (strings.some((v) => LONG_DIGITS.test(v)) && share(filled.filter((c) => /^\d+$/.test(String(c.v).trim())).length) >= MIN_SHARE)
+    return { type: "id", decimal, issues: [] };
+
   // Numbers, percentages and money.
   const parsed = filled.map((c) =>
     c.t === "n"
@@ -121,7 +154,8 @@ export function inferColumn(label: string, cells: readonly (Cell | undefined)[])
   if (share(numeric.length) >= MIN_SHARE) {
     const values = numeric.map((p) => p.value);
     // Excel serials in a date-named column.
-    if (DATE_HEADER.test(label) && values.every((v) => Number.isInteger(v) && serialToDate(v)))
+    // A money header that names its period ("Выручка за месяц") is still money.
+    if (DATE_HEADER.test(label) && !money && values.every((v) => Number.isInteger(v) && serialToDate(v)))
       return { type: "date", decimal, issues: [] };
     // `year.month` periods in a date-named column.
     if (DATE_HEADER.test(label) && values.every((v) => yearMonthOf(v) !== undefined))
@@ -140,6 +174,15 @@ export function inferColumn(label: string, cells: readonly (Cell | undefined)[])
       return { type: "id", decimal, issues: [] };
     const formatPercent = filled.some((c) => typeof c.z === "string" && c.z.includes("%"));
     if (formatPercent || numeric.some((p) => p.percent)) return { type: "percent", decimal, issues: [] };
+    const doubt: Inferred["issues"] = twoWays
+      ? [
+          {
+            kind: "ambiguous_number",
+            severity: "medium",
+            message: `values such as "${strings.find((v) => /[.,]/.test(v)) ?? ""}" could use the separator for thousands or for decimals and nothing in the file decides; read as thousands`,
+          },
+        ]
+      : [];
     const currencies = new Set<string>();
     for (const p of numeric) if (p.currency) currencies.add(p.currency);
     for (const c of filled) {
@@ -157,13 +200,13 @@ export function inferColumn(label: string, cells: readonly (Cell | undefined)[])
             message: `column mixes currencies (${[...currencies].sort().join(", ")}); each row's currency is kept in a companion _currency column and amounts are never converted or summed across currencies`,
             details: { currencies: [...currencies].sort() },
           },
+          ...doubt,
         ],
       };
     }
-    if (currencies.size === 1) return { type: "currency", currency: [...currencies][0] ?? "", decimal, issues: [] };
-    // Multi-row headers read "Sales / Orders": the leaf names the quantity, so judge money by the leaf.
-    if (MONEY_HEADER.test(label.split(" / ").at(-1) ?? label)) return { type: "currency", decimal, issues: [] };
-    return { type: values.every((v) => Number.isInteger(v)) ? "integer" : "decimal", decimal, issues: [] };
+    if (currencies.size === 1) return { type: "currency", currency: [...currencies][0] ?? "", decimal, issues: doubt };
+    if (money) return { type: "currency", decimal, issues: doubt };
+    return { type: values.every((v) => Number.isSafeInteger(v)) ? "integer" : "decimal", decimal, issues: doubt };
   }
 
   // Text: identifiers, categories, free text.
@@ -245,12 +288,10 @@ export function periodOf(iso: string, grain: Grain): string {
 export function normalizeTable(t: TableRegion, grain: Grain = "month"): NormalizeResult {
   const names = columnNames(t.columns.map((c) => c.name));
   const detail = t.rows.filter((r) => !r.is_total);
-  const inferred = t.columns.map((c, i) =>
-    inferColumn(
-      c.name,
-      detail.map((r) => r.cells[i]),
-    ),
-  );
+  const byColumn = t.columns.map((_, i) => detail.map((r) => r.cells[i]));
+  // The file's own way of writing decimals, from its number texts (dates are not numbers, and only a mark is evidence).
+  const tableDecimal = decimalMajority(byColumn.flatMap((cells) => textsOf(cells).filter((v) => /[.,]/.test(v) && !parseDate(v))));
+  const inferred = t.columns.map((c, i) => inferColumn(c.name, byColumn[i] ?? [], tableDecimal));
   const issues: ColumnIssue[] = [];
   const columns: NormalizedColumn[] = t.columns.map((c, i) => {
     const inf = inferred[i];
@@ -285,6 +326,21 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
   }
 
   // `_period` comes from the first date column, preferring a date-named header.
+  const whole = columns.some((c) => c.type === "date" || c.type === "datetime");
+  const parts = whole
+    ? undefined
+    : dateParts(
+        t.columns.map((c) => c.name),
+        byColumn,
+      );
+  if (parts) {
+    const from = parts.from.flatMap((i) => columns[i] ?? []);
+    const names = new Set(columns.map((c) => c.name));
+    let name = "date";
+    for (let k = 2; names.has(name); k++) name = `date_${k}`;
+    const label = `Date (${from.map((c) => c.label).join(", ")})`;
+    columns.push({ name, label, letter: from[0]?.letter ?? "A", type: "date", made_from: from.map((c) => c.name) });
+  }
   const dateCols = columns.map((c, i) => ({ c, i })).filter(({ c }) => c.type === "date" || c.type === "datetime");
   const periodCol = dateCols.find(({ c }) => DATE_HEADER.test(c.label)) ?? dateCols[0];
 
@@ -293,6 +349,8 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
     const values = r.cells.map((cell, i) => {
       const inf = inferred[i];
       const v = inf ? normalizeCell(cell, inf) : null;
+      // A total row's text ("Итого" under a number column) is not a bad value of that column.
+      if (v === undefined && r.is_total) return null;
       if (v === undefined) {
         // Push in place: copying the list per bad cell is quadratic in the number of bad cells.
         const bad = unparseable.get(i);
@@ -302,6 +360,7 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
       }
       return v;
     });
+    if (parts) values.push((r.is_total ? undefined : parts.dateOf(r.cells)) ?? null);
     const p = periodCol ? values[periodCol.i] : null;
     return { row: r.row, is_total: r.is_total, period: typeof p === "string" ? periodOf(p, grain) : null, values };
   });
@@ -342,6 +401,8 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
       rows: bad.slice(0, 20),
     });
   }
+
+  issues.push(...checkTotals(t, columns, rows));
 
   return {
     table: {

@@ -2,8 +2,7 @@ import { loadCatalog } from "@agentic-analytics/metrics";
 import type { MetricDef } from "@agentic-analytics/schema";
 import { Workspace } from "@agentic-analytics/store";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { factOf } from "../src/factbook.ts";
-import { AnalysisError, FactBook, type SeriesInfo } from "../src/index.ts";
+import { AnalysisError, FactBook, factOf, type SeriesInfo } from "../src/factbook.ts";
 import { calcRef } from "../src/types.ts";
 
 let ws: Workspace;

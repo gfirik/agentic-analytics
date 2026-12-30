@@ -303,7 +303,7 @@ const NUM = String.raw`(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:[.,]\d+)?)`;
 const SIGN = String.raw`(?<![\d.,])([-−]?)`;
 const PCT = String.raw`\s*(?:%|percent\b|per cent\b)`;
 const RANGE = new RegExp(String.raw`${SIGN}${NUM}(${PCT})?\s*(?:–|—|-|\bto\b)\s*${SIGN}${NUM}${PCT}(?!\s*(?:points|pp)\b)`, "i");
-const SINGLE = new RegExp(String.raw`${SIGN}${NUM}${PCT}`, "i");
+const SINGLE = new RegExp(`${SIGN}${NUM}${PCT}`, "i");
 const num = (sign: string | undefined, s: string) =>
   (sign ? -1 : 1) * Number(/^\d{1,3}(,\d{3})+/.test(s) ? s.replace(/,/g, "") : s.replace(",", "."));
 

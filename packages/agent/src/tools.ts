@@ -20,7 +20,7 @@ import type { Fact, MetricDef } from "@agentic-analytics/schema";
 import type { Workspace } from "@agentic-analytics/store";
 import { z } from "zod";
 import { normaliseDateFilter } from "./dates.ts";
-import { type Extract, extractFromHits } from "./extractor.ts";
+import { type Extract, type ExtractOutput, extractFromHits } from "./extractor.ts";
 import { type SheetFact, sheetFact } from "./factsheet.ts";
 import { ScenarioInput } from "./scenario.ts";
 import { searchAndStore, siteOf, type WebLane } from "./web.ts";
@@ -74,7 +74,6 @@ export interface ToolContext {
     extracts: Extract[];
     quarantined: string[];
     questions: OpenQuestionDraft[];
-    scenarios: Record<string, unknown>[];
     /** Queries actually sent to the search provider (after sanitizing). */
     webQueries?: string[];
   };
@@ -116,6 +115,8 @@ function tool<I>(
 const facts = (list: readonly Fact[]): SheetFact[] => list.map(sheetFact);
 
 export function buildTools(ctx: ToolContext, budget: Budget): ToolSet {
+  // One job, one set of tools: what the extractor read from a chunk for a task is kept for the next finding.
+  const read = new Map<string, ExtractOutput>();
   const get_facts = tool(
     "Look up computed facts by id, or by a word in their label. Returns id, value, unit and label.",
     z.object({ ids: z.array(z.string()).max(30).optional(), query: z.string().max(100).optional() }),
@@ -215,7 +216,7 @@ export function buildTools(ctx: ToolContext, budget: Budget): ToolSet {
         ...(from ? { from } : {}),
         ...(to ? { to } : {}),
       });
-      const x = await extractFromHits(ctx.ws, ctx.model, r.hits, `Find events and statements relevant to: ${query}`);
+      const x = await extractFromHits(ctx.ws, ctx.model, r.hits, `Find events and statements relevant to: ${query}`, { read });
       ctx.found.extracts.push(...x.extracts);
       for (const q of x.quarantined) if (!ctx.found.quarantined.includes(q)) ctx.found.quarantined.push(q);
       // A source quarantined now also withdraws what was found from it earlier in the job.
@@ -249,6 +250,7 @@ export function buildTools(ctx: ToolContext, budget: Budget): ToolSet {
       ctx.found.webQueries.push(result.query);
       const x = await extractFromHits(ctx.ws, ctx.model, hits, `Find industry benchmarks and statements relevant to: ${result.query}`, {
         external: true,
+        read,
       });
       ctx.found.extracts.push(...x.extracts);
       for (const q of x.quarantined) if (!ctx.found.quarantined.includes(q)) ctx.found.quarantined.push(q);
@@ -301,7 +303,6 @@ export function buildTools(ctx: ToolContext, budget: Budget): ToolSet {
         high: sheetFact(byId.get(r.high) as Fact),
         params: r.params,
       };
-      ctx.found.scenarios.push({ scenario, because, ...out });
       return out;
     },
   );

@@ -28,7 +28,8 @@ export interface Digest {
 }
 
 const PERSON_LABEL = /\b(name|person|contact|manager|employee|owner|email|e-mail|phone|tel|mobile)\b|фио|имя|телефон|почта|ism|telefon/i;
-const EMAIL = /[\w.+-]+@[\w-]+\.[\w.-]+/;
+// Any script. The look-behind starts a match only where the address can start, so a long value is scanned once.
+const EMAIL = /(?<![\p{L}\p{N}_.+-])[\p{L}\p{N}_.+-]+@[\p{L}\p{N}-]+\.[\p{L}\p{N}_.-]+/u;
 /** Phone-like: 7+ digits with a leading + or separators (spaces, dashes, parentheses), so amounts and ids don't match. */
 const PHONE = /^(?=(?:\D*\d){7,})(?:\+[\d\s()-]+|\d+(?:[\s()-]+\d+){2,})$/;
 const TEXT_TYPES = new Set(["text", "category", "id"]);
