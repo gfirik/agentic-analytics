@@ -1,4 +1,5 @@
 export { type DecimalSeparator, decimalEvidence, detectCurrency, type ParsedNumber, parseNumber } from "@agentic-analytics/ingest";
+export { namesMonths } from "./date-parts.ts";
 export {
   type DateOrder,
   type DateOrderDecision,

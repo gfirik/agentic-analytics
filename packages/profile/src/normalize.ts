@@ -12,6 +12,7 @@ import {
 } from "@agentic-analytics/ingest";
 import type { Grain } from "@agentic-analytics/schema";
 import type { ColumnType, NormalizedColumn, NormalizedRow, NormalizedTable, NormalizedValue } from "@agentic-analytics/store";
+import { dateParts } from "./date-parts.ts";
 import { type DateOrderDecision, dateOrderEvidence, detectDateOrder, parseDate, serialToDate } from "./dates.ts";
 import { columnNames } from "./names.ts";
 import { isMoneyHeader } from "./roles/money.ts";
@@ -67,7 +68,8 @@ interface Inferred {
 /** A document number behind a short letter prefix: "C489434", "CN-1021". */
 const PREFIXED_ID = /^[A-Za-z]{1,3}-?\d+$/;
 /** Headers that name a count (quantity, units): a few "x2" cells in one are typos, not document numbers. */
-export const COUNT_NAME = /qty|quantity|count|units|pcs|pieces|orders|кол|шт|количество|soni|dona/i;
+export const COUNT_NAME =
+  /qty|quantity|count|units|pcs|pieces|orders|кол|шт|количество|soni|dona|jumlah|terjual|cantidad|unidades|quantid|quantit|menge|anzahl|adet|miktar/i;
 
 /**
  * `year.month` as a number → the month's first day ("2002-10-01"), or undefined. The month is the two decimals:
@@ -324,6 +326,21 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
   }
 
   // `_period` comes from the first date column, preferring a date-named header.
+  const whole = columns.some((c) => c.type === "date" || c.type === "datetime");
+  const parts = whole
+    ? undefined
+    : dateParts(
+        t.columns.map((c) => c.name),
+        byColumn,
+      );
+  if (parts) {
+    const from = parts.from.flatMap((i) => columns[i] ?? []);
+    const names = new Set(columns.map((c) => c.name));
+    let name = "date";
+    for (let k = 2; names.has(name); k++) name = `date_${k}`;
+    const label = `Date (${from.map((c) => c.label).join(", ")})`;
+    columns.push({ name, label, letter: from[0]?.letter ?? "A", type: "date", made_from: from.map((c) => c.name) });
+  }
   const dateCols = columns.map((c, i) => ({ c, i })).filter(({ c }) => c.type === "date" || c.type === "datetime");
   const periodCol = dateCols.find(({ c }) => DATE_HEADER.test(c.label)) ?? dateCols[0];
 
@@ -343,6 +360,7 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
       }
       return v;
     });
+    if (parts) values.push((r.is_total ? undefined : parts.dateOf(r.cells)) ?? null);
     const p = periodCol ? values[periodCol.i] : null;
     return { row: r.row, is_total: r.is_total, period: typeof p === "string" ? periodOf(p, grain) : null, values };
   });

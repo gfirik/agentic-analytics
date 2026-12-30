@@ -6,6 +6,9 @@
   - Months or quarters across the columns become one row per period, with the 1C-style nested rows split.
   - Total and subtotal rows are told apart from customers and payments named "Total …".
   - Number styles are decided per column and then per table; a column that could be read two ways says so.
+  - Headers and month names in Indonesian, Spanish, Portuguese, French, German, Italian and Turkish.
+  - A day, month and year in separate columns are one date. Unit sales are units, not money.
+  - When several files have the same columns, the report says that only one was measured.
   - More encodings, ids longer than 15 digits kept as text, bounds against files made to exhaust memory.
 - **Analysis.**
   - Year-ago comparisons follow the calendar; findings state the change on last year too.

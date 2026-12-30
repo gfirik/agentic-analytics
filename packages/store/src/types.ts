@@ -17,6 +17,8 @@ export const DUCKDB_TYPE: Record<ColumnType, string> = {
 };
 
 export interface NormalizedColumn {
+  /** The columns a date was put together from (year, month and day, each in its own column). */
+  readonly made_from?: readonly string[];
   /** snake_case SQL name, unique within the table. */
   readonly name: string;
   /** The original header text. */

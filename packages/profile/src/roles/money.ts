@@ -15,10 +15,26 @@ const PHRASES: readonly string[] = (["amount", "unit_price", "unit_cost", "cost_
   .flatMap((role) => SYNONYMS.get(role) ?? [])
   .filter((p) => !NOT_MONEY.has(p));
 
+const SALES_WORDS = new Set(["sales", "sold", "terjual"]);
+const COUNTED_IN = new Set("unit units qty quantity volume pieces pcs cases boxes kg kgs tons tonnes litres liters".split(" "));
+const MONEY_WORDS = /price|cost|revenue|amount|value|^per$/;
+/** Last year's figure, a difference, a plan: not what was sold in the row. */
+const COMPARED = new Set(
+  "previous prev prior last ly yoy difference diff change growth percentage percent pct target plan budget forecast".split(" "),
+);
+
+/** "Unit sales", "Sales volume", "sales_kg": sales counted in units or weight. `own` is false for a comparison of them. */
+export function salesInUnits(label: string): { readonly own: boolean } | undefined {
+  const words = headerTokens(label);
+  if (!words.some((w) => SALES_WORDS.has(w)) || !words.some((w) => COUNTED_IN.has(w)) || words.some((w) => MONEY_WORDS.test(w)))
+    return undefined;
+  return { own: !words.some((w) => COMPARED.has(w)) };
+}
+
 export function isMoneyHeader(label: string): boolean {
   // Multi-row headers read "Sales / Orders": the leaf names the quantity, so judge money by the leaf.
   const leaf = label.split(" / ").at(-1) ?? label;
-  if (NAMES_A_DATE.test(leaf)) return false;
+  if (NAMES_A_DATE.test(leaf) || salesInUnits(leaf)) return false;
   if (ANYWHERE.test(leaf)) return true;
   const words = ` ${stemTokens(headerTokens(leaf)).join(" ")}`;
   return PHRASES.some((p) => words.endsWith(` ${p}`));

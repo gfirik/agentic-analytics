@@ -22,6 +22,24 @@ export interface SheetFact {
   readonly label: string;
 }
 
+/** Quality issues a prompt lists. Twenty-one files of one business held 1,873: more than a free tier takes in a minute. */
+const MAX_ISSUES = 20;
+
+/** The most severe issues, a kind's first one before its second. */
+function shownIssues(all: readonly { id: string; kind: string; severity: string }[]): { id: string; kind: string; severity: string }[] {
+  const seen = new Map<string, number>();
+  const weight = (s: string) => ["high", "medium", "low"].indexOf(s);
+  return all
+    .map(({ id, kind, severity }) => {
+      const nth = seen.get(kind) ?? 0;
+      seen.set(kind, nth + 1);
+      return { nth, q: { id, kind, severity } };
+    })
+    .sort((a, b) => Math.min(a.nth, 1) - Math.min(b.nth, 1) || weight(a.q.severity) - weight(b.q.severity))
+    .slice(0, MAX_ISSUES)
+    .map((x) => x.q);
+}
+
 export interface FactSheet {
   readonly objective: string;
   readonly period: { readonly from: string; readonly to: string; readonly grain: string };
@@ -111,7 +129,7 @@ export function buildFactSheet(input: {
         dimension: withheld(d.dimension),
         facts: withheldKeys(pick(d.facts)),
       })),
-    quality: input.quality.map((q) => ({ id: q.id, kind: q.kind, severity: q.severity })),
+    quality: shownIssues(input.quality),
     ...(sec?.scorecard ? { scorecard: sheetScorecard(sec.scorecard, input.facts) } : {}),
     ...(sec?.concentration?.length
       ? { concentration: sheetConcentration(sec.concentration, input.facts, sec.scorecard?.period ?? input.period.to) }

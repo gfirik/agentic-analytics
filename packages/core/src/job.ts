@@ -33,7 +33,7 @@ import {
 } from "@agentic-analytics/agent";
 import { analyzeJob, loadAnalysis, readFacts, type StoredInsight } from "@agentic-analytics/analysis";
 import { type IngestResult, type InputFile, ingest } from "@agentic-analytics/ingest";
-import { draftMetrics, draftRecord, type Grain, loadCatalog, saveMetricDefs } from "@agentic-analytics/metrics";
+import { draftMetrics, draftRecord, type Grain, loadCatalog, measuredAlone, saveMetricDefs } from "@agentic-analytics/metrics";
 import type { ModelClient } from "@agentic-analytics/models";
 import {
   cutoffPeriod,
@@ -539,6 +539,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               });
           // The roles as they stand after the confirm step (the person's edits), else PROFILE's proposals.
           const semantics = await currentSemantics(ws);
+          const alone = measuredAlone((await ctx.output<ProfileSummary>("PROFILE")) as ProfileSummary, m.defs);
           const report = await buildDraft(ws, {
             jobId: id,
             generatedAt: (deps.now ?? (() => new Date()))().toISOString(),
@@ -559,6 +560,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             facts: await factMap(),
             codeClaims: codeClaimsOf(ex.insightOf, analysis.insights, analysis.decompositions, m.defs, await factMap()),
             ...(m.partialPeriod ? { partialPeriod: m.partialPeriod } : {}),
+            ...(alone ? { measuredAlone: alone } : {}),
             ...(semantics ? { semantics: await reportSemantics(ws, semantics) } : {}),
             ...(measured.sections ? { sections: reportSections(measured.sections, ex.insightOf) } : {}),
           });

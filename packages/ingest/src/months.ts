@@ -1,4 +1,4 @@
-// The one list of month names (EN, RU, UZ in Latin and Cyrillic; short and long), shared by the header detector here
+// The one list of month names (EN, RU, UZ in Latin and Cyrillic, short and long; full names in seven more), shared by the header detector here
 // and by date parsing in the profile, and what a column header says about its period.
 
 const MONTHS: readonly (readonly string[])[] = [
@@ -16,14 +16,35 @@ const MONTHS: readonly (readonly string[])[] = [
   ["dec", "december", "дек", "декабрь", "декабря", "декабр", "dekabr", "dek"],
 ];
 
-const BY_NAME: ReadonlyMap<string, number> = new Map(MONTHS.flatMap((forms, i) => forms.map((f) => [f, i + 1] as const)));
+/**
+ * Full names in other languages real exports come in: Indonesian, Spanish, Portuguese, French, German, Italian, Turkish.
+ * No short forms: "out" and "set" mean other things in a header.
+ */
+const OTHER_LANGUAGES: readonly string[] = [
+  "januari enero janeiro janvier januar gennaio ocak",
+  "februari febrero fevereiro février fevrier februar febbraio şubat subat",
+  "maret marzo março mars märz maerz",
+  "abril avril aprile nisan",
+  "mei mayo maio mai maggio mayıs mayis",
+  "juni junio junho juin giugno haziran",
+  "juli julio julho juillet luglio temmuz",
+  "agustus agosto août aout ağustos agustos",
+  "septiembre setembro septembre settembre eylül eylul",
+  "oktober octubre outubro octobre ottobre ekim",
+  "noviembre novembro novembre kasım kasim",
+  "desember diciembre dezembro décembre decembre dezember dicembre aralık aralik",
+];
+
+const BY_NAME: ReadonlyMap<string, number> = new Map(
+  MONTHS.flatMap((forms, i) => [...forms, ...(OTHER_LANGUAGES[i] ?? "").split(" ")].map((f) => [f, i + 1] as const)),
+);
 
 /** Spellings only Uzbek uses: beside one of these, "avg" is August; elsewhere it may well mean "average". */
 const UZBEK_ONLY = new Set(
   "yanvar yan fevral fev mart aprel iyun iyul avgust sentyabr sentabr sen oktyabr oktabr okt noyabr noy dekabr dek".split(" "),
 );
 
-/** 1–12 for a month name in EN/RU/UZ (full, genitive or abbreviated), else undefined. */
+/** 1–12 for a month name, else undefined. */
 export function monthNumber(word: string): number | undefined {
   return BY_NAME.get(word.toLowerCase().replace(/[.,]$/, ""));
 }

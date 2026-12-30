@@ -3,6 +3,7 @@
 import type { ColumnType } from "@agentic-analytics/store";
 import { isUnitWord } from "../header-units.ts";
 import { headerTokens, stemTokens } from "./header.ts";
+import { salesInUnits } from "./money.ts";
 import { ID_OF, ID_SUFFIXES, SYNONYMS, WHOLE_HEADER_ONLY } from "./synonyms.ts";
 import { type Role, roleOrder } from "./vocabulary.ts";
 
@@ -164,6 +165,9 @@ const withoutNotes = (tokens: readonly string[]): readonly string[] => {
 
 /** The name signal of one role for a header (§2.1, §2.3), including `<entity> id` and `<entity> code` forms. */
 export function nameHit(role: Role, c: RoleColumn): NameHit | undefined {
+  const units = salesInUnits(c.label);
+  if (units)
+    return units.own && role === "quantity" ? { weight: WEIGHTS.nameEnds, text: "header names sales counted in units" } : undefined;
   const words = headerTokens(c.label);
   // "Amount (USD mn)" and "value_thousand_uzs" name an amount: the words that state the unit are not part of the name.
   const named = words.filter((w) => !isUnitWord(w));

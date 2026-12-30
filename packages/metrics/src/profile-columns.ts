@@ -1,6 +1,6 @@
 // Reading a profiled table by its roles and its grouping columns (metric-layer §2 steps 4–5): shared by the KPI pack
 // (kpi-pack.ts) and the fallbacks and model drafts (draft.ts).
-import type { ProfileSummary, Role } from "@agentic-analytics/profile";
+import { namesMonths, type ProfileSummary, type Role } from "@agentic-analytics/profile";
 import type { MetricDef } from "@agentic-analytics/schema";
 import { screen } from "@agentic-analytics/schema";
 import { PERIOD_COLUMN } from "./catalog.ts";
@@ -28,13 +28,14 @@ export function timeColumn(summary: ProfileSummary, table: ProfiledTable): strin
 
 /**
  * The columns a change can be explained by (customer, channel, product, …): categories with 2 to
- * MAX_GROUPING_VALUES values, except a refund/return status column (a filter rather than a grouping) and id-like columns.
+ * MAX_GROUPING_VALUES values, except a refund/return status column (a filter rather than a grouping), months' names and id-like columns.
  */
 export function groupingColumns(table: ProfiledTable, statusCol?: ProfiledTable["columns"][number]): string[] {
   const status = statusCol ?? table.columns.find((c) => c.type === "category" && c.top_values.some((v) => REFUND_VALUE.test(v.value)));
   return (
     table.columns
       .filter((c) => c.type === "category" && c !== status && c.distinct_count >= 2 && c.distinct_count <= MAX_GROUPING_VALUES)
+      .filter((c) => !namesMonths(c.top_values.map((v) => v.value)))
       // A column whose header addresses a model is never a grouping: its name would reach the planner as a dimension,
       // and a definition naming it is refused, which would cost the metric itself (security §3).
       .filter((c) => !screen(c.label) && !screen(c.name))
@@ -67,4 +68,15 @@ export function withRole(summary: ProfileSummary, table: ProfiledTable, ...roles
     .filter((c) => roles.includes(c.role))
     .sort((a, b) => b.score - a.score || a.position - b.position)
     .flatMap((c) => table.columns.filter((x) => x.name === c.column));
+}
+
+/**
+ * The measured table that has siblings no metric reads: other files or sheets with the same columns, one a year or a
+ * product. They are not added together, and the report says so. Undefined when nothing was left out.
+ */
+export function measuredAlone(summary: ProfileSummary, defs: readonly MetricDef[]): string | undefined {
+  const used = new Set(defs.map((d) => d.table));
+  const shape = (t: ProfiledTable) => t.columns.map((c) => c.name).join("|");
+  const table = summary.tables.find((t) => used.has(t.name) && summary.tables.some((o) => !used.has(o.name) && shape(o) === shape(t)));
+  return table && `${table.file}${table.sheet ? ` (${table.sheet})` : ""}`;
 }

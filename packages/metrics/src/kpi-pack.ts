@@ -2,7 +2,7 @@
 // from a sales table's roles, so a small model cannot miss them. Each KPI is drafted only when its roles exist; one
 // that cannot be drafted is listed with the reason (§13 "Analyses not run"). Nothing here computes a number: the
 // definitions go through the metric layer's validation and compiler like any others.
-import { isUnitWord, type ProfileSummary, unitWords } from "@agentic-analytics/profile";
+import { isUnitWord, type ProfileSummary, salesInUnits, unitWords } from "@agentic-analytics/profile";
 import type { MetricDef, RatioTerm } from "@agentic-analytics/schema";
 import { marginPack } from "./margin-pack.ts";
 import { groupingColumns, type ProfiledTable, REFUND_VALUE, timeColumn, withRole } from "./profile-columns.ts";
@@ -173,6 +173,38 @@ function salesTable(
   return undefined;
 }
 
+/** A table that counts what was sold and has no money in it ("Unit sales" per day): its units, the latest table first. */
+function unitsPack(summary: ProfileSummary): KpiPack {
+  const none = { defs: [], notDrafted: [], assumptions: [] };
+  const found = summary.tables
+    .filter((t) => !t.transposed && timeColumn(summary, t))
+    .flatMap((table) => {
+      const qty = withRole(summary, table, "quantity").find((c) => c.type !== "id" && salesInUnits(c.label)?.own);
+      return qty ? [{ table, qty }] : [];
+    })
+    .sort((a, b) => (b.table.date_last ?? "").localeCompare(a.table.date_last ?? "") || b.table.detail_rows - a.table.detail_rows)[0];
+  if (!found) return none;
+  const { table, qty } = found;
+  return {
+    notDrafted: [],
+    defs: [
+      {
+        id: "units",
+        label: "Units sold",
+        description: `Total ${qty.label}.`,
+        type: "sum",
+        expression: qty.name,
+        unit: "count",
+        dimensions: groupingColumns(table),
+        table: table.name,
+        time_column: timeColumn(summary, table) ?? "",
+        status: "assumed",
+      },
+    ],
+    assumptions: [],
+  };
+}
+
 const first = (cols: readonly Column[], ...types: Column["type"][]) => cols.find((c) => types.includes(c.type));
 
 /**
@@ -181,7 +213,7 @@ const first = (cols: readonly Column[], ...types: Column["type"][]) => cols.find
  */
 export function salesKpiPack(summary: ProfileSummary): KpiPack {
   const found = salesTable(summary);
-  if (!found) return { defs: [], notDrafted: [], assumptions: [] };
+  if (!found) return unitsPack(summary);
   const { table, revenue, sales } = found;
   const classes = statusClasses(summary, table);
   const lines = revenueLineFilters(classes);
