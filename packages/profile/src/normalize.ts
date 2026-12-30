@@ -69,7 +69,7 @@ interface Inferred {
 const PREFIXED_ID = /^[A-Za-z]{1,3}-?\d+$/;
 /** Headers that name a count (quantity, units): a few "x2" cells in one are typos, not document numbers. */
 export const COUNT_NAME =
-  /qty|quantity|count|units|pcs|pieces|orders|кол|шт|количество|soni|dona|jumlah|terjual|cantidad|unidades|quantid|quantit|menge|anzahl|adet|miktar/i;
+  /qty|quantity|count|units|pcs|pieces|orders|кол|шт|количество|soni|dona|terjual|cantidad|unidades|quantid|quantit|menge|anzahl|adet|miktar/i;
 
 /**
  * `year.month` as a number → the month's first day ("2002-10-01"), or undefined. The month is the two decimals:

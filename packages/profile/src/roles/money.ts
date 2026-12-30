@@ -1,7 +1,8 @@
 // Whether a header names money, which makes its column's type currency. The words are the synonym list's own
 // (semantics §2.3), so the two can't drift apart.
+import { isUnitWord } from "../header-units.ts";
 import { headerTokens, stemTokens } from "./header.ts";
-import { SYNONYMS } from "./synonyms.ts";
+import { ID_SUFFIXES, SYNONYMS } from "./synonyms.ts";
 
 /** Words inside a header ("amount_mln", "price per unit") that name money wherever they stand. */
 const ANYWHERE = /amount|revenue|sales|price|cost|sum\b|turnover|выручка|сумма|цена|стоимость|оборот|tushum|narx|summa/i;
@@ -17,16 +18,22 @@ const PHRASES: readonly string[] = (["amount", "unit_price", "unit_cost", "cost_
 
 const SALES_WORDS = new Set(["sales", "sold", "terjual"]);
 const COUNTED_IN = new Set("unit units qty quantity volume pieces pcs cases boxes kg kgs tons tonnes litres liters".split(" "));
-const MONEY_WORDS = /price|cost|revenue|amount|value|^per$/;
-/** Last year's figure, a difference, a plan: not what was sold in the row. */
+/** Money, a share of it, or something else said of the units sold. */
+const NOT_UNITS =
+  /^(?:prices?|costs?|revenues?|amounts?|values?|per|profits?|margins?|discounts?|tax|vat|turnover|income|commissions?|refunds?|returned|returns?|rank|ranking|share)$/;
+/** Last year's figure, a difference, a plan, a running total: not what was sold in the row. */
 const COMPARED = new Set(
-  "previous prev prior last ly yoy difference diff change growth percentage percent pct target plan budget forecast".split(" "),
+  "previous prev prior last ly yoy difference diff change growth percentage percent pct target plan budget forecast goal quota ytd mtd qtd cumulative cum running average avg".split(
+    " ",
+  ),
 );
 
 /** "Unit sales", "Sales volume", "sales_kg": sales counted in units or weight. `own` is false for a comparison of them. */
 export function salesInUnits(label: string): { readonly own: boolean } | undefined {
   const words = headerTokens(label);
-  if (!words.some((w) => SALES_WORDS.has(w)) || !words.some((w) => COUNTED_IN.has(w)) || words.some((w) => MONEY_WORDS.test(w)))
+  if (!words.some((w) => SALES_WORDS.has(w)) || !words.some((w) => COUNTED_IN.has(w))) return undefined;
+  // "Unit sales (EUR)", "Sales volume $", "sales volume mln": the header states money.
+  if (/\p{Sc}/u.test(label) || words.some((w) => isUnitWord(w) || NOT_UNITS.test(w)) || ID_SUFFIXES.has(words.at(-1) ?? ""))
     return undefined;
   return { own: !words.some((w) => COMPARED.has(w)) };
 }

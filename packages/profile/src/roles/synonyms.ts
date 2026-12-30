@@ -250,7 +250,7 @@ const UZ_CYRILLIC: Partial<Record<Role, readonly string[]>> = {
 
 /**
  * Other languages real exports come in: Indonesian, Spanish, Portuguese, French, German, Italian, Turkish. Only words
- * that mean one thing in all of them and in English: Portuguese "data" (date) is not here.
+ * that mean one thing in all of them and in English: Portuguese "data" (date) is not here, nor Indonesian "jumlah", which heads quantities and line totals alike.
  */
 const OTHER_LANGUAGES: Partial<Record<Role, string>> = {
   transaction_date: "tanggal, tgl, tanggal transaksi, fecha, fecha de venta, data da venda, data do pedido, datum, bestelldatum, tarih",
@@ -264,9 +264,9 @@ const OTHER_LANGUAGES: Partial<Record<Role, string>> = {
   supplier: "pemasok, proveedor, fornecedor, fournisseur, lieferant, fornitore, tedarikçi, tedarikci",
   salesperson: "vendedor, vendeur, verkäufer, venditore",
   amount:
-    "pemasukan, pendapatan, penjualan, omzet, total harga, importe, monto, ventas, ingresos, facturación, facturacion, valor, receita, vendas, faturamento, montant, chiffre d'affaires, ventes, umsatz, betrag, erlös, importo, ricavi, fatturato, vendite, tutar, ciro, satış",
+    "pemasukan, pendapatan, jumlah harga, jumlah bayar, jumlah total, total bayar, precio total, preço total, preco total, prix total, prezzo totale, toplam fiyat, gesamtpreis, penjualan, omzet, total harga, importe, monto, ventas, ingresos, facturación, facturacion, valor, receita, vendas, faturamento, montant, chiffre d'affaires, ventes, umsatz, betrag, erlös, importo, ricavi, fatturato, vendite, tutar, ciro, satış",
   quantity:
-    "jumlah, jumlah terjual, terjual, cantidad, unidades, quantidade, quantité, quantite, menge, anzahl, quantità, quantita, miktar, adet",
+    "jumlah terjual, jumlah barang, terjual, kuantitas, cantidad, unidades, quantidade, quantité, quantite, menge, anzahl, quantità, quantita, miktar, adet",
   unit_price:
     "harga, harga satuan, harga jual, precio, precio unitario, preço, preco, preço unitário, prix, prix unitaire, preis, einzelpreis, stückpreis, prezzo, fiyat, birim fiyat",
   unit_cost: "harga beli, harga pokok, coste, costo, costo unitario, custo, coût, cout, einkaufspreis, maliyet",

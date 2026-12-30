@@ -35,18 +35,25 @@ const OTHER_LANGUAGES: readonly string[] = [
   "desember diciembre dezembro décembre decembre dezember dicembre aralık aralik",
 ];
 
-const BY_NAME: ReadonlyMap<string, number> = new Map(
-  MONTHS.flatMap((forms, i) => [...forms, ...(OTHER_LANGUAGES[i] ?? "").split(" ")].map((f) => [f, i + 1] as const)),
-);
+const BY_NAME: ReadonlyMap<string, number> = new Map(MONTHS.flatMap((forms, i) => forms.map((f) => [f, i + 1] as const)));
+const BY_ANY_NAME: ReadonlyMap<string, number> = new Map([
+  ...OTHER_LANGUAGES.flatMap((forms, i) => forms.split(" ").map((f) => [f, i + 1] as const)),
+  ...BY_NAME,
+]);
 
 /** Spellings only Uzbek uses: beside one of these, "avg" is August; elsewhere it may well mean "average". */
 const UZBEK_ONLY = new Set(
   "yanvar yan fevral fev mart aprel iyun iyul avgust sentyabr sentabr sen oktyabr oktabr okt noyabr noy dekabr dek".split(" "),
 );
 
-/** 1–12 for a month name, else undefined. */
+/** 1–12 for a month name in EN/RU/UZ (full, genitive or abbreviated), else undefined. */
 export function monthNumber(word: string): number | undefined {
   return BY_NAME.get(word.toLowerCase().replace(/[.,]$/, ""));
+}
+
+/** The same in every language of the lists: for cells and headers that must be months, not for words in a sentence. */
+export function anyMonthNumber(word: string): number | undefined {
+  return BY_ANY_NAME.get(word.toLowerCase().replace(/[.,]$/, ""));
 }
 
 export interface PeriodLabel {
@@ -81,7 +88,7 @@ export function periodLabel(text: string): PeriodLabel | undefined {
   if (m) return { quarter: Number(m[1]), ...(m[2] ? { year: Number(m[2]) } : {}) };
   m = YEAR_WORD.exec(s);
   const [word, year] = m ? [m[2], m[1]] : ((w) => [w?.[1], w?.[2] ?? w?.[3]])(WORD_YEAR.exec(s));
-  const month = word ? BY_NAME.get(word) : undefined;
+  const month = word ? BY_ANY_NAME.get(word) : undefined;
   if (!month || !word) return undefined;
   return { month, word, ...(year ? { year: year.length === 2 ? century(Number(year)) : Number(year) } : {}) };
 }

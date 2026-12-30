@@ -115,7 +115,8 @@ const valuesOf = (c: Column): readonly string[] => c.values ?? c.top_values.map(
 /** A line of a profit-and-loss statement, not the name of a customer or product. */
 const STATEMENT_LINE =
   /^(?:(?:net|gross|operating|total|чист\p{L}+|валов\p{L}+)\s+)?(?:revenue|income|expenses?|costs?|profit|loss|margin|cogs|salar(?:y|ies)|rent|выручк|доход|расход|затрат|прибыл|убыт|себестоимост|налог|зарплат|аренд|daromad|xarajat|foyda|zarar|tushum|tannarx|soliq|maosh|ijara)\p{L}{0,3}(?![\p{L}])/iu;
-const QUANTITY_TITLE = /кол-?во|количеств|quantity|(?<![\p{L}])(?:qty|units|soni|dona|шт)(?![\p{L}])/iu;
+const QUANTITY_TITLE =
+  /кол-?во|количеств|quantity|(?<![\p{L}])(?:qty|units|soni|dona|шт|unidades|cantidad\p{L}*|quantidade\p{L}*|quantit\p{L}+|menge|anzahl|stück|jumlah|terjual|kuantitas|sto[ck]k?|adet|miktar)(?![\p{L}])/iu;
 const MONEY_TITLE = /сумм|выручк|стоимост|amount|revenue|summa|tushum|(?<![\p{L}])(?:uzs|usd|eur|rub|сум)(?![\p{L}])/iu;
 
 /**
@@ -185,6 +186,8 @@ function unitsPack(summary: ProfileSummary): KpiPack {
     .sort((a, b) => (b.table.date_last ?? "").localeCompare(a.table.date_last ?? "") || b.table.detail_rows - a.table.detail_rows)[0];
   if (!found) return none;
   const { table, qty } = found;
+  const classes = statusClasses(summary, table);
+  const lines = revenueLineFilters(classes);
   return {
     notDrafted: [],
     defs: [
@@ -194,8 +197,12 @@ function unitsPack(summary: ProfileSummary): KpiPack {
         description: `Total ${qty.label}.`,
         type: "sum",
         expression: qty.name,
+        ...(lines.length ? { filters: lines } : {}),
         unit: "count",
-        dimensions: groupingColumns(table),
+        dimensions: groupingColumns(
+          table,
+          table.columns.find((c) => classes[0]?.column === c.name),
+        ),
         table: table.name,
         time_column: timeColumn(summary, table) ?? "",
         status: "assumed",

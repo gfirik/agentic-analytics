@@ -1,9 +1,9 @@
 // Date parsing (ingestion spec §6): ISO, dd.mm.yyyy, dd/mm/yyyy, mm/dd/yyyy, Excel serials, and month names
 // in English, Russian and Uzbek. dd/mm vs mm/dd is decided per column by a majority test.
 
-import { century, monthNumber, periodLabel } from "@agentic-analytics/ingest";
+import { anyMonthNumber, century, periodLabel } from "@agentic-analytics/ingest";
 
-export { monthNumber };
+export { monthNumber } from "@agentic-analytics/ingest";
 
 export type DateOrder = "dmy" | "mdy";
 
@@ -108,9 +108,9 @@ export function parseDate(raw: string, order: DateOrder = "dmy"): ParsedDate | u
     const year = Number(words[words.length - 1]);
     if (!/^\d{4}$/.test(words[words.length - 1] ?? "")) return undefined;
     const [x, y] = [words[0] ?? "", words[1] ?? ""];
-    const mo1 = monthNumber(y);
+    const mo1 = anyMonthNumber(y);
     if (mo1 && /^\d{1,2}$/.test(x)) return build(year, mo1, Number(x));
-    const mo2 = monthNumber(x);
+    const mo2 = anyMonthNumber(x);
     if (mo2 && /^\d{1,2}$/.test(y)) return build(year, mo2, Number(y));
   }
   return undefined;

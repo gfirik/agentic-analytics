@@ -165,7 +165,7 @@ const withoutNotes = (tokens: readonly string[]): readonly string[] => {
 
 /** The name signal of one role for a header (§2.1, §2.3), including `<entity> id` and `<entity> code` forms. */
 export function nameHit(role: Role, c: RoleColumn): NameHit | undefined {
-  const units = salesInUnits(c.label);
+  const units = c.type === "currency" ? undefined : salesInUnits(c.label);
   if (units)
     return units.own && role === "quantity" ? { weight: WEIGHTS.nameEnds, text: "header names sales counted in units" } : undefined;
   const words = headerTokens(c.label);

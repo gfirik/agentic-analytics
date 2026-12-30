@@ -327,7 +327,7 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
   if (input.measuredAlone)
     assumptions.push({
       id: `A${assumptions.length + 1}`,
-      text: `Only “${withheld(input.measuredAlone)}” was measured. Other tables have the same columns and are not added to it: put them in one table to see them together.`,
+      text: `${q(withheld(input.measuredAlone))} was measured without the other tables that have the same columns: put them in one table to see them together.`,
       affects: input.findings.map((f) => f.id),
     });
   assumptions.push(...caveatAssumptions(input.findings, input.codeClaims ?? new Map(), input.facts, assumptions.length + 1));

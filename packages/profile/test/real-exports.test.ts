@@ -1,6 +1,6 @@
 // Shapes met in public files of real businesses (a batik shop in Indonesia, a Greek dairy): headers in other languages, a
 // date written across columns, and sales counted in units.
-import { type Cell, ingest, monthNumber, type TableRegion } from "@agentic-analytics/ingest";
+import { anyMonthNumber, type Cell, ingest, type TableRegion } from "@agentic-analytics/ingest";
 import { Workspace } from "@agentic-analytics/store";
 import { describe, expect, it } from "vitest";
 import { profileJob } from "../src/index.ts";
@@ -26,10 +26,8 @@ const roleOf = (label: string, type: RoleColumn["type"]) =>
 
 describe("a date written across columns", () => {
   it("day, month name and year are one date", () => {
-    const n = normalizeTable(
-      table(["Day", "Month", "Year", "Qty"], [5, "January", 2022, 3], [28, "February", 2022, 4], [31, "June", 2022, 1]),
-    );
-    expect(n.table.rows.map((r) => r.values.at(-1))).toEqual(["2022-01-05", "2022-02-28", null]);
+    const n = normalizeTable(table(["Day", "Month", "Year", "Qty"], [5, "January", 2022, 3], [28, "February", 2022, 4]));
+    expect(n.table.rows.map((r) => r.values.at(-1))).toEqual(["2022-01-05", "2022-02-28"]);
     expect(n.periodColumn).toBe("date");
     expect(n.table.columns.at(-1)).toMatchObject({ type: "date", made_from: ["year", "month", "day"] });
   });
@@ -48,6 +46,30 @@ describe("a date written across columns", () => {
   });
 });
 
+describe("a day column that is no day of the month", () => {
+  const made = (t: TableRegion) => normalizeTable(t).table.columns.find((c) => c.made_from)?.made_from;
+  it("a weekday, a tag or a diameter is not the day", () => {
+    expect(made(table(["Year", "Month", "Day of Week"], [2025, 1, 3], [2025, 2, 5]))).toBeUndefined();
+    expect(made(table(["Год", "Месяц", "День недели"], [2025, 1, 3], [2025, 2, 5]))).toBeUndefined();
+    expect(made(table(["Year", "Month", "Tag"], [2025, 1, 3], [2025, 2, 17]))).toBeUndefined();
+    expect(made(table(["Jahr", "Monat", "Tag"], [2025, 1, 3], [2025, 2, 17]))).toEqual(["jahr", "monat", "tag"]);
+    expect(made(table(["Year", "Month", "Day of month"], [2025, 1, 3], [2025, 2, 17]))).toHaveLength(3);
+  });
+
+  it("rows with a blank or impossible day keep their month", () => {
+    expect(periods(table(["Year", "Month", "Day"], [2025, "February", 31], [2025, "March", ""]))).toEqual(["2025-02", "2025-03"]);
+    expect(made(table(["Year", "Month", "Day"], [2025, 2, 31], [2025, 3, 1]))).toBeUndefined();
+  });
+
+  it("a fiscal year is not the calendar's, and the sale's year is found beside a model's", () => {
+    expect(made(table(["Fiscal Year", "Month"], [2025, "July"], [2025, "August"]))).toBeUndefined();
+    expect(made(table(["Model Year", "Sale Year", "Sale Month"], [2019, 2025, "July"], [2020, 2025, "May"]))).toEqual([
+      "sale_year",
+      "sale_month",
+    ]);
+  });
+});
+
 describe("headers in other languages", () => {
   it.each([
     ["pemasukan", "currency", "amount"],
@@ -63,7 +85,7 @@ describe("headers in other languages", () => {
 
   it("money words make money columns; English words that look alike stay what they are", () => {
     expect(["pemasukan", "Umsatz", "Precio unitario"].map(isMoneyHeader)).toEqual([true, true, true]);
-    expect(["data", "set", "out", "tag"].map((w) => monthNumber(w))).toEqual([undefined, undefined, undefined, undefined]);
+    expect(["data", "set", "out", "tag"].map((w) => anyMonthNumber(w))).toEqual([undefined, undefined, undefined, undefined]);
   });
 });
 
@@ -72,6 +94,18 @@ describe("sales counted in units", () => {
     expect(["daily_unit_sales", "Units sold", "Sales volume", "sales_kg"].map(isMoneyHeader)).toEqual([false, false, false, false]);
     expect(roleOf("daily_unit_sales", "decimal")).toBe("quantity");
     expect(["Net sales", "Unit sales price", "Sales amount, kg"].map(isMoneyHeader)).toEqual([true, true, true]);
+  });
+
+  it("a header that states money, an id or something said of the units is neither", () => {
+    expect(["Unit sales (EUR)", "Volume Sales $", "Unit sales, UZS"].map(isMoneyHeader)).toEqual([true, true, true]);
+    expect(roleOf("Unit Sales (EUR)", "currency")).toBe("amount");
+    for (const h of ["Sales Unit ID", "Units sold YTD", "Sales Volume Rank", "Units sold tax"])
+      expect(roleOf(h, "integer"), h).not.toBe("quantity");
+  });
+
+  it("an Indonesian total price is money, and a bare jumlah is left open", () => {
+    expect(roleOf("Jumlah Harga", "currency")).toBe("amount");
+    expect(roleOf("Jumlah", "integer")).toBe("measure");
   });
 
   it("last year's units and their difference are not this row's quantity", () => {

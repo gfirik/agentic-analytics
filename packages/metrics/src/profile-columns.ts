@@ -35,7 +35,13 @@ export function groupingColumns(table: ProfiledTable, statusCol?: ProfiledTable[
   return (
     table.columns
       .filter((c) => c.type === "category" && c !== status && c.distinct_count >= 2 && c.distinct_count <= MAX_GROUPING_VALUES)
-      .filter((c) => !namesMonths(c.top_values.map((v) => v.value)))
+      .filter(
+        (c) =>
+          !namesMonths(
+            c.label,
+            c.top_values.map((v) => v.value),
+          ),
+      )
       // A column whose header addresses a model is never a grouping: its name would reach the planner as a dimension,
       // and a definition naming it is refused, which would cost the metric itself (security §3).
       .filter((c) => !screen(c.label) && !screen(c.name))
@@ -71,7 +77,7 @@ export function withRole(summary: ProfileSummary, table: ProfiledTable, ...roles
 }
 
 /**
- * The measured table that has siblings no metric reads: other files or sheets with the same columns, one a year or a
+ * A measured table that has siblings no metric reads: other files or sheets with the same columns, one a year or a
  * product. They are not added together, and the report says so. Undefined when nothing was left out.
  */
 export function measuredAlone(summary: ProfileSummary, defs: readonly MetricDef[]): string | undefined {

@@ -52,3 +52,20 @@ it("a shop's month names are its dates, and never a group that a change comes fr
   });
   expect(groupingColumns(summary.tables[0] as never)).toEqual(["nama_produk"]);
 });
+
+it("cancelled units are not sold, and customers named like months stay customers", async () => {
+  const names = ["April", "May", "June", "Jan", "August", "Ben", "Tom"];
+  const rows = Array.from(
+    { length: 84 },
+    (_, i) => `2025-${String((i % 12) + 1).padStart(2, "0")}-05,${names[i % 7]},${(i % 9) + 1},${i % 10 ? "paid" : "cancelled"}`,
+  );
+  const summary = await read({ "a.csv": ["Date,Customer,Units Sold,Status", ...rows].join("\n") });
+  expect(salesKpiPack(summary).defs).toMatchObject([
+    { id: "units", dimensions: ["customer"], filters: [expect.stringContaining("'cancelled'")] },
+  ]);
+});
+
+it("units across months are not revenue, whatever the language of the file's name", async () => {
+  const text = "Producto,Enero 2025,Febrero 2025,Marzo 2025,Abril 2025\nPan,1,2,3,4\nLeche,5,6,7,8\nQueso,3,4,3,5\nMiel,9,8,7,6\n";
+  expect(salesKpiPack(await read({ "unidades vendidas.csv": text })).defs).toEqual([]);
+});
