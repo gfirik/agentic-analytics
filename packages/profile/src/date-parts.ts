@@ -25,6 +25,9 @@ const OTHER_YEAR = /fiscal|financial|^fy$|model|built|birth|founded|финанс
 /** What may stand beside the day word: "Day of month", "День месяца". "Day of week" and "Days open" are other things. */
 const DAY_NOTE = new Set(["of", "the", "month", "месяца"]);
 
+/** Fewer rows than this may well all fall in a month's first week. */
+const WEEKDAY_MIN_ROWS = 30;
+
 type Read = (c: Cell | undefined) => number | undefined;
 /** A part's number: a whole number in its range, or a month's name. */
 const partOf =
@@ -74,8 +77,12 @@ export function dateParts(labels: readonly string[], columns: readonly (readonly
     };
     // A day that is missing, or no day of its month, on any row: the month is all that every row has.
     const rowOf = (i: number) => labels.map((_, at) => columns[at]?.[i]);
+    // "Day" 1 to 7 over many rows is a weekday's number: the first week of every month and nothing after it.
+    const weekday =
+      day !== undefined && (columns[day] ?? []).length >= WEEKDAY_MIN_ROWS && (columns[day] ?? []).every((c) => (DAY(c) ?? 0) <= 7);
     const byDay =
       day !== undefined &&
+      !weekday &&
       day !== year &&
       day !== month &&
       (columns[month] ?? []).every((_, i) => dateOf(rowOf(i), false) === undefined || dateOf(rowOf(i), true) !== undefined);

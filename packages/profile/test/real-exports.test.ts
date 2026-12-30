@@ -56,6 +56,12 @@ describe("a day column that is no day of the month", () => {
     expect(made(table(["Year", "Month", "Day of month"], [2025, 1, 3], [2025, 2, 17]))).toHaveLength(3);
   });
 
+  it("a Day that never passes 7 is a weekday's number", () => {
+    const rows = Array.from({ length: 60 }, (_, i) => [2025, (i % 12) + 1, (i % 7) + 1]);
+    expect(made(table(["Year", "Month", "Day"], ...rows))).toBeUndefined();
+    expect(made(table(["Year", "Month", "Day"], ...rows, [2025, 12, 8]))).toHaveLength(3);
+  });
+
   it("rows with a blank or impossible day keep their month", () => {
     expect(periods(table(["Year", "Month", "Day"], [2025, "February", 31], [2025, "March", ""]))).toEqual(["2025-02", "2025-03"]);
     expect(made(table(["Year", "Month", "Day"], [2025, 2, 31], [2025, 3, 1]))).toBeUndefined();
@@ -97,9 +103,11 @@ describe("sales counted in units", () => {
   });
 
   it("a header that states money, an id or something said of the units is neither", () => {
-    expect(["Unit sales (EUR)", "Volume Sales $", "Unit sales, UZS"].map(isMoneyHeader)).toEqual([true, true, true]);
+    expect(
+      ["Unit sales (EUR)", "Volume Sales $", "Unit sales, UZS", "Unit Sales (IDR)", "Volume sales (dollars)"].every(isMoneyHeader),
+    ).toBe(true);
     expect(roleOf("Unit Sales (EUR)", "currency")).toBe("amount");
-    for (const h of ["Sales Unit ID", "Units sold tax", "Profit on units sold", "Sales Volume Rank"])
+    for (const h of ["Sales Unit ID", "Units sold tax", "Profit on units sold", "Sales Volume Rank", "Sales Unit"])
       expect(salesInUnits(h), h).toBeUndefined();
     expect(["Units sold YTD", "Units sold target"].map((h) => salesInUnits(h)?.own)).toEqual([false, false]);
   });

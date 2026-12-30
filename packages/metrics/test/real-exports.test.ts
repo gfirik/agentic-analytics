@@ -68,4 +68,5 @@ it("cancelled units are not sold, and customers named like months stay customers
 it("units across months are not revenue, whatever the language of the file's name", async () => {
   const text = "Producto,Enero 2025,Febrero 2025,Marzo 2025,Abril 2025\nPan,1,2,3,4\nLeche,5,6,7,8\nQueso,3,4,3,5\nMiel,9,8,7,6\n";
   expect(salesKpiPack(await read({ "unidades vendidas.csv": text })).defs).toEqual([]);
+  expect(salesKpiPack(await read({ "stock market cafe sales.csv": text })).defs[0]?.id).toBe("revenue");
 });

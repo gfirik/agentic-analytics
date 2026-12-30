@@ -17,10 +17,13 @@ const PHRASES: readonly string[] = (["amount", "unit_price", "unit_cost", "cost_
   .filter((p) => !NOT_MONEY.has(p));
 
 const SALES_WORDS = new Set(["sales", "sold", "terjual"]);
-const COUNTED_IN = new Set("unit units qty quantity volume pieces pcs cases boxes kg kgs tons tonnes litres liters".split(" "));
+const COUNTED_IN = new Set("unit units qty quantity volume pieces pcs cases boxes kg tons tonnes litres liters".split(" "));
 /** Money, a share of it, or something else said of the units sold. */
 const NOT_UNITS =
   /^(?:prices?|costs?|revenues?|amounts?|values?|per|profits?|margins?|discounts?|tax|vat|turnover|income|commissions?|refunds?|returned|returns?|rank|ranking|share)$/;
+/** Currencies beyond the ones `isUnitWord` knows, as codes and words. */
+const CURRENCIES =
+  /^(?:idr|rp|try|tl|brl|inr|rs|jpy|chf|cad|aud|mxn|pln|sek|nok|dkk|aed|kgs|tjs|uah|dollars?|euros?|rupiah|rupees?|liras?|reais|real|pesos?|pounds?|som|sum|tenge)$/;
 /** Last year's figure, a difference, a plan, a running total: not what was sold in the row. */
 const COMPARED = new Set(
   "previous prev prior last ly yoy difference diff change growth percentage percent pct target plan budget forecast goal quota ytd mtd qtd cumulative cum running average avg".split(
@@ -32,8 +35,13 @@ const COMPARED = new Set(
 export function salesInUnits(label: string): { readonly own: boolean } | undefined {
   const words = headerTokens(label);
   if (!words.some((w) => SALES_WORDS.has(w)) || !words.some((w) => COUNTED_IN.has(w))) return undefined;
-  // "Unit sales (EUR)", "Sales volume $", "sales volume mln": the header states money.
-  if (/\p{Sc}/u.test(label) || words.some((w) => isUnitWord(w) || NOT_UNITS.test(w)) || ID_SUFFIXES.has(words.at(-1) ?? ""))
+  // A "Sales unit" is a department. "Unit sales (EUR)", "Sales volume $", "sales volume mln": the header states money.
+  if (
+    /\p{Sc}/u.test(label) ||
+    words.some((w) => isUnitWord(w) || NOT_UNITS.test(w) || CURRENCIES.test(w)) ||
+    ID_SUFFIXES.has(words.at(-1) ?? "") ||
+    words.join(" ") === "sales unit"
+  )
     return undefined;
   return { own: !words.some((w) => COMPARED.has(w)) };
 }

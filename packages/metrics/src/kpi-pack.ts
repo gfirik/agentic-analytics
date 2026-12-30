@@ -116,7 +116,7 @@ const valuesOf = (c: Column): readonly string[] => c.values ?? c.top_values.map(
 const STATEMENT_LINE =
   /^(?:(?:net|gross|operating|total|чист\p{L}+|валов\p{L}+)\s+)?(?:revenue|income|expenses?|costs?|profit|loss|margin|cogs|salar(?:y|ies)|rent|выручк|доход|расход|затрат|прибыл|убыт|себестоимост|налог|зарплат|аренд|daromad|xarajat|foyda|zarar|tushum|tannarx|soliq|maosh|ijara)\p{L}{0,3}(?![\p{L}])/iu;
 const QUANTITY_TITLE =
-  /кол-?во|количеств|quantity|(?<![\p{L}])(?:qty|units|soni|dona|шт|unidades|cantidad\p{L}*|quantidade\p{L}*|quantit\p{L}+|menge|anzahl|stück|jumlah|terjual|kuantitas|sto[ck]k?|adet|miktar)(?![\p{L}])/iu;
+  /кол-?во|количеств|quantity|(?<![\p{L}])(?:qty|units|soni|dona|шт|unidades|cantidad\p{L}*|quantidade\p{L}*|quantit\p{L}+|menge|anzahl|stück|jumlah|terjual|kuantitas|stok|adet|miktar)(?![\p{L}])/iu;
 const MONEY_TITLE = /сумм|выручк|стоимост|amount|revenue|summa|tushum|(?<![\p{L}])(?:uzs|usd|eur|rub|сум)(?![\p{L}])/iu;
 
 /**
