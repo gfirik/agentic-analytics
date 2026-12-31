@@ -7,7 +7,14 @@ import { type JobManager, type JobOptions, ManagerError, rolesScreenLines } from
 import type { InputFile } from "@agentic-analytics/ingest";
 import { metricsYaml, parseMetricsYaml, type ReviewChoice, rolesYaml } from "@agentic-analytics/metrics";
 import { reportSummaryText } from "@agentic-analytics/report";
-import { type BusinessModelEntry, type ConfirmView, type MetricDef, type RoleEntry, STAGE_NAMES } from "@agentic-analytics/schema";
+import {
+  type BusinessModelEntry,
+  type ConfirmView,
+  type MetricDef,
+  type RoleEntry,
+  STAGE_NAMES,
+  WHY_NOT_ADDED,
+} from "@agentic-analytics/schema";
 import { endingLines } from "./ending.ts";
 import { ReviewEndedError, reviewEndedLines } from "./prompt.ts";
 import { formatEvent, NO_NUMBERS_EXIT } from "./run.ts";
@@ -18,6 +25,8 @@ export interface ReviewPrompt {
   choose(question: string): Promise<ReviewChoice>;
   /** Returns the edited YAML of one metric (a `metrics:` file with that one entry, or the entry alone). */
   edit(yaml: string): Promise<string>;
+  /** Whether files with the same columns are added together, or only one of them is measured. */
+  files(): Promise<"add" | "separate">;
 }
 
 export interface AnalyzeInput {
@@ -141,6 +150,29 @@ async function follow(id: string, out: string, deps: AnalyzeDeps): Promise<Analy
     while (status.status === "awaiting_confirmation" && deps.review) {
       let view = await manager.metrics(id);
       print("");
+      if (view.check?.may_not_add) {
+        print(`These files have the same columns, but ${WHY_NOT_ADDED[view.check.may_not_add] ?? "they may not be parts of one whole"}:`);
+        for (const f of view.check.files)
+          print(
+            `  ${f.sheet ? `${f.file}, sheet ${f.sheet}` : f.file}: ${f.rows} rows, ${f.first} to ${f.last}${f.total === undefined ? "" : `, total ${f.total}`}`,
+          );
+        let answer: "add" | "separate";
+        try {
+          answer = await deps.review.files();
+        } catch (err) {
+          if (!(err instanceof ReviewEndedError)) throw err;
+          print("");
+          for (const l of reviewEndedLines(
+            "the job is waiting for your answer about its files",
+            `Continue where you stopped: aa jobs resume ${id}`,
+          ))
+            print(l);
+          return { code: 1, jobId: id };
+        }
+        await manager.confirm(id, `version: 1\nsame_columns: ${answer}\n`);
+        status = await manager.wait(id);
+        continue;
+      }
       print("Review the column roles and the drafted metric definitions. Every number in the report is computed from them.");
       print("");
       for (const l of rolesScreenLines(view)) print(l);

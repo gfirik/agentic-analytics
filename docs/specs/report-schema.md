@@ -17,7 +17,7 @@ Report = {
   assumptions: Assumption[],     // anything not confirmed by the user
   data_quality: QualityIssue[],
   summary: { headline: string, bullets: Claim[],            // ≤ 5 bullets
-             no_numbers?: "files_rejected"|"no_table"|"headers_not_recognised"|"all_dates_future" },  // additive (pre-tag 1), see below
+             no_numbers?: "files_rejected"|"no_table"|"headers_not_recognised"|"all_dates_future"|"files_not_added" },  // additive (pre-tag 1), see below
   findings: Finding[],
   recommendations: Recommendation[],
   recommendations_note?: "step_failed"|"none_passed"|"no_model",       // additive (pre-tag 3), see below

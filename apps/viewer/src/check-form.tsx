@@ -1,0 +1,261 @@
+// The questions before the analysis, in the person's terms (interfaces §5): is this the money, in which currency, who
+// bought what. An answer that changes something is sent at once and the calculations are drafted again from it. Files
+// with the same columns that may not add up are asked about first, on their own.
+import type { CheckChoice, CheckView, ConfirmView } from "@agentic-analytics/schema";
+import { WHY_NOT_ADDED } from "@agentic-analytics/schema/stages";
+import { useCallback, useEffect, useState } from "react";
+import { type Api, errorText } from "./api.ts";
+
+const COMMON = ["UZS", "USD", "EUR", "RUB", "KZT", "KGS", "TJS", "TRY", "GBP", "CNY"];
+const NAMES = new Intl.DisplayNames(["en"], { type: "currency" });
+const currencyName = (code: string) => `${code} · ${NAMES.of(code) ?? code}`;
+const OTHERS = Intl.supportedValuesOf("currency").filter((c) => !COMMON.includes(c));
+
+const number = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+const count = (n: number, one: string) => `${number(n)} ${one}${n === 1 ? "" : "s"}`;
+const day = (iso: string) =>
+  new Date(`${iso.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+type Role = "transaction_date" | "amount" | "customer" | "product";
+type Change = { readonly column: string; readonly role: string };
+type Send = (body: Record<string, unknown>) => Promise<void>;
+
+function Files({ files }: { files: CheckView["files"] }) {
+  return (
+    <ul className="files">
+      {files.map((f) => (
+        <li key={`${f.file}/${f.sheet ?? ""}`}>
+          <strong>{f.sheet ? `${f.file}, sheet ${f.sheet}` : f.file}</strong>
+          {`: ${count(f.rows, "row")}`}
+          {f.first && f.last ? `, ${day(f.first)} to ${day(f.last)}` : ""}
+          {f.total === undefined ? "" : `, total ${number(f.total)}`}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One column to choose. The first option is the state now; choosing sends the answer. */
+function Pick({
+  label,
+  choices,
+  value,
+  none,
+  busy,
+  onPick,
+}: {
+  label: string;
+  choices: readonly CheckChoice[];
+  value: string;
+  none: string;
+  busy: boolean;
+  onPick: (column: string) => void;
+}) {
+  return (
+    <select aria-label={label} value={value} disabled={busy} onChange={(e) => onPick(e.target.value)}>
+      <option value="">{none}</option>
+      {choices.map((c) => (
+        <option key={c.column} value={c.column}>
+          {c.label}
+          {c.total !== undefined ? ` (total ${number(c.total)})` : c.examples.length ? ` (${c.examples.join(", ")})` : ""}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Loads what to ask, sends each answer, and moves on when the person agrees. */
+export function CheckForm({
+  api,
+  jobId,
+  onConfirmed,
+  advanced,
+}: {
+  api: Api;
+  jobId: string;
+  onConfirmed: () => void;
+  /** Every column and calculation, for who wants them; also the whole form when there is nothing plain to ask. */
+  advanced: React.ReactNode;
+}) {
+  const [data, setData] = useState<ConfirmView>();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
+  const load = useCallback(async () => setData(await api.metrics(jobId)), [api, jobId]);
+  useEffect(() => {
+    load().catch((err: unknown) => setError(errorText(err)));
+  }, [load]);
+  const attempt = async (f: () => Promise<void>, stay = false) => {
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      await f();
+      if (!stay) setBusy(false);
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  };
+  // JSON is valid YAML, so a body needs no writer here.
+  const send: Send = (body) => api.confirm(jobId, JSON.stringify({ version: 1, ...body }));
+  const failed = error ? (
+    <p className="error" role="alert">
+      {error}
+    </p>
+  ) : null;
+  if (!data) return failed ?? <p className="muted">Reading your columns…</p>;
+  const check = data.check;
+  if (!check) return <>{advanced}</>;
+
+  if (check.may_not_add) {
+    const answer = (same_columns: "add" | "separate") =>
+      attempt(async () => {
+        await send({ same_columns });
+        onConfirmed();
+      }, true);
+    return (
+      <section className="check-form">
+        <h2>Should these files be added together?</h2>
+        <p>They have the same columns, but {WHY_NOT_ADDED[check.may_not_add] ?? "they may not be parts of one whole"}.</p>
+        <Files files={check.files} />
+        <div className="actions">
+          <button type="button" disabled={busy} onClick={() => answer("add")}>
+            Yes, add them together
+          </button>
+          <button type="button" className="quiet" disabled={busy} onClick={() => answer("separate")}>
+            No, use only one of them
+          </button>
+        </div>
+        <p className="muted">If you are not sure, start again with only the file you trust.</p>
+        {failed}
+      </section>
+    );
+  }
+
+  const table = check.table ?? "";
+  const roles = (changes: readonly Change[]) => changes.map((c) => ({ table, ...c }));
+  /** The new column takes the role; the old one steps back, so there are never two. */
+  const pick = (role: Role, was: CheckChoice | undefined, back: string) => (column: string) =>
+    attempt(async () => {
+      const changes = [...(was ? [{ column: was.column, role: column ? back : "none" }] : []), ...(column ? [{ column, role }] : [])];
+      if (!changes.length) return;
+      await send({ roles: roles(changes) });
+      await load();
+    });
+  const currency = (code: string) =>
+    attempt(async () => {
+      await send({ currency: code });
+      await load();
+    });
+  const agree = () =>
+    attempt(async () => {
+      // Only what was asked is confirmed. The other columns' roles stay the engine's assumptions, and the report says so.
+      const shown = [check.date, check.amount, check.customer, check.product].flatMap((c) => (c ? [c.column] : []));
+      const kept = data.roles.filter((r) => r.table === table && shown.includes(r.column));
+      const block = kept.length ? `roles: ${JSON.stringify(kept.map(({ column, role }) => ({ table, column, role })))}\n` : "";
+      await api.confirm(jobId, `${data.metrics_yaml.trimEnd()}\n${block}`);
+      onConfirmed();
+    }, true);
+  const money = check.amount !== undefined || check.price_times_quantity;
+  return (
+    <section className="check-form" aria-busy={busy}>
+      <h2>Check three things before we start</h2>
+      <Files files={check.files} />
+      <ol>
+        <li>
+          <h3>{money ? "Is this the money you earned from each sale?" : "Which column is the money you earned from each sale?"}</h3>
+          {check.price_times_quantity ? (
+            <p>
+              Your file has no column for it, so it is the quantity times the price
+              {check.price_times_quantity_total === undefined ? "" : `: total ${number(check.price_times_quantity_total)}`}.
+            </p>
+          ) : null}
+          <Pick
+            label="The money column"
+            choices={check.numbers}
+            value={check.amount?.column ?? ""}
+            none={check.price_times_quantity ? "Quantity times price" : "No column"}
+            busy={busy}
+            onPick={pick("amount", check.amount, "measure")}
+          />
+        </li>
+        <li>
+          <h3>Which currency is it in?</h3>
+          {check.currency_in_file ? (
+            <p>{currencyName(check.currency ?? "")}, as your file says.</p>
+          ) : (
+            <select aria-label="Currency" value={check.currency ?? ""} disabled={busy} onChange={(e) => currency(e.target.value)}>
+              {check.currency ? null : <option value="">Not sure</option>}
+              {[...COMMON, ...OTHERS].map((c) => (
+                <option key={c} value={c}>
+                  {currencyName(c)}
+                </option>
+              ))}
+            </select>
+          )}
+        </li>
+        <li>
+          <h3>Do these columns say who bought and what?</h3>
+          <div className="who">
+            <span>Customer</span>
+            <Pick
+              label="The customer column"
+              choices={check.words}
+              value={check.customer?.column ?? ""}
+              none="No column says who"
+              busy={busy}
+              onPick={pick("customer", check.customer, "dimension")}
+            />
+          </div>
+          <div className="who">
+            <span>Product</span>
+            <Pick
+              label="The product column"
+              choices={check.words}
+              value={check.product?.column ?? ""}
+              none="No column says what"
+              busy={busy}
+              onPick={pick("product", check.product, "dimension")}
+            />
+          </div>
+        </li>
+        {check.date ? null : (
+          <li>
+            <h3>Which column has the date of sale?</h3>
+            {check.dates.length ? (
+              <Pick
+                label="The date column"
+                choices={check.dates}
+                value=""
+                none="Choose a column"
+                busy={busy}
+                onPick={pick("transaction_date", undefined, "none")}
+              />
+            ) : (
+              <p className="warning">No column holds dates. Without a date on every row, nothing can be compared over time.</p>
+            )}
+          </li>
+        )}
+      </ol>
+      {data.metrics.length ? null : (
+        <p className="warning">
+          Nothing can be calculated from these answers yet. Choose the money column, or go on to a report that says why.
+        </p>
+      )}
+      <button type="button" onClick={agree} disabled={busy}>
+        {busy ? "Working…" : "Looks right, make my report"}
+      </button>
+      {failed}
+      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>Advanced: all columns and calculations</summary>
+        {open ? advanced : null}
+      </details>
+    </section>
+  );
+}

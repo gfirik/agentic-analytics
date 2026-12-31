@@ -18,7 +18,52 @@ export const RoleView = z.object({
 });
 export type RoleView = z.infer<typeof RoleView>;
 
+/** A column a person may choose, as its header is written, with a few of its values or its total to recognise it by. */
+export const CheckChoice = z.object({
+  column: z.string(),
+  label: z.string(),
+  total: z.number().optional(),
+  examples: z.array(z.string()),
+});
+export type CheckChoice = z.infer<typeof CheckChoice>;
+
+/** What a person checks before the analysis, in their own terms (interfaces §5). Every number is counted by code. */
+export const CheckView = z.object({
+  /** The table the report is built on; absent while `may_not_add` waits for an answer. */
+  table: z.string().optional(),
+  files: z.array(
+    z.object({
+      file: z.string(),
+      sheet: z.string().optional(),
+      rows: z.number().int(),
+      first: z.string(),
+      last: z.string(),
+      total: z.number().optional(),
+    }),
+  ),
+  /** Files with the same columns that may not be one table, and why (ingestion spec §7a): answered with `same_columns`. */
+  may_not_add: z.string().optional(),
+  date: CheckChoice.optional(),
+  amount: CheckChoice.optional(),
+  /** No amount column: the money is quantity × unit price. */
+  price_times_quantity: z.boolean(),
+  price_times_quantity_total: z.number().optional(),
+  /** Absent: nothing in the file says it. */
+  currency: z.string().optional(),
+  /** The file itself says the currency, so there is nothing to ask. */
+  currency_in_file: z.boolean(),
+  customer: CheckChoice.optional(),
+  product: CheckChoice.optional(),
+  /** The table's columns by what they can be. */
+  dates: z.array(CheckChoice),
+  numbers: z.array(CheckChoice),
+  words: z.array(CheckChoice),
+});
+export type CheckView = z.infer<typeof CheckView>;
+
 export const ConfirmView = z.object({
+  /** The questions a person answers; everything below is the same in the engine's terms. Holds values from the file. */
+  check: CheckView.optional(),
   /** Metrics and roles as an editable YAML file (metric-layer §1): what an API client edits and posts back. */
   yaml: z.string(),
   /** The same metrics without the `roles:` and `business_model:` blocks, for a screen that edits roles in its own controls. */

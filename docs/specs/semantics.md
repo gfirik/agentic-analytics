@@ -223,6 +223,7 @@ Roles are confirmed on the same screen as the metrics (analyst-grade §6.2; metr
 - **What is shown:** only columns that have a proposed role, one line each, for example `UnitCost → unit_cost (name "unit cost"; the margin identity holds on 100% of rows)`, where the rate is the identity's fact (§2.2), rendered from its value. Each table's kind and the business model are shown too.
 - **What the user can do:** accept, edit or drop each role. An edited role must be in the vocabulary (§1), and its column must exist. Otherwise the door refuses it with a typed error (`UNKNOWN_ROLE`, `UNKNOWN_COLUMN`). Dropping a role sets it to `none`. Editing a role re-runs the table-kind classifier and the code-drafted packs, so the metrics shown are always those the confirmed roles produce.
 - **`--yes` / `auto_confirm`:** every proposed role is kept with `status: assumed`. Each assumed role that an analysis reads becomes an `Assumption` attached to the findings that use it ("Column “Std cost” read as unit cost").
+- **Files that may not add up:** a job whose files with the same columns were held back (ingestion §7a) also pauses here, before anything is measured, and takes `same_columns` as its answer.
 - **Saved:** confirmed roles are written with the confirmed metrics (`./agentic-analytics.metrics.yaml`, metric-layer §1 `roles:`), so the next run reuses them.
 
 **As built (PR 6).** One request carries both halves, in the metric file's format (metric-layer §1): a `roles:` block (`table`, `column`, `role`), an optional `business_model:` and, optionally, `metrics:`.

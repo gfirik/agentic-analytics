@@ -12,9 +12,11 @@
   - Headers and month names in Indonesian, Spanish, Portuguese, French, German, Italian and Turkish.
   - A day, month and year in separate columns are one date. Unit sales are units, not money.
   - A group that is new since the compared month is no longer said to have sold "nothing before".
-  - When several files have the same columns, the report says that only one was measured.
+  - Several files with the same columns (a file a month) are added together when nothing speaks against it, and each number still cites its file. When they may not add up (a month in two files, running totals, another unit), nothing is measured and the report asks; `--same-columns add` or `separate` answers.
   - More encodings, ids longer than 15 digits kept as text, bounds against files made to exhaust memory.
 - **Analysis.**
+  - A customer who used to buy and has stopped is named, with what they spent last; a slow buyer is not called lost.
+  - A trend is told from its first period to its last, not as a slope; the report opens with the amounts.
   - Year-ago comparisons follow the calendar; findings state the change on last year too.
   - A level shift must beat a straight line and be more than one spike; a spike that comes back is said to be a one-off.
   - Large dimensions are narrowed to the members that moved most instead of skipped.
@@ -26,6 +28,8 @@
   - Titles and headlines may say only what the finding measured or a quote states; otherwise code writes them.
   - A sentence nothing could judge is replaced by its quotation.
 - **Doors.**
+  - The viewer asks three plain questions before the analysis (which column is the money, in which currency, who bought what) instead of showing roles and YAML, which move under "Advanced". It has a sample file and says where the data goes.
+  - Files that may not add up are asked about in the viewer, the terminal and MCP, and the answer is used in the same job.
   - The model is checked before a job starts. A failed model step costs its own text, not the job.
   - Resume, delete and ask in the viewer. One owner per job across processes.
   - Mistyped options and paths get an error that says what to do.

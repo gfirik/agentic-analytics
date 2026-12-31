@@ -54,7 +54,7 @@ const CHANGE_NAME = /(?<!\p{L})(?:difference|diff|change|growth|increase|yoy|mom
  * A header that marks a running total (ingestion spec §5, cumulative columns), also in Russian. Short words count only
  * as their own token: `\b` treats `_` as a letter, so "revenue_ytd" and "cum_sales" need the explicit lookarounds.
  */
-const CUMULATIVE_NAME =
+export const CUMULATIVE_NAME =
   /cumulative|(?<![a-z])(?:cum|ytd)(?![a-z])|year[ _-]to[ _-]date|(?<![a-z])to[ _-]date|accumulated|нарастающ|с начала года|нарастан/i;
 /** A column or a category value that says the table keeps refunds or returns as negative sales (also in Russian and Uzbek). */
 // Kept as a string: the same pattern goes to DuckDB (RE2), and a bundler may rewrite non-ASCII letters inside a regex

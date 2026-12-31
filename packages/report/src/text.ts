@@ -29,6 +29,8 @@ export function reportSummaryText(report: Report, o: SummaryOptions = {}): strin
   if (report.summary.no_numbers) {
     const read = [...new Set(report.sources.filter((s) => !s.external).map((s) => `${s.file} (${s.kind})`))];
     lines.push(read.length ? `Read: ${read.join(", ")}` : "Read: nothing", "");
+    // The question is what stands between the person and the numbers.
+    if (report.summary.no_numbers === "files_not_added") lines.push(...report.open_questions.map((x) => fill(x.question)), "");
   }
   const findings = report.findings.slice(0, o.findings ?? 3);
   if (findings.length) lines.push("Findings:");

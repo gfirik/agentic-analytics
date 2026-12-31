@@ -67,6 +67,7 @@ describe("aa analyze", () => {
     const lines: string[] = [];
     const asked: string[] = [];
     const review = {
+      files: async () => "add" as const,
       show: (l: string) => lines.push(l),
       async choose(q: string): Promise<ReviewChoice> {
         asked.push(q);
@@ -100,6 +101,7 @@ describe("aa analyze", () => {
     const asked: string[] = [];
     let edits = 0;
     const review = {
+      files: async () => "add" as const,
       show: (l: string) => lines.push(l),
       async choose(q: string): Promise<ReviewChoice> {
         asked.push(q);
@@ -146,6 +148,7 @@ describe("aa analyze", () => {
     const answers: ReviewChoice[] = [];
     let round = 0;
     const review = {
+      files: async () => "add" as const,
       show: (l: string) => lines.push(l),
       async choose(q: string): Promise<ReviewChoice> {
         // Round 1: edit revenue badly. Round 2: accept revenue, drop "units" (nothing divides by it; dropping "orders" would also refuse aov, which needs it), accept the rest.
@@ -174,6 +177,7 @@ describe("aa analyze", () => {
     const lines: string[] = [];
     let asked = 0;
     const review = {
+      files: async () => "add" as const,
       show: (l: string) => lines.push(l),
       async choose(): Promise<ReviewChoice> {
         asked++;
@@ -217,7 +221,12 @@ describe("how a run ends, and resuming", () => {
     model: coffeePlanner(),
     deps: () => ({ model: coffeePlanner(), embedder: hashEmbedder() }),
   });
-  const review = { show: () => {}, choose: async (): Promise<ReviewChoice> => "accept", edit: async () => "" };
+  const review = {
+    show: () => {},
+    choose: async (): Promise<ReviewChoice> => "accept",
+    edit: async () => "",
+    files: async () => "add" as const,
+  };
 
   it("says what was shown and checked, the job id, and the next commands with a real fact id", async () => {
     const lines: string[] = [];
@@ -241,6 +250,24 @@ describe("how a run ends, and resuming", () => {
     expect(r.code).toBe(0);
     expect(lines[0]).toMatch(/^job cli-end is already finished/);
   });
+
+  it("files that may not add up are asked about before anything else, and the answer is used", async () => {
+    const csv = ["date,customer,amount", ...["01", "02", "03", "04"].map((m, i) => `2026-${m}-05,City Mart,${100 + i}`)].join("\n");
+    const twice = ["sales.csv", "sales-old.csv"].map((name, i) => ({
+      name,
+      bytes: new TextEncoder().encode(i ? csv.replace(",103", ",104") : csv),
+    }));
+    const lines: string[] = [];
+    let asked = 0;
+    const r = await analyzeCommand(
+      { files: twice, options: { ...options, numbersOnly: true }, out: join(tmp, "out-files"), jobId: "cli-files" },
+      { manager: ending, print: (l) => lines.push(l), review: { ...review, files: async () => (asked++, "add" as const) } },
+    );
+    expect(asked).toBe(1);
+    expect(lines).toContain("  sales.csv: 4 rows, 2026-01-05 to 2026-04-05, total 406");
+    expect(r.code).toBe(0);
+    expect((await ending.report("cli-files")).facts.find((f) => f.label === "revenue_2026-01")?.value).toBe(200);
+  }, 60_000);
 
   it("a job waiting for review is continued from the command line", async () => {
     const stopped = {

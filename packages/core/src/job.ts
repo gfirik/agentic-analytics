@@ -33,7 +33,7 @@ import {
 } from "@agentic-analytics/agent";
 import { analyzeJob, loadAnalysis, readFacts, type StoredInsight } from "@agentic-analytics/analysis";
 import { type IngestResult, type InputFile, ingest } from "@agentic-analytics/ingest";
-import { draftMetrics, draftRecord, type Grain, loadCatalog, measuredAlone, saveMetricDefs } from "@agentic-analytics/metrics";
+import { draftMetrics, draftRecord, type Grain, heldBack, loadCatalog, measuredAlone, saveMetricDefs } from "@agentic-analytics/metrics";
 import type { ModelClient } from "@agentic-analytics/models";
 import {
   cutoffPeriod,
@@ -44,11 +44,12 @@ import {
   profileJob,
   type RoleErrorCode,
   reportSemantics,
+  type SameColumnsChoice,
 } from "@agentic-analytics/profile";
 import { renderReportHtml } from "@agentic-analytics/report";
 import { type Embedder, indexDocuments, type Reranker } from "@agentic-analytics/retrieval";
 import { type JobEvent, type MetricDef, type Recommendation, type Report, validateReport } from "@agentic-analytics/schema";
-import { sql, Workspace } from "@agentic-analytics/store";
+import { sql, tableName, Workspace } from "@agentic-analytics/store";
 import { persistChecks, VerifyError, verifyReport } from "@agentic-analytics/verify";
 import type { FetchedPage, SearchProvider } from "@agentic-analytics/web";
 import { EventBus } from "./events.ts";
@@ -81,6 +82,12 @@ export interface JobOptions {
    * recommendations or document evidence. For a machine with no model; the person asks for it, a job never falls back to it.
    */
   readonly numbersOnly?: boolean;
+  /**
+   * The person's answer about files with the same columns (ingestion spec §7a): `add` reads them as one table, `separate`
+   * measures one of them and says so. Absent: added when nothing speaks against it, else nothing is measured and the
+   * report asks.
+   */
+  readonly sameColumns?: SameColumnsChoice;
   /** The web lane (off by default; built in M8). */
   readonly web?: boolean;
   /**
@@ -272,7 +279,10 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
       {
         stage: "PROFILE",
         run: async (ctx) => {
-          const summary = await profileJob(ws, ingested ?? (await ingest(readInputs(dir))), { today: opts.today });
+          const summary = await profileJob(ws, ingested ?? (await ingest(readInputs(dir))), {
+            today: opts.today,
+            ...(opts.sameColumns ? { sameColumns: opts.sameColumns } : {}),
+          });
           // Tables are screened now, before METRICS_DRAFT shows cell samples to a model (security §3).
           const t = await screenTables(ws);
           if (t.quarantined.length)
@@ -334,7 +344,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           // No table at all (documents only): no roles and no metrics, so there is nothing to review and a pause would
           // never end. The job goes on to the report that says no table was found.
           const summary = (await ctx.output<ProfileSummary>("PROFILE")) as ProfileSummary;
-          if (!confirmed && summary.tables.length === 0) {
+          if (!confirmed && summary.tables.length === 0 && !heldBack(summary)) {
             ctx.log.info("review skipped", { reason: "no table was found, so there are no roles or metrics to review" });
             return { defs: [], reviewSkipped: "no table was found" };
           }
@@ -543,7 +553,16 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               steps: d.request.steps,
             });
           // No metric was computed: the report says so, from what the job knows, instead of an all-clear.
-          const counts = await noNumbersInput(ws, (await factMap()).values());
+          const profile = (await ctx.output<ProfileSummary>("PROFILE")) as ProfileSummary;
+          const read = new Set(m.defs.map((x) => x.table));
+          // A held-back group that a person's own definitions read has its answer.
+          const fileGroups = (profile.file_groups ?? []).filter(
+            (g) => g.decision === "added" || !g.files.some((f) => read.has(tableName(f.table_id))),
+          );
+          const counts = {
+            ...(await noNumbersInput(ws, (await factMap()).values())),
+            filesNotAdded: fileGroups.some((g) => g.decision === "asked"),
+          };
           const noNumbers = noNumbersReason(counts);
           const headline = noNumbers
             ? noNumbersHeadline(noNumbers, counts.filesNotRead > 0)
@@ -560,7 +579,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               });
           // The roles as they stand after the confirm step (the person's edits), else PROFILE's proposals.
           const semantics = await currentSemantics(ws);
-          const alone = measuredAlone((await ctx.output<ProfileSummary>("PROFILE")) as ProfileSummary, m.defs);
+          const alone = measuredAlone(profile, m.defs);
           const report = await buildDraft(ws, {
             jobId: id,
             generatedAt: (deps.now ?? (() => new Date()))().toISOString(),
@@ -583,6 +602,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             codeClaims: codeClaimsOf(ex.insightOf, analysis.insights, analysis.decompositions, m.defs, await factMap()),
             ...(m.partialPeriod ? { partialPeriod: m.partialPeriod } : {}),
             ...(alone ? { measuredAlone: alone } : {}),
+            ...(fileGroups.length ? { fileGroups } : {}),
             ...(!model && (await hasDocuments(ws)) ? { documentsNotRead: true } : {}),
             ...(semantics ? { semantics: await reportSemantics(ws, semantics) } : {}),
             ...(measured.sections ? { sections: reportSections(measured.sections, ex.insightOf) } : {}),

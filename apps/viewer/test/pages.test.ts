@@ -6,6 +6,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JobPage, MetricsForm } from "../src/App.tsx";
+import { CheckForm } from "../src/check-form.tsx";
 import { type Api, ApiError } from "../src/index.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,6 +47,7 @@ const screen = (over: Partial<ConfirmView> = {}): ConfirmView => ({
   ...over,
 });
 const fakeApi = (over: Partial<Api>): Api => ({
+  about: async () => ({ sends_to: [] }),
   createJob: async () => "j",
   follow: async () => {},
   metrics: async () => screen(),
@@ -206,5 +208,98 @@ describe("MetricsForm", () => {
     await vi.waitFor(() => expect(form.querySelector("textarea")).not.toBeNull());
     await act(async () => form.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(form.textContent).toContain("revenue: unknown column amt");
+  });
+});
+
+describe("CheckForm: three plain questions", () => {
+  const amount = { column: "amount", label: "Amount", total: 103987, examples: [] };
+  const buyer = { column: "client", label: "Client", examples: ["City Mart", "Lotus Shop"] };
+  const plain = (over: Partial<NonNullable<ConfirmView["check"]>> = {}): ConfirmView =>
+    screen({
+      check: {
+        table: "t_t1",
+        files: [{ file: "sales.csv", rows: 1200, first: "2026-01-03", last: "2026-12-30", total: 103987 }],
+        date: { column: "date", label: "Date", examples: [] },
+        amount,
+        price_times_quantity: false,
+        currency_in_file: false,
+        customer: buyer,
+        dates: [],
+        numbers: [amount, { column: "paid", label: "Paid", total: 99, examples: [] }],
+        words: [buyer, { column: "item", label: "Item", examples: ["Coffee", "Tea"] }],
+        ...over,
+      },
+    });
+  const open = async (view: ConfirmView, over: Partial<Api> = {}) => {
+    const posted: string[] = [];
+    const onConfirmed = vi.fn();
+    const api = fakeApi({ metrics: async () => view, confirm: async (_id, body) => void posted.push(body), ...over });
+    const advanced = createElement("p", { id: "advanced" }, "every column");
+    const page = await render(createElement(CheckForm, { api, jobId: "j", onConfirmed, advanced }));
+    await vi.waitFor(() => expect(page.querySelector("h2, #advanced, .error")).not.toBeNull());
+    return { page, posted, onConfirmed };
+  };
+  const press = (page: HTMLElement, text: string) =>
+    act(async () => [...page.querySelectorAll("button")].find((b) => b.textContent === text)?.click());
+  const choose = (page: HTMLElement, label: string, value: string) =>
+    act(async () => {
+      const el = page.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(el, value);
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+
+  it("asks in the person's words, with the file's rows, dates and total, and no internal name", async () => {
+    const { page } = await open(plain());
+    expect(page.textContent).toContain("sales.csv: 1,200 rows, 3 Jan 2026 to 30 Dec 2026, total 103,987");
+    expect(page.textContent).toContain("Client (City Mart, Lotus Shop)");
+    expect(page.textContent).not.toMatch(/t_t1|assumed|YAML|unit_cost|every column/);
+  });
+
+  it("agreeing confirms the metrics with only the columns that were shown", async () => {
+    const { page, posted, onConfirmed } = await open(plain());
+    await press(page, "Looks right, make my report");
+    expect(posted).toEqual(['version: 1\ngrain: month\nmetrics: []\nroles: [{"table":"t_t1","column":"amount","role":"amount"}]\n']);
+    expect(onConfirmed).toHaveBeenCalledOnce();
+  });
+
+  it("another money column is sent at once, and the old one steps back", async () => {
+    const { page, posted, onConfirmed } = await open(plain());
+    await choose(page, "The money column", "paid");
+    expect(JSON.parse(posted[0] ?? "")).toEqual({
+      version: 1,
+      roles: [
+        { table: "t_t1", column: "amount", role: "measure" },
+        { table: "t_t1", column: "paid", role: "amount" },
+      ],
+    });
+    expect(onConfirmed).not.toHaveBeenCalled();
+  });
+
+  it("the currency is asked only when the file doesn't say it", async () => {
+    const { page, posted } = await open(plain());
+    await choose(page, "Currency", "UZS");
+    expect(JSON.parse(posted[0] ?? "")).toEqual({ version: 1, currency: "UZS" });
+    cleanup();
+    const known = await open(plain({ currency: "USD", currency_in_file: true }));
+    expect(known.page.querySelector('select[aria-label="Currency"]')).toBeNull();
+    expect(known.page.textContent).toContain("as your file says");
+  });
+
+  it("files that may not add up are asked about alone, and the answer moves the job on", async () => {
+    const { page, posted, onConfirmed } = await open(plain({ may_not_add: "same_period" }));
+    expect(page.textContent).toContain("the same month is in several of them");
+    expect(page.textContent).not.toContain("currency");
+    await press(page, "Yes, add them together");
+    expect(JSON.parse(posted[0] ?? "")).toEqual({ version: 1, same_columns: "add" });
+    expect(onConfirmed).toHaveBeenCalledOnce();
+  });
+
+  it("a refused answer is said and the form stays usable; with nothing plain to ask, all columns are shown", async () => {
+    const { page } = await open(plain(), { confirm: () => Promise.reject(new ApiError(400, "BAD_REQUEST", "no such column")) });
+    await press(page, "Looks right, make my report");
+    expect(page.querySelector('[role="alert"]')?.textContent).toBe("no such column");
+    expect(page.querySelector<HTMLButtonElement>(".check-form > button")?.disabled).toBe(false);
+    cleanup();
+    expect((await open(screen())).page.textContent).toBe("every column");
   });
 });

@@ -13,6 +13,7 @@ import { type Api, initialView, reduce } from "../src/index.ts";
 const base = { job_id: "j", at: "2026-07-01T00:00:00.000Z" };
 const event = (seq: number, rest: object) => ({ ...base, seq, ...rest }) as JobEvent;
 const fakeApi = (over: Partial<Api>): Api => ({
+  about: async () => ({ sends_to: [] }),
   createJob: async () => "j",
   follow: async () => {},
   metrics: () => new Promise(() => {}),
@@ -28,10 +29,13 @@ const fakeApi = (over: Partial<Api>): Api => ({
 
 let root: Root | undefined;
 let host: HTMLElement | undefined;
-afterEach(() => {
-  act(() => root?.unmount());
+function cleanup() {
+  const r = root;
+  root = undefined;
+  if (r) act(() => r.unmount());
   host?.remove();
-});
+}
+afterEach(cleanup);
 async function render(el: ReturnType<typeof createElement>): Promise<HTMLElement> {
   host = document.createElement("div");
   document.body.append(host);
@@ -127,8 +131,8 @@ describe("JobPage actions", () => {
     await vi.waitFor(() => expect(page.textContent).toContain("INTERRUPTED: the engine stopped"));
     await click(page, "Resume job");
     expect(resume).toHaveBeenCalledWith("j");
-    await vi.waitFor(() => expect(button(page, "Delete job")).toBeDefined());
-    await click(page, "Delete job");
+    await vi.waitFor(() => expect(button(page, "Delete this report")).toBeDefined());
+    await click(page, "Delete this report");
     expect(remove).not.toHaveBeenCalled();
     await click(page, "Delete for good");
     expect(remove).toHaveBeenCalledWith("j");
@@ -177,7 +181,7 @@ describe("without an AI model", () => {
     });
     const page = await render(createElement(UploadPage, { api: fakeApi({ createJob }) }));
     await drop(page);
-    await click(page, "Start");
+    await click(page, "Make my report");
     expect(page.textContent).toContain("No AI model is connected");
     expect(page.textContent).not.toContain("GROQ_API_KEY");
     expect(createJob).toHaveBeenCalledTimes(1);
@@ -185,6 +189,19 @@ describe("without an AI model", () => {
     expect(createJob.mock.calls[1]?.[0].map((f) => f.name)).toEqual(["sales.csv"]);
     expect(createJob.mock.calls[1]?.[1]).toMatchObject({ numbers_only: true });
     expect(location.hash).toBe("#/jobs/j2");
+  });
+
+  it("a sample refused for want of a model goes on as the sample", async () => {
+    const createJob = vi.fn(async (_files: readonly File[], options: Record<string, unknown>) => {
+      if (!options.numbers_only) throw new ApiError(503, "NO_MODEL", "no key");
+      return "j3";
+    });
+    const page = await render(createElement(UploadPage, { api: fakeApi({ createJob }) }));
+    await click(page, "Try a sample");
+    await click(page, "Make the report without AI");
+    const [file] = createJob.mock.calls[1]?.[0] ?? [];
+    expect(file?.name).toBe("sample-shop-sales.csv");
+    expect(await file?.text()).toMatch(/^date,customer,product,quantity,amount\n2025-01-04,Lotus Shop,Coffee,/);
   });
 
   it("its report takes no questions, so no question box is shown", async () => {
@@ -197,6 +214,19 @@ describe("without an AI model", () => {
 });
 
 describe("UploadPage", () => {
+  it("says where the data goes from the server's settings, and nothing when they are unknown", async () => {
+    const said = async (about: Api["about"]) => {
+      const page = await render(createElement(UploadPage, { api: fakeApi({ about }) }));
+      const text = page.textContent ?? "";
+      cleanup();
+      return text;
+    };
+    expect(await said(async () => ({ sends_to: [] }))).toContain("Your files stay on");
+    const hosted = await said(async () => ({ sends_to: ["api.groq.com"] }));
+    expect(hosted).toContain("Names and numbers from them go to api.groq.com to write the text.");
+    expect(await said(() => Promise.reject(new Error("down")))).not.toContain("Your files stay on");
+  });
+
   it("takes dropped files and creates one job however often Start is pressed", async () => {
     let calls = 0;
     const createJob = () => {

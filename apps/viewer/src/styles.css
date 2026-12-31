@@ -258,3 +258,33 @@ form.ask {
 .answers {
   max-width: 75ch;
 }
+.check-form {
+  display: grid;
+  gap: 12px;
+  max-width: 720px;
+}
+.check-form ol {
+  display: grid;
+  gap: 16px;
+  padding-left: 1.4em;
+  margin: 0;
+}
+.check-form h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+.who {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.check-form select {
+  max-width: 100%;
+}
+.check-form > button {
+  justify-self: start;
+}
+.files {
+  margin: 0;
+  padding-left: 1.2em;
+}

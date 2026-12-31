@@ -115,4 +115,14 @@ export const MIGRATIONS: readonly Migration[] = [
     // The scale a money fact's header states ("thousand", "million", "billion"; report-schema §3): shown with the value, never multiplied in.
     statements: ["ALTER TABLE facts ADD COLUMN scale VARCHAR"],
   },
+  {
+    version: 9,
+    name: "table_unions",
+    // Files with the same columns read as one table (ingestion spec §7a): `t_u1` is a view over its files' tables, and its
+    // rows keep the file they came from (`_member`), so every number still cites a file.
+    statements: [
+      `CREATE TABLE table_unions (union_id VARCHAR NOT NULL, position INTEGER NOT NULL, member_id VARCHAR NOT NULL,
+        PRIMARY KEY (union_id, member_id))`,
+    ],
+  },
 ];

@@ -3,8 +3,10 @@
 import type { ConfirmView, JobEvent } from "@agentic-analytics/schema";
 import { ago, STAGE_NAMES, STATUS_WORDS } from "@agentic-analytics/schema/stages";
 import { type FormEvent, useCallback, useEffect, useMemo, useReducer, useState } from "react";
-import { type Api, ApiError, createApi, errorText, type JobSummary } from "./api.ts";
+import { type About, type Api, ApiError, createApi, errorText, type JobSummary } from "./api.ts";
+import { CheckForm } from "./check-form.tsx";
 import { AskBox, JobActions, ReportView } from "./job-actions.tsx";
+import { sampleFile } from "./sample.ts";
 import { initialView, type JobView, queuedView, reduce, STAGES, type StageState } from "./state.ts";
 
 function useRoute(): string {
@@ -72,43 +74,53 @@ export function App() {
     <main>
       <header>
         <a href="#/">agentic-analytics</a>
-        <span className="muted">files in, a verified report out</span>
+        <span className="muted">your files in, a checked report out</span>
       </header>
       {job ? <JobPage key={job} api={api} jobId={job} /> : <UploadPage api={api} />}
     </main>
   );
 }
 
+/** Where the files and what is in them go, from the server's own settings. */
+function whereDataGoes(about: About, web: boolean): string {
+  const here = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? "this computer" : "the computer that runs this page";
+  const files = `Your files stay on ${here}.`;
+  if (about.sends_to.length) return `${files} Names and numbers from them go to ${about.sends_to.join(" and ")} to write the text.`;
+  return web ? `${files} Only search words go to the web.` : files;
+}
+
 export function UploadPage({ api }: { api: Api }) {
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
   const [objective, setObjective] = useState("");
-  const [review, setReview] = useState(true);
+  const [about, setAbout] = useState<About>();
   const [web, setWeb] = useState(false);
   const [error, setError] = useState<string>();
   /** The engine has no model to work with: the person may go on without one, never silently. */
-  const [noModel, setNoModel] = useState(false);
+  const [tried, setTried] = useState<readonly File[]>();
   const [busy, setBusy] = useState(false);
   const [jobs, setJobs] = useState<JobSummary[]>([]);
   const [listError, setListError] = useState<unknown>();
   useEffect(() => {
     api.jobs().then(setJobs, setListError);
+    // Without an answer the page says nothing about where data goes, sooner than something wrong.
+    api.about().then(setAbout, () => setAbout(undefined));
   }, [api]);
-  const start = async (numbersOnly: boolean) => {
+  const start = async (numbersOnly: boolean, chosen: readonly File[] = files) => {
     if (busy) return;
     setBusy(true);
     setError(undefined);
-    setNoModel(false);
+    setTried(undefined);
     try {
-      const id = await api.createJob(files, {
-        auto_confirm: !review,
+      const id = await api.createJob(chosen, {
+        auto_confirm: false,
         web: web && !numbersOnly,
         ...(objective ? { objective } : {}),
         ...(numbersOnly ? { numbers_only: true } : {}),
       });
       location.hash = `#/jobs/${id}`;
     } catch (err) {
-      if (err instanceof ApiError && err.code === "NO_MODEL") setNoModel(true);
+      if (err instanceof ApiError && err.code === "NO_MODEL") setTried(chosen);
       else setError(errorText(err));
       setBusy(false);
     }
@@ -119,7 +131,7 @@ export function UploadPage({ api }: { api: Api }) {
   };
   return (
     <section>
-      <h1>Analyze your business files</h1>
+      <h1>See what changed in your sales, and why</h1>
       <form onSubmit={submit}>
         <label
           className={over ? "drop over" : "drop"}
@@ -139,34 +151,44 @@ export function UploadPage({ api }: { api: Api }) {
           }}
         >
           <span>
-            {files.length
-              ? `${files.length} file(s): ${files.map((f) => f.name).join(", ")}`
-              : "Drop spreadsheets, CSV, PDF, Word or email files here, or choose them"}
+            {files.length ? `${files.length} file(s): ${files.map((f) => f.name).join(", ")}` : "Drop your sales file here, or choose it"}
+          </span>
+          <span className="muted">
+            Excel or CSV, with a date and an amount on every row. Customer and product columns help name who and what. PDF, Word and emails
+            can add reasons.
           </span>
           <input type="file" multiple onChange={(e) => setFiles([...(e.target.files ?? [])])} />
         </label>
         <label>
-          Objective (optional)
-          <input value={objective} onChange={(e) => setObjective(e.target.value)} placeholder="Grow profit" maxLength={500} />
+          What do you want to know? (optional)
+          <input
+            value={objective}
+            onChange={(e) => setObjective(e.target.value)}
+            placeholder="Why did sales fall this autumn?"
+            maxLength={500}
+          />
         </label>
         <label className="check">
-          <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} /> Review metric definitions before the
-          analysis
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> Allow sanitized web searches for context
+          <input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> Also search the web for outside reasons
         </label>
         <button type="submit" disabled={!files.length || busy} aria-busy={busy}>
-          {busy ? "Uploading…" : "Start"}
+          {busy ? "Uploading…" : "Make my report"}
         </button>
-        {noModel ? (
+        <p>
+          No file ready?{" "}
+          <button type="button" className="quiet" disabled={busy} onClick={() => start(false, [sampleFile()])}>
+            Try a sample
+          </button>
+        </p>
+        {about ? <p className="muted">{whereDataGoes(about, web)}</p> : null}
+        {tried ? (
           <div className="notice" role="alert">
             <p>
               <strong>No AI model is connected.</strong> You can still have the report: what changed, by how much, and which customers or
               products moved it, with charts and every number checked. It will have no written explanations or advice, and it won't read
               PDF, Word or email files.
             </p>
-            <button type="button" onClick={() => start(true)}>
+            <button type="button" onClick={() => start(true, tried)}>
               Make the report without AI
             </button>
             <p className="muted">To connect a model, see “A model” in the quickstart guide.</p>
@@ -181,7 +203,7 @@ export function UploadPage({ api }: { api: Api }) {
       {listError ? <Failure error={listError} /> : null}
       {jobs.length ? (
         <>
-          <h2>Jobs</h2>
+          <h2>Earlier reports</h2>
           <ul className="jobs">
             {jobs.map((j) => (
               <li key={j.job_id}>
@@ -226,7 +248,7 @@ function standing(view: JobView, queued: boolean): string {
   if (queued) return "Waiting its turn: another job runs first.";
   if (view.phase === "done") return "Done. The report is below.";
   if (view.phase === "failed") return "The job stopped.";
-  if (view.phase === "awaiting_confirmation") return "Waiting for your review of the roles and metrics.";
+  if (view.phase === "awaiting_confirmation") return "We need three quick answers from you.";
   const running = STAGES.find((s) => view.stages[s] === "running");
   if (!running) return "Starting…";
   return `${STAGE_NAMES[running]}…${view.message ? ` ${view.message}` : ""}`;
@@ -319,8 +341,7 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
   return (
     <section>
       <h1>{files.length ? files.join(", ") : `Job ${jobId}`}</h1>
-      {files.length ? <p className="muted">{jobId}</p> : null}
-      <Pipeline view={view} />
+      {view.phase === "done" ? null : <Pipeline view={view} />}
       <p className="muted" role="status">
         {standing(view, queued)}
       </p>
@@ -335,13 +356,22 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
         </p>
       ) : null}
       {failure ? <Failure error={failure} /> : null}
-      {view.phase === "awaiting_confirmation" ? <MetricsForm api={api} jobId={jobId} onConfirmed={again} /> : null}
-      {view.phase !== "running" ? <JobActions api={api} jobId={jobId} failed={view.phase === "failed"} onResumed={again} /> : null}
+      {view.phase === "awaiting_confirmation" ? (
+        <CheckForm api={api} jobId={jobId} onConfirmed={again} advanced={<MetricsForm api={api} jobId={jobId} onConfirmed={again} />} />
+      ) : null}
       {view.phase === "done" && html ? (
         <>
-          {canAsk ? <AskBox api={api} jobId={jobId} /> : null}
           <ReportView html={html} jobId={jobId} />
+          {canAsk ? <AskBox api={api} jobId={jobId} /> : null}
         </>
+      ) : null}
+      {view.phase !== "running" ? <JobActions api={api} jobId={jobId} failed={view.phase === "failed"} onResumed={again} /> : null}
+      {view.phase === "done" ? (
+        <details>
+          <summary>How it was made</summary>
+          <Pipeline view={view} />
+          <p className="muted">{jobId}</p>
+        </details>
       ) : null}
     </section>
   );

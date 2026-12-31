@@ -19,6 +19,8 @@ export interface ServerOptions {
   readonly today?: () => string;
   /** Extra availability checks for /v1/health (model, search, Docling); the engine and DuckDB are always reported. */
   readonly health?: () => Promise<Record<string, { ok: boolean; detail?: string }>>;
+  /** The hosted model providers that receive parts of the data (`GET /v1/about`); none when the models are local. */
+  readonly sendsTo?: readonly string[];
   /** MCP over streamable HTTP, mounted at /mcp. */
   readonly mcp?: (req: Request) => Promise<Response>;
   /** The built viewer (apps/viewer/dist), served at `/`. */
@@ -61,6 +63,10 @@ export const JobOptionsBody = z
     objective: z.string().max(MAX_OBJECTIVE).optional(),
     auto_confirm: z.boolean().optional(),
     small_model: z.boolean().optional(),
+    same_columns: z.enum(["add", "separate"]).optional().openapi({
+      description:
+        "Files with the same columns: `add` reads them as one table, `separate` measures one and says so. Left out: added when nothing speaks against it, else the report asks",
+    }),
     numbers_only: z
       .boolean()
       .optional()
@@ -173,6 +179,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
     app.use("/v1/jobs/*", guard);
     app.use("/v1/jobs", guard);
     app.use("/mcp", guard);
+    app.use("/v1/about", guard);
   }
   app.use("/mcp", bodyLimit({ maxSize: MAX_MCP }));
   app.openAPIRegistry.registerComponent("securitySchemes", "bearer", { type: "http", scheme: "bearer" });
@@ -227,6 +234,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
         ...(parsed.objective ? { objective: parsed.objective } : {}),
         ...(parsed.web ? { web: true } : {}),
         ...(parsed.small_model ? { smallModel: true } : {}),
+        ...(parsed.same_columns ? { sameColumns: parsed.same_columns } : {}),
         ...(parsed.numbers_only ? { numbersOnly: true } : {}),
         autoConfirm: parsed.auto_confirm ?? true,
       });
@@ -400,6 +408,16 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
       await manager.delete(c.req.valid("param").id);
       return c.body(null, 204);
     },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/v1/about",
+      summary: "Where the data goes: the hosted model providers that receive parts of it",
+      responses: { 200: json(z.object({ sends_to: z.array(z.string()) }), "About this server"), ...problems },
+    }),
+    (c) => c.json({ sends_to: [...(o.sendsTo ?? [])] }, 200),
   );
 
   app.openapi(

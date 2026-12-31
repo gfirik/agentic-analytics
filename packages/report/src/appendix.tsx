@@ -65,7 +65,8 @@ export function OpenQuestionsView({ report, ctx }: Props) {
               </b>
             </p>
             <p className="muted">
-              <Text text={q.why_it_matters} ctx={ctx} /> Would change: {q.would_change.join(", ")}.
+              <Text text={q.why_it_matters} ctx={ctx} />
+              {q.would_change.length ? ` Would change: ${q.would_change.join(", ")}.` : ""}
             </p>
           </div>
         ))}

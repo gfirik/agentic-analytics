@@ -88,6 +88,16 @@ export function yearMonthOf(v: number): string | undefined {
 const textsOf = (cells: readonly (Cell | undefined)[]): string[] =>
   cells.filter(isFilled).flatMap((c) => (c.t === "s" ? [String(c.v).trim()] : []));
 
+/** Short label-like values are categories; long or sentence-like values, or a notes-style header, are free text. */
+export function categoryLike(label: string, values: readonly string[]): boolean {
+  if (!values.length || NOTE_HEADER.test(label)) return false;
+  const distinct = new Set(values.map((v) => v.trim().toLowerCase())).size;
+  // Loops, not Math.max(...values): spreading a large column overflows the call stack.
+  const avgLength = values.reduce((s, v) => s + v.length, 0) / values.length;
+  const maxWords = values.reduce((m, v) => Math.max(m, v.trim().split(/\s+/).length), 0);
+  return avgLength <= 40 && maxWords <= 6 && (distinct <= 50 || distinct / values.length <= 0.5);
+}
+
 /**
  * Decides a column's type from its detail (non-total) cells. `tableDecimal` is the separator the table's other columns
  * show, for a column whose own values don't say.
@@ -211,15 +221,8 @@ export function inferColumn(label: string, cells: readonly (Cell | undefined)[],
 
   // Text: identifiers, categories, free text.
   if (ID_HEADER.test(label)) return { type: "id", decimal, issues: [] };
-  const distinct = new Set(filled.map((c) => String(c.v).trim().toLowerCase())).size;
-  const avgLength = filled.reduce((s, c) => s + String(c.v).length, 0) / filled.length;
-  // Short label-like values are categories; long or sentence-like values, or a notes-style header, are free text.
-  // A loop, not Math.max(...cells): spreading a large column overflows the call stack.
-  const maxWords = filled.reduce((m, c) => Math.max(m, String(c.v).trim().split(/\s+/).length), 0);
-  if (!NOTE_HEADER.test(label) && avgLength <= 40 && maxWords <= 6 && (distinct <= 50 || distinct / filled.length <= 0.5)) {
-    return { type: "category", decimal, issues: [] };
-  }
-  return { type: "text", decimal, issues: [] };
+  const values = filled.map((c) => String(c.v));
+  return { type: categoryLike(label, values) ? "category" : "text", decimal, issues: [] };
 }
 
 /** Normalizes one cell to the column's type; undefined means the cell doesn't fit the type. */

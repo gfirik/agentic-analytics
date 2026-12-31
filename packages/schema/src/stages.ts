@@ -19,9 +19,9 @@ export const STAGES = [
 /** What each stage is doing, in plain words: the one set of names the CLI, the viewer and the Telegram bot show. */
 export const STAGE_NAMES: Readonly<Record<(typeof STAGES)[number], string>> = {
   INGEST: "Reading files",
-  PROFILE: "Profiling tables",
-  METRICS_DRAFT: "Drafting metrics",
-  AWAIT_CONFIRM: "Waiting for your review",
+  PROFILE: "Checking your columns",
+  METRICS_DRAFT: "Preparing the calculations",
+  AWAIT_CONFIRM: "Waiting for your answers",
   MEASURE: "Measuring",
   DETECT: "Finding changes",
   DECOMPOSE: "Breaking changes down",
@@ -53,3 +53,15 @@ export function ago(at: string, now: number): string {
   if (minutes < 48 * 60) return `${Math.floor(minutes / 60)} h ago`;
   return `${Math.floor(minutes / (24 * 60))} days ago`;
 }
+
+/** Why files with the same columns may not be one table (ingestion spec §7a), to follow “they have the same columns, but”. */
+export const WHY_NOT_ADDED: Readonly<Record<string, string>> = {
+  same_period: "the same month is in several of them, and adding them could count the same sales again",
+  different_columns: "their columns are not all the same",
+  different_types: "a column holds numbers in some of them and words or dates in others",
+  different_kind: "they do not look like the same kind of table",
+  currency: "they are not all in the same currency",
+  scale: "the amounts in some are of another size, as if they were in another unit",
+  date_order: "their dates are written in different orders",
+  running_totals: "the amounts grow from file to file like running totals, and adding those would count sales many times",
+};

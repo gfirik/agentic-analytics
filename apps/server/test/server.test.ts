@@ -298,6 +298,7 @@ describe("HTTP API", () => {
       ok: true,
       checks: { engine: { ok: true }, duckdb: { ok: true } },
     });
+    expect(await (await app.request("/v1/about")).json()).toEqual({ sends_to: [] });
     const spec = (await (await app.request("/openapi.json")).json()) as { paths: Record<string, unknown> };
     for (const p of [
       "/v1/jobs",
@@ -307,6 +308,7 @@ describe("HTTP API", () => {
       "/v1/jobs/{id}/report",
       "/v1/jobs/{id}/ask",
       "/v1/jobs/{id}/facts/{factId}",
+      "/v1/about",
       "/v1/health",
     ])
       expect(Object.keys(spec.paths), p).toContain(p);

@@ -176,6 +176,27 @@ export function resolveModelConfig(env: Env, file?: unknown): Config {
   return parsed.data;
 }
 
+/**
+ * The hosts outside this machine that receive prompts, over every role that is sent text from the files and its
+ * fallbacks: what a page must say before a person uploads a file. A model server on this machine or a private
+ * network address is not one.
+ */
+export function hostedModelHosts(config: Config): string[] {
+  const { planner, extractor, judge, embedder } = config.models;
+  const routes = [planner, extractor, judge, embedder].flatMap((m) => [m, ...(m.fallbacks ?? [])]);
+  const urls = routes.map((m) =>
+    m.provider === "openai-compatible"
+      ? config.providers["openai-compatible"]?.[m.endpoint ?? ""]?.base_url
+      : m.provider === "ollama"
+        ? config.providers.ollama?.base_url
+        : undefined,
+  );
+  const hosts = urls.flatMap((u) => (u && URL.canParse(u) ? [new URL(u).hostname] : []));
+  return [...new Set(hosts)].filter((h) => !PRIVATE_HOST.test(h));
+}
+const PRIVATE_HOST =
+  /^(localhost|[^.]+|.+\.(localhost|internal|local)|127\..+|10\..+|192\.168\..+|172\.(1[6-9]|2\d|3[01])\..+|\[(::1|f[cd].+)\])$/;
+
 /** "ollama:qwen3.5:9b" style label for logs and doctor output. */
 export function describeRoleModel(m: { provider: string; endpoint?: string | undefined; model: string }): string {
   return m.provider === "openai-compatible" ? `openai-compatible:${m.endpoint}:${m.model}` : `${m.provider}:${m.model}`;

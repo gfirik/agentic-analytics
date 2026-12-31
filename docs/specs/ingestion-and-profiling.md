@@ -132,6 +132,28 @@ These last three and the incomplete month were added after running the engine on
   - Links with confidence below 0.97 are listed in the report as assumptions.
 - **Output:** `entities(id, canonical_name)` and `entity_links(entity_id, source_id, raw_value, confidence)`.
 
+## 7a. Files with the same columns
+
+Twelve monthly exports are one table cut in twelve. A plan next to the actuals, two branches, or month-end running totals have the same columns and are not. A wrong sum looks as sure of itself as a right one, so `same-columns.ts` adds files (or sheets) only when nothing speaks against it.
+
+**A group** is two or more dated tables with an amount or a quantity whose columns are the same (in any order), or at least 60% the same when they cover different months. Balances, bills and budgets are never in one. A file whose name says plan, returns or purchases is grouped only with others of its kind, and is not measured as sales while a sales table exists.
+
+**Added** when all of these hold; otherwise **asked**, with the first reason that fails:
+
+| Reason | Holds when |
+|---|---|
+| `different_columns` | every file has the same columns |
+| `different_kind` | the table kinds agree (`sales_lines`, `period_summary` and `other` count as one) |
+| `different_types`, `currency` | each column has one type family and one currency, empty columns aside |
+| `date_order` | no two files' dates are read in different orders |
+| `same_period` | no month is in two files |
+| `scale` | the median amounts are less than 50 times apart |
+| `running_totals` | the header does not say so, and the files are not one figure per customer that hardly ever falls from file to file within a year |
+
+- **Added:** a view `t_u1` over the files' tables (`table_unions`, migration 9), profiled as one table in their place. Its rows keep `_member`, so every number still cites the file it came from. The report names the files in an assumption.
+- **Asked:** the tables go to `held`. When the report would have been built on one of them, nothing is measured: `summary.no_numbers` is `files_not_added` and an open question names the files and the reason. One file is never measured as if it were all of them.
+- **The person's answer** (`JobOptions.sameColumns`, HTTP and MCP `same_columns`, CLI `--same-columns`): `add` reads them as one table (unless a column has no common type), `separate` measures one and the report says which.
+
 ## 8. Outputs of this stage
 
 The `sources`, `t_*`, `profile_*`, `quality_issues`, `entities` and `entity_links` tables, plus a `profile.json` summary that metric drafting uses.

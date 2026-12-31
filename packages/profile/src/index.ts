@@ -23,7 +23,7 @@ export {
   tokenOverlap,
 } from "./entities.ts";
 export { type HeaderUnits, headerUnits, isUnitWord, type Scale, unitWords } from "./header-units.ts";
-export { inRange, type ProfileOptions, type ProfileSummary, profileJob } from "./job.ts";
+export { type FileGroup, inRange, type ProfileOptions, type ProfileSummary, profileJob } from "./job.ts";
 export { columnNames, snakeCase, transliterate } from "./names.ts";
 export {
   type ColumnIssue,
@@ -38,4 +38,5 @@ export {
 export { COMPLETE_SHARE, cutoffPeriod, partialLastMonth, previousMonth } from "./periods.ts";
 export * from "./roles/index.ts";
 export { type RuleIssue, type RuleOptions, runRules } from "./rules.ts";
+export { type FileRole, fileRole, type NotAddedReason, type SameColumnsChoice } from "./same-columns.ts";
 export { type ColumnProfile, profileTable, type TableProfile } from "./stats.ts";

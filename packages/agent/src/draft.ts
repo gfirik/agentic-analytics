@@ -21,8 +21,9 @@ import {
   type Report,
   type ReportMetric,
   type Source,
+  WHY_NOT_ADDED,
 } from "@agentic-analytics/schema";
-import { sql, type Workspace } from "@agentic-analytics/store";
+import { loadUnions, sql, type Workspace } from "@agentic-analytics/store";
 import { caveatAssumptions } from "./caveats.ts";
 import { label, q } from "./claims.ts";
 import type { Downgraded, Dropped } from "./explain.ts";
@@ -61,6 +62,8 @@ export interface DraftInput {
   readonly partialPeriod?: string;
   /** The measured file, when others with the same columns were not added to it (it becomes an assumption). */
   readonly measuredAlone?: string;
+  /** Files read as one table, and files held back until a person answers (ingestion spec §7a). */
+  readonly fileGroups?: readonly FileGroupInput[];
   /** Documents were given but the job ran without a model, so nobody read them (it becomes an assumption). */
   readonly documentsNotRead?: boolean;
   /** Roles, table kinds and the business model from PROFILE (M15; report-schema §5b). Absent: the report carries none. */
@@ -68,6 +71,20 @@ export interface DraftInput {
   /** The scorecard, concentration and "Analyses not run" sections the analysis built (M15; `reportSections`). */
   readonly sections?: Pick<Report, "scorecard" | "concentration" | "analyses_not_run">;
 }
+
+/** The shape of PROFILE's `file_groups`; declared here so the agent needs no profile dependency. */
+export interface FileGroupInput {
+  readonly files: readonly { readonly file: string; readonly sheet?: string }[];
+  readonly decision: "added" | "asked";
+  readonly reason?: string;
+}
+
+const fileList = (g: FileGroupInput) => {
+  const files = [...new Set(g.files.map((f) => q(withheld(f.file))))];
+  const all = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? ""));
+  // The sheets of one workbook go by their own names.
+  return files.length > 1 ? all(files) : `${all(g.files.map((f) => q(withheld(f.sheet ?? f.file))))} in ${files[0]}`;
+};
 
 async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -332,6 +349,13 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
       text: `${q(withheld(input.measuredAlone))} was measured without the other tables that have the same columns: put them in one table to see them together.`,
       affects: input.findings.map((f) => f.id),
     });
+  for (const g of input.fileGroups ?? [])
+    if (g.decision === "added")
+      assumptions.push({
+        id: `A${assumptions.length + 1}`,
+        text: `${fileList(g)} have the same columns and cover different months, so they were added together as one table.`,
+        affects: input.findings.map((f) => f.id),
+      });
   if (input.documentsNotRead)
     assumptions.push({
       id: `A${assumptions.length + 1}`,
@@ -340,14 +364,14 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
     });
   assumptions.push(...caveatAssumptions(input.findings, input.codeClaims ?? new Map(), input.facts, assumptions.length + 1));
   // One assumption per assumed role an analysis reads (semantics §5); confirmed roles need none.
+  const unions = await loadUnions(ws);
+  // A table read from several files is hidden when one of them is quarantined (security §3).
+  const quarantined = [
+    ...input.quarantined,
+    ...[...unions].flatMap(([id, ids]) => (ids.some((x) => input.quarantined.includes(x)) ? [id] : [])),
+  ];
   const roleReads = input.semantics
-    ? roleAssumptions(
-        visibleRoles(input.semantics.roles, input.quarantined),
-        input.defs,
-        input.findings,
-        usesMetric,
-        assumptions.length + 1,
-      )
+    ? roleAssumptions(visibleRoles(input.semantics.roles, quarantined), input.defs, input.findings, usesMetric, assumptions.length + 1)
     : undefined;
   if (roleReads) assumptions.push(...roleReads.assumptions);
   const findings = input.findings.map((f) => ({
@@ -360,6 +384,13 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
     if (questions.some((x) => x.question === oq.question)) return;
     questions.push({ id: `Q${questions.length + 1}`, ...oq });
   };
+  for (const g of input.fileGroups ?? [])
+    if (g.decision === "asked")
+      add({
+        question: `Do ${fileList(g)} add up to a single table? They were not added, and nothing was measured from them: ${WHY_NOT_ADDED[g.reason ?? ""] ?? "it is not clear that they do"}.`,
+        why_it_matters: "Measuring part of the data as if it were all of it, or adding files that overlap, gives a wrong total.",
+        would_change: [],
+      });
   for (const s of input.analysisQuestions) {
     const oq = reportQuestion(s, input.defs);
     if (oq) add(oq);
@@ -400,7 +431,7 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
   );
   // The business model is an assumption of its own, shown beside the others (semantics §4); its facts follow the quality facts.
   const semantics = input.semantics
-    ? await semanticsParts(ws, input.semantics, `A${assumptions.length + 1}`, input.quarantined, roleReads?.byRole)
+    ? await semanticsParts(ws, input.semantics, `A${assumptions.length + 1}`, quarantined, roleReads?.byRole, unions)
     : undefined;
   // The business model's assumption affects the findings of the packs it puts first (semantics §4).
   const modelAffects = semantics ? businessModelAffects(semantics.business_model.model, findings, usesMetric, known) : [];

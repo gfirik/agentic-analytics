@@ -3,6 +3,7 @@
 import type { ConfirmView, JobEvent } from "@agentic-analytics/schema";
 
 export interface Api {
+  about(): Promise<About>;
   createJob(files: readonly File[], options: Record<string, unknown>): Promise<string>;
   follow(jobId: string, onEvent: (e: JobEvent) => void, signal?: AbortSignal): Promise<void>;
   /** The confirm screen: metrics, column roles with evidence, table kinds and the business model (interfaces §5). */
@@ -16,6 +17,12 @@ export interface Api {
   resume(jobId: string): Promise<void>;
   remove(jobId: string): Promise<void>;
   ask(jobId: string, question: string): Promise<AskAnswer>;
+}
+
+/** What the page may say about where data goes (interfaces §1 `GET /v1/about`). */
+export interface About {
+  /** The hosted model providers that receive parts of the data; empty when everything stays on the machine. */
+  readonly sends_to: readonly string[];
 }
 
 export interface JobSummary {
@@ -109,6 +116,9 @@ export function createApi(base = "", token?: string, f: typeof fetch = (u, i) =>
     },
     async reportHtml(jobId) {
       return (await call(`/v1/jobs/${encodeURIComponent(jobId)}/report?format=html`)).text();
+    },
+    async about() {
+      return (await call("/v1/about")).json();
     },
     async jobs() {
       return (await call("/v1/jobs")).json();

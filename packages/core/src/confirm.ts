@@ -22,8 +22,9 @@ import {
   type SemanticsSummary,
 } from "@agentic-analytics/profile";
 import { ConfirmView, type MetricDef, type RoleEntry, screen } from "@agentic-analytics/schema";
-import { sql, Workspace } from "@agentic-analytics/store";
-import { JobError } from "./job.ts";
+import { loadUnions, sql, Workspace } from "@agentic-analytics/store";
+import { checkView } from "./check-view.ts";
+import { JobError, type JobOptions } from "./job.ts";
 import { CONFIRMED_KEY, currentSemantics, DB, type MetricsOutput, meta, REDRAFT_KEY, setMeta, stageOutput } from "./jobmeta.ts";
 
 /** The definitions the screen shows: the ones drafted again from edited roles, else the first draft. */
@@ -55,6 +56,7 @@ export async function buildConfirmView(ws: Workspace): Promise<ConfirmView> {
   const defs = await shownDefs(ws, drafted);
   const grain = (drafted.range?.grain ?? "month") as Grain;
   const quarantined = new Set(await quarantinedSources(ws));
+  for (const [id, ids] of await loadUnions(ws)) if (ids.some((x) => quarantined.has(x))) quarantined.add(id);
   const names = new Map(profile.tables.map((t) => [t.table_id, t.name]));
   const stored = new Map(
     (
@@ -102,7 +104,10 @@ export async function buildConfirmView(ws: Workspace): Promise<ConfirmView> {
     }),
   };
   const entries: RoleEntry[] = roles.map((r) => ({ table: r.table, column: r.column, role: r.role, status: r.status }));
+  const options = (await meta<{ currency?: string }>(ws, "options")) ?? {};
+  const check = await checkView(ws, profile, semantics, defs, { ...(options.currency ? { currency: options.currency } : {}), quarantined });
   return ConfirmView.parse({
+    ...(check ? { check } : {}),
     yaml: metricsYaml(defs, {
       grain,
       roles: entries,
@@ -146,7 +151,17 @@ export async function confirmJob(dir: string, yaml: string): Promise<ConfirmOutc
     } catch (err) {
       throw new JobError("BAD_METRICS", `the metrics YAML does not parse: ${err instanceof Error ? err.message : String(err)}`);
     }
-    const options = (await meta<{ currency?: string }>(ws, "options")) ?? {};
+    let options = (await meta<Partial<JobOptions>>(ws, "options")) ?? {};
+    if (file.same_columns) {
+      // The files are read again with the answer: a job whose PROFILE is not complete starts its workspace over and
+      // keeps its options, its id and its events.
+      await setMeta(ws, "options", { ...options, sameColumns: file.same_columns });
+      await ws.run(sql`UPDATE job_stages SET status = 'running' WHERE stage = 'PROFILE'`);
+      return { resume: true, confirmed: 0, roles_changed: 0, redrafted: false };
+    }
+    const currency = file.currency?.toUpperCase();
+    const newCurrency = currency !== undefined && currency !== options.currency;
+    if (currency) options = { ...options, currency };
     const catalog = await loadCatalog(ws);
     const validateOptions = { ...(options.currency ? { defaultCurrency: options.currency } : {}), keepStatus: true };
 
@@ -177,7 +192,7 @@ export async function confirmJob(dir: string, yaml: string): Promise<ConfirmOutc
           accepted = [];
         }
       }
-    } else if (!file.roles?.length && !file.business_model) {
+    } else if (!file.roles?.length && !file.business_model && !newCurrency) {
       throw new JobError("BAD_METRICS", "nothing to confirm: give metrics, roles or a business model");
     }
 
@@ -186,7 +201,8 @@ export async function confirmJob(dir: string, yaml: string): Promise<ConfirmOutc
     let rolesChanged = 0;
     let redrafted = false;
     let confirmedRoles = 0;
-    if (file.roles?.length || file.business_model) {
+    if (newCurrency) await setMeta(ws, "options", options);
+    if (file.roles?.length || file.business_model || newCurrency) {
       const edits: RoleEdit[] = (file.roles ?? []).map((r) => ({ table: r.table, column: r.column, role: r.role }));
       let revision: Awaited<ReturnType<typeof reviseSemantics>>;
       try {
@@ -198,7 +214,7 @@ export async function confirmJob(dir: string, yaml: string): Promise<ConfirmOutc
       await setMeta(ws, "semantics", revision.semantics);
       rolesChanged = revision.changed.length;
       confirmedRoles = revision.confirmed;
-      if (!accepted && rolesChanged) {
+      if (!accepted && (rolesChanged || newCurrency)) {
         const drafted = (await stageOutput<MetricsOutput>(ws, "METRICS_DRAFT")) as MetricsOutput;
         const again = redraftMetrics(
           { ...profile, semantics: revision.semantics },

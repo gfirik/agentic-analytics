@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeRoleModel, parseModelSpec, resolveModelConfig } from "../src/index.ts";
+import { describeRoleModel, hostedModelHosts, parseModelSpec, resolveModelConfig } from "../src/index.ts";
 
 describe("model config", () => {
   it("parses model specs", () => {
@@ -84,5 +84,20 @@ describe("config mistakes are named at startup (code-quality fix 11)", () => {
     expect(() => resolveModelConfig({}, { models: { reranker: { provider: "ollama", model: "bge-reranker" } } })).toThrowError(
       expect.objectContaining({ code: "CONFIG", message: expect.stringContaining("reranker must be transformers") }),
     );
+  });
+});
+
+describe("hostedModelHosts: who receives parts of the data", () => {
+  it("is empty for local models and names each hosted provider once, fallbacks included", () => {
+    expect(hostedModelHosts(resolveModelConfig({}))).toEqual([]);
+    expect(hostedModelHosts(resolveModelConfig({ OLLAMA_BASE_URL: "http://ollama:11434" }))).toEqual([]);
+    expect(hostedModelHosts(resolveModelConfig({ OLLAMA_BASE_URL: "http://192.168.1.20:11434" }))).toEqual([]);
+    expect(hostedModelHosts(resolveModelConfig({ OLLAMA_BASE_URL: "https://models.example.com" }))).toEqual(["models.example.com"]);
+    const groq = "openai-compatible:groq:llama-3.3-70b-versatile";
+    expect(hostedModelHosts(resolveModelConfig({ PLANNER_MODEL: groq, EXTRACTOR_MODEL: groq, JUDGE_MODEL: groq }))).toEqual([
+      "api.groq.com",
+    ]);
+    // One hosted role is enough.
+    expect(hostedModelHosts(resolveModelConfig({ JUDGE_MODEL: groq }))).toEqual(["api.groq.com"]);
   });
 });

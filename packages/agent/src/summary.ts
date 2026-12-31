@@ -22,11 +22,14 @@ export interface NoNumbersInput {
   readonly filesNotRead: number;
   /** Some table has no date on or before today: every date it holds is in the future (a `future_date` issue says `all_future`). */
   readonly allDatesFuture?: boolean;
+  /** Files with the same columns may not add up, and nobody has said yet whether they do (ingestion spec §7a). */
+  readonly filesNotAdded?: boolean;
 }
 
 /** Deterministic: from what the job knows, never from the model. */
 export function noNumbersReason(i: NoNumbersInput): NoNumbersReason | undefined {
   if (i.metricFacts > 0) return undefined;
+  if (i.filesNotAdded) return "files_not_added";
   if (i.tables > 0) return i.allDatesFuture ? "all_dates_future" : "headers_not_recognised";
   return i.sources === 0 && i.filesNotRead > 0 ? "files_rejected" : "no_table";
 }
@@ -52,12 +55,13 @@ const NO_NUMBERS_TEXT: Record<NoNumbersReason, string> = {
   files_rejected: "every file was rejected (see Files not read)",
   no_table: "no table was found (add a spreadsheet or CSV with one header row)",
   headers_not_recognised: "no column was recognised as a date and an amount (name them, for example, date and amount)",
+  files_not_added: "several files have the same columns, and it is not clear that they add up (see Open questions)",
   all_dates_future: "no date falls in a whole period before today's date (check the date the job ran as, or the dates)",
 };
 
 /** The headline of a job that read no numbers: never "No material changes", which would be a false all-clear. */
 export const noNumbersHeadline = (reason: NoNumbersReason, filesNotRead = false): string =>
-  `No numbers could be read from these files: ${NO_NUMBERS_TEXT[reason]}${filesNotRead && reason !== "files_rejected" ? "; some files were not read" : ""}.`;
+  `${reason === "files_not_added" ? "Nothing was measured yet" : "No numbers could be read from these files"}: ${NO_NUMBERS_TEXT[reason]}${filesNotRead && reason !== "files_rejected" ? "; some files were not read" : ""}.`;
 
 export async function writeHeadline(
   model: ModelClient | undefined,

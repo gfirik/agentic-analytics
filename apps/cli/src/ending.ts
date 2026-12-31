@@ -19,6 +19,13 @@ export function endingLines(report: Report, jobId: string, canAsk = true): strin
   return [
     ...shownLines(report, 3),
     `job ${jobId}`,
+    ...(report.summary.no_numbers === "files_not_added"
+      ? [
+          "Answer the question by running it again with:",
+          "  --same-columns add        they are parts of a single table: add them up",
+          "  --same-columns separate   they are not: measure the largest, and say so",
+        ]
+      : []),
     ...(canAsk ? [`Ask about it:       aa ask ${jobId} "why did it change?"`] : []),
     ...(fact ? [`Check any number:   aa explain ${jobId} ${fact}`] : []),
   ];

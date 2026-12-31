@@ -10,6 +10,7 @@ import {
   createModelClient,
   describeRoleModel,
   fileCache,
+  hostedModelHosts,
   type ModelClient,
   profileFor,
   resolveModelConfig,
@@ -107,5 +108,5 @@ export function runtime(embedderArg?: string) {
       preflight,
       defaults: { embedder: embedderName, ...(smallModel ? { smallModel: true } : {}) },
     });
-  return { smallModel, deps, preflight, manager };
+  return { smallModel, deps, preflight, manager, sendsTo: scripted ? [] : hostedModelHosts(config) };
 }

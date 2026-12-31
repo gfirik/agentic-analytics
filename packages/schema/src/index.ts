@@ -1,5 +1,5 @@
 export { Config, type ConfigInput, OpenAICompatibleEndpoint, ProviderId, RoleModel, RouteModel } from "./config.ts";
-export { ConfirmView, RoleView } from "./confirm.ts";
+export { CheckChoice, CheckView, ConfirmView, RoleView } from "./confirm.ts";
 export { isCalendarDate } from "./date.ts";
 export { compareSchemas, type DriftReport, type GeneratedSchemas, generateJsonSchemas, hasDrift } from "./drift.ts";
 export { JobEvent, Stage } from "./events.ts";
@@ -66,5 +66,5 @@ export {
   WebLocator,
 } from "./report.ts";
 export { screen, screenText } from "./screen.ts";
-export { STAGE_NAMES, STAGES } from "./stages.ts";
+export { STAGE_NAMES, STAGES, WHY_NOT_ADDED } from "./stages.ts";
 export { type ReportValidation, validateReport } from "./validate.ts";

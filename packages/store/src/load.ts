@@ -1,7 +1,8 @@
 // Writes one job's ingested and normalized data into the workspace (ARCHITECTURE §3): files, sources,
 // one typed `t_<id>` table per source table (with `_row`, `_is_total`, `_period`), and quality issues.
+import { StoreError } from "./errors.ts";
 import { ident, sql } from "./sql.ts";
-import { DUCKDB_TYPE, type IssueRow, type LoadInput, type NormalizedTable, tableName } from "./types.ts";
+import { DUCKDB_TYPE, type IssueRow, type LoadInput, type NormalizedColumn, type NormalizedTable, tableName } from "./types.ts";
 import type { Workspace } from "./workspace.ts";
 
 const arr = (xs: readonly (string | number)[]) => JSON.stringify(xs);
@@ -41,6 +42,40 @@ export async function loadTable(ws: Workspace, t: NormalizedTable): Promise<void
     name,
     t.rows.map((r) => [r.row, r.is_total, r.period, ...r.values.map((v) => (typeof v === "number" && !Number.isFinite(v) ? null : v))]),
   );
+}
+
+/**
+ * Reads several loaded tables as one, `t_<id>`: a view, so no row is copied. A column a file lacks is empty in its rows.
+ * `_member` is the table id a row came from.
+ */
+export async function loadUnion(
+  ws: Workspace,
+  id: string,
+  columns: readonly NormalizedColumn[],
+  members: readonly Pick<NormalizedTable, "id" | "columns">[],
+): Promise<void> {
+  for (const [i, m] of members.entries()) await ws.run(sql`INSERT INTO table_unions VALUES (${id}, ${i}, ${m.id})`);
+  const parts = members.map((m) => {
+    const has = new Set(m.columns.map((c) => c.name));
+    const cols = columns.map((c) => {
+      const name = ident(c.name).quoted;
+      return `CAST(${has.has(c.name) ? name : "NULL"} AS ${DUCKDB_TYPE[c.type]}) AS ${name}`;
+    });
+    if (!/^T\d+$/.test(m.id)) throw new StoreError("BAD_IDENTIFIER", `not a table id: ${JSON.stringify(m.id)}`);
+    // Only checked ids, checked identifiers and a fixed type map are built into the statement.
+    return `SELECT '${m.id}' AS _member, _row, _is_total, _period${cols.map((c) => `, ${c}`).join("")} FROM ${ident(tableName(m.id)).quoted}`;
+  });
+  await ws.run({ text: `CREATE VIEW ${ident(tableName(id)).quoted} AS ${parts.join(" UNION ALL ")}`, params: [] });
+}
+
+/** The member table ids of every table made by `loadUnion`, in order. */
+export async function loadUnions(ws: Workspace): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  for (const r of await ws.all<{ union_id: string; member_id: string }>(
+    sql`SELECT union_id, member_id FROM table_unions ORDER BY union_id, position`,
+  ))
+    out.set(r.union_id, [...(out.get(r.union_id) ?? []), r.member_id]);
+  return out;
 }
 
 export async function insertIssues(ws: Workspace, issues: readonly IssueRow[]): Promise<void> {

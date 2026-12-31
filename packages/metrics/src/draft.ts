@@ -8,7 +8,7 @@ import { screen } from "@agentic-analytics/schema";
 import { z } from "zod";
 import type { Catalog } from "./catalog.ts";
 import { buildDigest, type Digest } from "./digest.ts";
-import { type KpiPack, type NotDrafted, salesKpiPack } from "./kpi-pack.ts";
+import { heldBack, type KpiPack, type NotDrafted, salesKpiPack } from "./kpi-pack.ts";
 import { mergeMetricSets } from "./merge.ts";
 import { timeColumn, withGroupingDimensions, withRole } from "./profile-columns.ts";
 import { type ValidateOptions, type Validation, validateMetrics } from "./validate.ts";
@@ -106,6 +106,11 @@ export async function draftMetrics(
   const digest = buildDigest(summary, options.suspicious ? { suspicious: options.suspicious } : {});
   let note: string;
   let modelDraft: DraftResult["modelDraft"];
+  if (heldBack(summary)) {
+    const nothing: Validation = { accepted: [], rejected: [], assumptions: [] };
+    note = "several files have the same columns and may not add up; nothing is measured until a person answers";
+    return { source: "fallback", proposals: [], validation: nothing, notDrafted: [], merged: [], digest, note };
+  }
   if (options.model) {
     try {
       const { object } = await options.model.generateObject({
@@ -159,6 +164,7 @@ export interface PriorDraft {
  * the confirmed roles, and the two are merged as in the first draft. The same inputs always give the same definitions.
  */
 export function redraftMetrics(summary: ProfileSummary, catalog: Catalog, prior: PriorDraft, options: ValidateOptions = {}): Validation {
+  if (heldBack(summary)) return { accepted: [], rejected: [], assumptions: [] };
   if (prior.source === "model" && prior.proposals) {
     const model = validateModelDraft(prior.proposals, summary, catalog, options);
     if (model.accepted.length) return assemble(summary, catalog, options, model).validation;

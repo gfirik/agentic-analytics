@@ -1,0 +1,223 @@
+// Files (or sheets) with the same columns: twelve monthly exports are one table cut in twelve, but a plan next to the
+// actuals, two branches or month-end running totals are not (ingestion spec §7a). Added together only when nothing says
+// otherwise: a wrong sum looks as sure of itself as a right one.
+import type { NormalizedColumn, NormalizedTable, NormalizedValue } from "@agentic-analytics/store";
+import { categoryLike } from "./normalize.ts";
+import type { TableRoles } from "./roles/detect.ts";
+import { columnsWith, type KindResult, type TableKind } from "./roles/kinds.ts";
+import { CUMULATIVE_NAME } from "./rules.ts";
+import type { TableProfile } from "./stats.ts";
+
+/** Why files with the same columns were not added together. */
+export type NotAddedReason =
+  | "same_period" // a month is in two of them
+  | "different_columns"
+  | "different_types"
+  | "different_kind"
+  | "currency"
+  | "scale" // one is about a hundred times the others or more
+  | "date_order"
+  | "running_totals";
+
+export type SameColumnsChoice = "add" | "separate";
+
+export interface Candidate {
+  readonly table: NormalizedTable;
+  readonly profile: TableProfile;
+  readonly roles: TableRoles;
+  readonly kind: KindResult;
+  /** File and sheet names. */
+  readonly names: readonly string[];
+  /** How the period column's dates were read, when some could be read two ways. */
+  readonly dateOrder?: { readonly order: string; readonly assumed: boolean };
+}
+
+export interface Group {
+  readonly members: readonly Candidate[];
+  /** Undefined: they are parts of one table. */
+  readonly reason?: NotAddedReason;
+}
+
+/** Balances, bills and budgets are not parts of one sales table whatever their columns are. */
+const ADDABLE: ReadonlySet<TableKind> = new Set(["sales_lines", "period_summary", "invoices", "other"]);
+/** The three are told apart by how unique the rows are, which a short month can get wrong. */
+const LINES: ReadonlySet<TableKind> = new Set(["sales_lines", "period_summary", "other"]);
+
+const ROLE_WORDS = {
+  plan: /(?<!\p{L})(?:plan|plans|planned|budget|forecast|target)(?!\p{L})|план|бюджет|прогноз|(?<!\p{L})reja/iu,
+  returns: /(?<!\p{L})(?:refunds?|returns?|returned)(?!\p{L})|возврат|qaytar/iu,
+  purchases: /(?<!\p{L})(?:purchases?|purchasing|bought|suppliers?|expenses?|costs?)(?!\p{L})|закуп|поставщик|расход|(?<!\p{L})xarid/iu,
+} as const;
+export type FileRole = keyof typeof ROLE_WORDS | "plain";
+
+/** What a file says it is by its name: a plan, returns or purchases, else nothing in particular. */
+export function fileRole(names: readonly string[]): FileRole {
+  const text = names.join(" ").replace(/_/g, " ");
+  return (Object.keys(ROLE_WORDS) as (keyof typeof ROLE_WORDS)[]).find((k) => ROLE_WORDS[k].test(text)) ?? "plain";
+}
+
+/** Columns that only one file has beyond this share make it another table, not the same one with a change. */
+const NEAR = 0.6;
+/** Medians this far apart are another unit (units against thousands), not a better month. */
+const SCALE = 50;
+
+const amountOf = (c: Candidate): string | undefined => columnsWith(c.roles, "amount", "quantity")[0];
+const columnSet = (c: Candidate) => new Set(c.table.columns.map((x) => x.name));
+
+function likeness(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
+  const shared = [...a].filter((x) => b.has(x)).length;
+  return shared / (a.size + b.size - shared);
+}
+
+/** Every period a table has rows in: from its rows, or from its first to its last month when a year and a month column date it. */
+function periodsOf(c: Candidate): string[] {
+  const own = new Set(c.table.rows.flatMap((r) => (!r.is_total && r.period ? [r.period] : [])));
+  if (own.size || !c.profile.date_first || !c.profile.date_last) return [...own].sort();
+  const month = (iso: string) => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7)) - 1;
+  const [from, to] = [month(c.profile.date_first), month(c.profile.date_last)];
+  return Array.from({ length: to - from + 1 }, (_, i) => {
+    const n = from + i;
+    return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
+  });
+}
+
+const overlap = (members: readonly Candidate[]): boolean => {
+  const all = members.flatMap(periodsOf);
+  return new Set(all).size !== all.length;
+};
+
+const FAMILY: Record<string, string> = {
+  integer: "number",
+  decimal: "number",
+  currency: "number",
+  percent: "percent",
+  date: "date",
+  datetime: "date",
+  boolean: "boolean",
+  category: "words",
+  id: "words",
+  text: "words",
+};
+const isEmpty = (c: Candidate, column: string) => (c.profile.columns.find((x) => x.name === column)?.non_null ?? 0) === 0;
+
+/** The types a column has in the files that have a value in it. */
+const typesOf = (members: readonly Candidate[], column: string): NormalizedColumn[] =>
+  members.flatMap((m) => (isEmpty(m, column) ? [] : m.table.columns.filter((c) => c.name === column)));
+
+/**
+ * Whether the files look like the same total growing month after month: one figure per customer (or one date) a file, and
+ * nearly every figure at least as large as in the file before it. Within a calendar year, where such totals start again.
+ */
+function runningTotals(members: readonly Candidate[]): boolean {
+  const amount = amountOf(members[0] as Candidate);
+  if (!amount) return false;
+  if (CUMULATIVE_NAME.test(members[0]?.table.columns.find((c) => c.name === amount)?.label ?? "")) return true;
+  const key = columnsWith((members[0] as Candidate).roles, "customer_id", "customer", "product_id", "product", "location")[0];
+  const files: { year: string; sums: Map<string, number> }[] = [];
+  for (const m of members) {
+    const at = (name: string | undefined) => m.table.columns.findIndex((c) => c.name === name);
+    const [a, k, d] = [at(amount), at(key), at(m.profile.date_column)];
+    const sums = new Map<string, number>();
+    const dates = new Set<NormalizedValue | undefined>();
+    let rows = 0;
+    for (const r of m.table.rows) {
+      const v = r.values[a];
+      if (r.is_total || typeof v !== "number") continue;
+      rows++;
+      dates.add(d < 0 ? r.period : r.values[d]);
+      const who = k < 0 ? "" : String(r.values[k] ?? "");
+      sums.set(who, (sums.get(who) ?? 0) + v);
+    }
+    if (dates.size > 1 && sums.size < rows) return false;
+    files.push({ year: periodsOf(m)[0]?.slice(0, 4) ?? "", sums });
+  }
+  let [up, down, same] = [0, 0, 0];
+  for (const [i, f] of files.entries()) {
+    const before = files[i - 1];
+    if (!before || before.year !== f.year) continue;
+    for (const [who, v] of f.sums) {
+      const was = before.sums.get(who);
+      if (was === undefined) continue;
+      if (v > was) up++;
+      else if (v < was) down++;
+      else same++;
+    }
+  }
+  const pairs = up + down + same;
+  return pairs > 0 && up >= pairs / 2 && down <= pairs / 10;
+}
+
+function whyNot(members: readonly Candidate[]): NotAddedReason | undefined {
+  const [first] = members as [Candidate];
+  const names = columnSet(first);
+  if (members.some((m) => likeness(names, columnSet(m)) < 1)) return "different_columns";
+  const kinds = new Set(members.map((m) => (LINES.has(m.kind.kind) ? "lines" : m.kind.kind)));
+  if (kinds.size > 1) return "different_kind";
+  if (first.table.columns.some((c) => new Set(typesOf(members, c.name).map((x) => FAMILY[x.type])).size > 1)) return "different_types";
+  if (first.table.columns.some((c) => new Set(typesOf(members, c.name).map((x) => x.currency ?? "")).size > 1)) return "currency";
+  const orders = members.flatMap((m) => (m.dateOrder ? [m.dateOrder.order] : []));
+  if (new Set(orders).size > 1) return "date_order";
+  if (overlap(members)) return "same_period";
+  const amount = amountOf(first);
+  const medians = members.flatMap((m) => {
+    const v = m.profile.columns.find((c) => c.name === amount)?.median;
+    return v ? [Math.abs(v)] : [];
+  });
+  if (medians.length > 1 && Math.max(...medians) / Math.min(...medians) >= SCALE) return "scale";
+  if (runningTotals(members)) return "running_totals";
+  return undefined;
+}
+
+/** The files that may be parts of one table, in date order, and why each group is not one when something speaks against it. */
+export function sameColumnGroups(tables: readonly Candidate[]): Group[] {
+  const open = tables.filter((t) => ADDABLE.has(t.kind.kind) && t.profile.date_first && amountOf(t));
+  const groups: Candidate[][] = [];
+  for (const t of open) {
+    const at = groups.find(([g]) => {
+      const first = g as Candidate;
+      if (fileRole(first.names) !== fileRole(t.names) || amountOf(first) !== amountOf(t)) return false;
+      const alike = likeness(columnSet(first), columnSet(t));
+      if (alike === 1) return true;
+      // Nearly the same columns: a later month with a new column, unless the two cover the same months (orders and
+      // payments of one shop), which are two tables.
+      return alike >= NEAR && first.profile.date_column === t.profile.date_column && !overlap([first, t]);
+    });
+    if (at) at.push(t);
+    else groups.push([t]);
+  }
+  return groups
+    .filter((g) => g.length > 1)
+    .map((g) => {
+      const members = [...g].sort((a, b) => (a.profile.date_first ?? "").localeCompare(b.profile.date_first ?? ""));
+      const reason = whyNot(members);
+      return { members, ...(reason ? { reason } : {}) };
+    });
+}
+
+/** One column of the added table, from the same column of its files. */
+function unionColumn(members: readonly Candidate[], name: string): NormalizedColumn {
+  const all = members.flatMap((m) => m.table.columns.filter((c) => c.name === name));
+  const filled = typesOf(members, name);
+  const from = filled.length ? filled : all;
+  const has = (type: string) => from.find((c) => c.type === type);
+  const base = has("currency") ?? has("decimal") ?? has("integer") ?? has("percent") ?? has("datetime") ?? has("date") ?? has("id");
+  const first = from[0] as NormalizedColumn;
+  if (base) return { ...first, type: base.type, ...(base.currency ? { currency: base.currency } : {}) };
+  if (!has("category") && !has("text")) return first;
+  // Forty customers a month are names in every file and a grouping only over the year.
+  const values = members.flatMap((m) => {
+    const i = m.table.columns.findIndex((c) => c.name === name);
+    return i < 0 ? [] : m.table.rows.flatMap((r) => (r.is_total || r.values[i] == null ? [] : [String(r.values[i])]));
+  });
+  return { ...first, type: categoryLike(first.label, values) ? "category" : "text" };
+}
+
+export function unionColumns(members: readonly Candidate[]): NormalizedColumn[] {
+  return [...new Set(members.flatMap((m) => m.table.columns.map((c) => c.name)))].map((n) => unionColumn(members, n));
+}
+
+/** Whether a person's "add" can be carried out: a column that is a date here and words there has no common type. */
+export const canAdd = (members: readonly Candidate[]): boolean =>
+  [...new Set(members.flatMap((m) => m.table.columns.map((c) => c.name)))].every(
+    (n) => new Set(typesOf(members, n).map((x) => FAMILY[x.type])).size <= 1,
+  );

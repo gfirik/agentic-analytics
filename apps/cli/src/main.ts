@@ -54,7 +54,7 @@ const logInternal = (err: unknown) =>
   process.stderr.write(`internal error: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
 
 /** Terminal review: one letter per choice; edits are YAML typed or pasted, ended by an empty line. */
-function terminalIO(): ReviewIO & { close(): void } {
+function terminalIO(): ReviewIO & Pick<ReviewPrompt, "files"> & { close(): void } {
   const rl = lineReader(process.stdin, process.stdout);
   const keys: Record<string, ReviewChoice> = { a: "accept", e: "edit", d: "drop" };
   return {
@@ -76,13 +76,20 @@ function terminalIO(): ReviewIO & { close(): void } {
       }
       return lines.join("\n");
     },
+    async files() {
+      for (;;) {
+        const answer = (await rl.question("Add them together? [y]es / [n]o, use only one of them: ")).trim().toLowerCase().charAt(0);
+        if (answer === "y") return "add";
+        if (answer === "n") return "separate";
+      }
+    },
     close: () => rl.close(),
   };
 }
 
 function terminalReview(): ReviewPrompt & { close(): void } {
   const io = terminalIO();
-  return { show: io.show, choose: (q) => io.choose(q, ["accept", "edit", "drop"]), edit: io.edit, close: io.close };
+  return { show: io.show, choose: (q) => io.choose(q, ["accept", "edit", "drop"]), edit: io.edit, files: io.files, close: io.close };
 }
 
 /** Stops the command with a one-line message (exit 1) when an argument is not usable. */
@@ -103,6 +110,7 @@ const analyze = defineCommand({
     objective: { type: "string", description: "The business goal recommendations are ranked by" },
     yes: { type: "boolean", description: "Keep drafted metrics as assumptions without asking" },
     "small-model": { type: "boolean", description: "Small-model mode" },
+    "same-columns": { type: "string", description: "Files with the same columns: add (one table) or separate (measure one)" },
     "numbers-only": { type: "boolean", description: "No AI model needed: numbers, drivers and charts, without explanations or advice" },
     out: { type: "string", description: "Folder for the report (default: the current folder)" },
     open: { type: "boolean", description: "Open report.html when done" },
@@ -113,6 +121,7 @@ const analyze = defineCommand({
   },
   async run({ args }) {
     if (refuse("analyze", todayProblem(args.today) ?? currencyProblem(args.currency))) return;
+    if (args["same-columns"] && !["add", "separate"].includes(args["same-columns"])) throw new Error("--same-columns is add or separate");
     const paths = collectPaths(args._ as string[]);
     if (!paths.length) throw new Error("give one or more files or folders: aa analyze <paths…>");
     const rt = runtime(args.embedder);
@@ -126,6 +135,7 @@ const analyze = defineCommand({
             ...(args.currency ? { currency: args.currency.toUpperCase() } : {}),
             ...(args.objective ? { objective: args.objective } : {}),
             ...(args["small-model"] ? { smallModel: true } : {}),
+            ...(args["same-columns"] ? { sameColumns: args["same-columns"] as "add" | "separate" } : {}),
             ...(args["numbers-only"] ? { numbersOnly: true } : {}),
             ...(args.web ? { web: true } : {}),
           },
@@ -214,6 +224,7 @@ const serveCmd = defineCommand({
           .filter(Boolean),
       ],
       health,
+      sendsTo: rt.sendsTo,
       onError: logInternal,
       mcp: mcpHttpHandler(manager, {
         version: ENGINE_VERSION,

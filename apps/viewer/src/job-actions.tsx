@@ -26,7 +26,7 @@ export function JobActions({ api, jobId, failed, onResumed }: { api: Api; jobId:
       ) : null}
       {sure ? (
         <>
-          <span>Delete this job, its files and its report for good?</span>
+          <span>Delete this report and its files for good?</span>
           <button
             type="button"
             className="danger"
@@ -48,7 +48,7 @@ export function JobActions({ api, jobId, failed, onResumed }: { api: Api; jobId:
         </>
       ) : (
         <button type="button" className="quiet" onClick={() => setSure(true)}>
-          Delete job
+          Delete this report
         </button>
       )}
       {error ? (

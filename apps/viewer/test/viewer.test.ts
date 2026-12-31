@@ -62,9 +62,9 @@ describe("viewer", () => {
         view: reduce(initialView(), { job_id: "j", seq: 0, at: "2026-07-01T00:00:00.000Z", type: "stage_started", stage: "PROFILE" }),
       }),
     );
-    expect(html).toContain('class="stage running" aria-current="step">Profiling tables <span class="state">running</span>');
+    expect(html).toContain('class="stage running" aria-current="step">Checking your columns <span class="state">running</span>');
     // a stage the pipeline passed by is shown as skipped, not left waiting
-    expect(html).toContain('class="stage pending">Drafting metrics <span class="state">to do</span>');
-    expect(renderToStaticMarkup(createElement(UploadPage, { api }))).toContain("Analyze your business files");
+    expect(html).toContain('class="stage pending">Preparing the calculations <span class="state">to do</span>');
+    expect(renderToStaticMarkup(createElement(UploadPage, { api }))).toContain("See what changed in your sales, and why");
   });
 });
