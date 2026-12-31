@@ -69,6 +69,10 @@ main:has(.upload, .job.making) > header {
 .earlier {
   padding: 28px calc(12px + clamp(20px, 3vw, 44px)) 0;
 }
+.earlier-report {
+  margin: 0 0 24px;
+  align-items: center;
+}
 .job.making .field {
   display: grid;
   gap: 18px;

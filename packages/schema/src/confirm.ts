@@ -79,6 +79,8 @@ export const CheckView = z.object({
   currency: z.string().optional(),
   /** The file itself says the currency, so there is nothing to ask. */
   currency_in_file: z.boolean(),
+  /** Rows in another currency than the money column's: not counted, and never converted. */
+  other_currencies: z.array(z.object({ code: z.string(), rows: z.number().int(), total: z.number() })).optional(),
   customer: CheckChoice.optional(),
   product: CheckChoice.optional(),
   /** The table's columns by what they can be. */

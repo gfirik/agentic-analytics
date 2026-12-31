@@ -90,6 +90,7 @@ export async function checkView(
   const group = profile.file_groups?.find((g) => g.table === table.name);
   const inFile = table.columns.find((c) => c.name === (amount ?? price))?.currency;
   const currency = inFile ?? options.currency;
+  const leftOut = otherCurrencies(profile, table, amount ?? price);
   const others = notCounted(profile, defs).filter((t) => t !== table && !options.quarantined.has(t.table_id));
   // Rows marked as returned or cancelled are left out of the report's total, so they are left out of this one.
   const revenue = defs.find((d) => d.id === "revenue" && d.table === table.name && d.filters?.length && d.expression === amount);
@@ -112,12 +113,28 @@ export async function checkView(
     ...(timesTotal === undefined ? {} : { price_times_quantity_total: timesTotal }),
     ...(currency ? { currency } : {}),
     currency_in_file: inFile !== undefined,
+    ...(leftOut.length ? { other_currencies: leftOut } : {}),
     ...the("customer", byRole("customer", "customer_id")),
     ...the("product", byRole("product", "product_id", "product_group")),
     dates: of(isDate),
     numbers: of(isAmountType),
     words: of(isWordType),
   };
+}
+
+/** The rows a money column holds in other currencies, over all the files of its table (ingestion spec §6: left out, never converted). */
+function otherCurrencies(profile: ProfileSummary, table: Table, column: string | undefined): NonNullable<CheckView["other_currencies"]> {
+  const ids = new Set([table.table_id, ...(table.members ?? [])]);
+  const out = new Map<string, { rows: number; total: number }>();
+  for (const i of profile.issues) {
+    if (i.kind !== "mixed_currency" || i.column_name !== column || !i.source_id || !ids.has(i.source_id)) continue;
+    const left = (i.details as { left_out?: Record<string, { rows: number; total: number }> } | undefined)?.left_out ?? {};
+    for (const [code, { rows, total }] of Object.entries(left)) {
+      const had = out.get(code) ?? { rows: 0, total: 0 };
+      if (!screen(code)) out.set(code, { rows: had.rows + rows, total: had.total + total });
+    }
+  }
+  return [...out].map(([code, o]) => ({ code, rows: o.rows, total: Math.round(o.total * 100) / 100 }));
 }
 
 const asFile = (t: Table): FileGroup["files"][number] => ({

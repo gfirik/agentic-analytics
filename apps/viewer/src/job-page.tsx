@@ -184,7 +184,7 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
         ) : null}
       </div>
       {phase === "awaiting_confirmation" && html ? (
-        <div className="actions earlier">
+        <div className="actions earlier-report">
           <span>Your earlier report is still here until the new one is ready.</span>
           <ReportLinks html={html} name={reportName(html)} />
         </div>

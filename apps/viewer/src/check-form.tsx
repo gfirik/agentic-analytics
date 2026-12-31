@@ -281,9 +281,14 @@ export function CheckForm({
         </li>
         <li>
           <h3>Which currency is it in?</h3>
-          {check.currency_in_file ? (
-            <p>{currencyName(check.currency ?? "")}, as your file says.</p>
-          ) : (
+          {check.currency_in_file ? <p>{currencyName(check.currency ?? "")}, as your file says.</p> : null}
+          {check.other_currencies ? (
+            <p className="notice">
+              Not counted: {check.other_currencies.map((o) => `${o.rows} rows in ${o.code} (${number(o.total)})`).join(", ")}. Amounts in
+              different currencies are not added together.
+            </p>
+          ) : null}
+          {check.currency_in_file ? null : (
             <select aria-label="Currency" value={check.currency ?? ""} disabled={busy} onChange={(e) => currency(e.target.value)}>
               {check.currency ? null : <option value="">Not sure</option>}
               {[...COMMON, ...OTHERS].map((c) => (

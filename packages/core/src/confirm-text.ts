@@ -30,6 +30,7 @@ export function confirmScreenLines(v: ConfirmView): string[] {
           ...left.map((f) => `  ${f.file}${f.sheet ? `, sheet ${f.sheet}` : ""}: ${f.rows} rows`),
         ]
       : []),
+    ...(v.check?.other_currencies ?? []).map((o) => `Not counted: ${o.rows} rows in ${o.code}, ${o.total} in all; nothing is converted.`),
     "",
     "Metrics:",
     ...v.metrics.map((m) => `  - ${m.text}`),
