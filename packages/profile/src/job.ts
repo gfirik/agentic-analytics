@@ -5,7 +5,6 @@ import type { IngestResult, TableCheck } from "@agentic-analytics/ingest";
 import type { NotAddedReason, SameColumnsChoice, VersionChoice } from "@agentic-analytics/schema";
 import {
   type IssueRow,
-  ident,
   insertIssues,
   loadJob,
   loadUnion,

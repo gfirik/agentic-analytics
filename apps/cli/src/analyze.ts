@@ -15,7 +15,6 @@ import {
   type SameColumnsChoice,
   STAGE_NAMES,
   type VersionChoice,
-  WHY_NOT_ADDED,
 } from "@agentic-analytics/schema";
 import { endingLines } from "./ending.ts";
 import { ReviewEndedError, reviewEndedLines } from "./prompt.ts";
