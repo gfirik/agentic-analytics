@@ -283,7 +283,7 @@ export function CheckForm({
           <h3>Which currency is it in?</h3>
           {check.currency_in_file ? <p>{currencyName(check.currency ?? "")}, as your file says.</p> : null}
           {check.other_currencies ? (
-            <p className="notice">
+            <p>
               Not counted: {check.other_currencies.map((o) => `${o.rows} rows in ${o.code} (${number(o.total)})`).join(", ")}. Amounts in
               different currencies are not added together.
             </p>
