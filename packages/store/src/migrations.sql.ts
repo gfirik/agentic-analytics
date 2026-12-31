@@ -125,4 +125,13 @@ export const MIGRATIONS: readonly Migration[] = [
         PRIMARY KEY (union_id, member_id))`,
     ],
   },
+  {
+    version: 10,
+    name: "cell_written",
+    // What a cell holds in the file where the engine reads another spelling of the same name (ingestion spec §7b): the
+    // cited cells are shown as the file has them.
+    statements: [
+      `CREATE TABLE cell_written (table_id VARCHAR NOT NULL, row INTEGER NOT NULL, column_name VARCHAR NOT NULL, written VARCHAR NOT NULL)`,
+    ],
+  },
 ];

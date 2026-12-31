@@ -53,6 +53,7 @@ import {
   type Recommendation,
   type Report,
   type SameColumnsChoice,
+  type VersionChoice,
   validateReport,
 } from "@agentic-analytics/schema";
 import { sql, tableName, Workspace } from "@agentic-analytics/store";
@@ -94,6 +95,8 @@ export interface JobOptions {
    * report asks.
    */
   readonly sameColumns?: SameColumnsChoice;
+  /** With `add`: which file the person believes where two tell the same days differently. */
+  readonly versions?: readonly VersionChoice[];
   /** The web lane (off by default; built in M8). */
   readonly web?: boolean;
   /**
@@ -288,6 +291,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const summary = await profileJob(ws, ingested ?? (await ingest(readInputs(dir))), {
             today: opts.today,
             ...(opts.sameColumns ? { sameColumns: opts.sameColumns } : {}),
+            ...(opts.versions ? { versions: opts.versions } : {}),
           });
           // Tables are screened now, before METRICS_DRAFT shows cell samples to a model (security §3).
           const t = await screenTables(ws);
@@ -614,6 +618,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             ...(m.partialPeriod ? { partialPeriod: m.partialPeriod } : {}),
             ...(alone ? { measuredAlone: alone } : {}),
             ...(fileGroups.length ? { fileGroups } : {}),
+            ...(profile.read_as ? { readAs: profile.read_as } : {}),
             ...(!model && (await hasDocuments(ws)) ? { documentsNotRead: true } : {}),
             ...(semantics ? { semantics: await reportSemantics(ws, semantics) } : {}),
             ...(measured.sections ? { sections: reportSections(measured.sections, ex.insightOf) } : {}),

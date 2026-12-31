@@ -518,6 +518,21 @@ form.ask:has(.answers > *) {
   line-height: 1.25;
   letter-spacing: -0.02em;
 }
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 22px 26px;
+  background: var(--paper);
+  border-radius: 22px;
+  display: grid;
+  gap: 12px;
+}
+legend {
+  float: left;
+  font-size: 1.24rem;
+  font-weight: 640;
+  letter-spacing: -0.02em;
+}
 .who {
   display: grid;
   grid-template-columns: 6rem minmax(0, 1fr);

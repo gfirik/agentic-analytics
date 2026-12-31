@@ -21,9 +21,23 @@ export async function checkView(
   options: { readonly currency?: string; readonly quarantined: ReadonlySet<string> },
 ): Promise<CheckView | undefined> {
   const asked = heldBack(profile);
-  if (asked)
+  if (asked) {
+    const file = (id: string) => asked.files.find((f) => f.table_id === id);
     return {
       files: await filesOf(ws, asked.files),
+      ...(asked.versions?.length
+        ? {
+            versions: asked.versions.map((v) => ({
+              from: v.from,
+              to: v.to,
+              files: v.files.map((f) => ({
+                ...f,
+                file: withheld(file(f.table_id)?.file ?? ""),
+                ...(file(f.table_id)?.sheet ? { sheet: withheld(file(f.table_id)?.sheet ?? "") } : {}),
+              })),
+            })),
+          }
+        : {}),
       may_not_add: asked.reason ?? "different_columns",
       can_add: asked.can_add ?? true,
       dates: [],
@@ -32,6 +46,7 @@ export async function checkView(
       price_times_quantity: false,
       currency_in_file: false,
     };
+  }
   // The table the report is built on: the revenue's, else the first one measured, else the longest.
   const measured = (defs.find((d) => d.id === "revenue") ?? defs.find((d) => d.table))?.table;
   const table = profile.tables.find((t) => t.name === measured) ?? [...profile.tables].sort((a, b) => b.detail_rows - a.detail_rows)[0];
@@ -70,7 +85,9 @@ export async function checkView(
   const timesTotal = times ? totals.at(-1) : undefined;
   return {
     table: table.name,
-    files: group ? await filesOf(ws, group.files, amount) : [{ ...factsOf(table), ...(amount ? totalField(total.get(amount)) : {}) }],
+    files: group
+      ? await filesOf(ws, group.files, amount, table.name)
+      : [{ ...factsOf(table), ...(amount ? totalField(total.get(amount)) : {}) }],
     ...the("date", byRole("transaction_date", "issue_date", "period", "snapshot_date") ?? table.date_column),
     ...the("amount", amount),
     price_times_quantity: times,
@@ -106,7 +123,18 @@ const factsOf = (t: Table) => ({
 });
 
 /** Each file's rows and dates, with its total in the money column: the one named, else the file's own. */
-async function filesOf(ws: Workspace, files: FileGroup["files"], amount?: string): Promise<CheckView["files"]> {
+async function filesOf(ws: Workspace, files: FileGroup["files"], amount?: string, union?: string): Promise<CheckView["files"]> {
+  // Of files added together, what was counted from each: days that are in two of them are counted once.
+  const counted = new Map(
+    union && amount
+      ? (
+          await ws.all<{ id: string; total: number | null }>({
+            text: `SELECT _member AS id, CAST(sum(${ident(amount).quoted}) AS DOUBLE) AS total FROM ${ident(union).quoted} WHERE NOT _is_total GROUP BY _member`,
+            params: [],
+          })
+        ).map((r) => [r.id, r.total ?? undefined])
+      : [],
+  );
   const own = new Map(
     (
       await ws.all<{ table_id: string; name: string }>(
@@ -119,7 +147,8 @@ async function filesOf(ws: Workspace, files: FileGroup["files"], amount?: string
   const out: CheckView["files"] = [];
   for (const f of files) {
     const column = own.get(f.table_id);
-    const [total] = column ? await totalsOf(ws, tableName(f.table_id), [ident(column).quoted]) : [];
+    const [total] =
+      union && amount ? [counted.get(f.table_id)] : column ? await totalsOf(ws, tableName(f.table_id), [ident(column).quoted]) : [];
     out.push({
       file: withheld(f.file),
       ...(f.sheet ? { sheet: withheld(f.sheet) } : {}),

@@ -46,6 +46,24 @@ export const CheckView = z.object({
   may_not_add: z.enum(NOT_ADDED_REASONS).optional(),
   /** False when adding them is impossible: a column holds numbers in one and words in another. */
   can_add: z.boolean().optional(),
+  /** `may_not_add: versions`: the same days in two files, each with its rows and total within them; answered with `versions`. */
+  versions: z
+    .array(
+      z.object({
+        from: z.string(),
+        to: z.string(),
+        files: z.array(
+          z.object({
+            table_id: z.string(),
+            file: z.string(),
+            sheet: z.string().optional(),
+            rows: z.number(),
+            total: z.number().optional(),
+          }),
+        ),
+      }),
+    )
+    .optional(),
   date: CheckChoice.optional(),
   amount: CheckChoice.optional(),
   /** No amount column: the money is quantity × unit price. */

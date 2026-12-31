@@ -44,6 +44,14 @@ export async function loadTable(ws: Workspace, t: NormalizedTable): Promise<void
   );
 }
 
+/** Days of a table that another file has too, both ends included: by its date column, else by `_period`. */
+export interface LeftOut {
+  readonly column?: string;
+  readonly from: string;
+  readonly to: string;
+}
+const DAY = /^\d{4}(?:-(?:\d{2}(?:-\d{2})?|Q[1-4]|W\d{2}))?$/;
+
 /**
  * Reads several loaded tables as one, `t_<id>`: a view, so no row is copied. A column a file lacks is empty in its rows.
  * `_member` is the table id a row came from.
@@ -52,7 +60,7 @@ export async function loadUnion(
   ws: Workspace,
   id: string,
   columns: readonly NormalizedColumn[],
-  members: readonly Pick<NormalizedTable, "id" | "columns">[],
+  members: readonly (Pick<NormalizedTable, "id" | "columns"> & { readonly skip?: readonly LeftOut[] })[],
 ): Promise<void> {
   for (const [i, m] of members.entries()) await ws.run(sql`INSERT INTO table_unions VALUES (${id}, ${i}, ${m.id})`);
   const parts = members.map((m) => {
@@ -63,7 +71,12 @@ export async function loadUnion(
     });
     if (!/^T\d+$/.test(m.id)) throw new StoreError("BAD_IDENTIFIER", `not a table id: ${JSON.stringify(m.id)}`);
     // Only checked ids, checked identifiers and a fixed type map are built into the statement.
-    return `SELECT '${m.id}' AS _member, _row, _is_total, _period${cols.map((c) => `, ${c}`).join("")} FROM ${ident(tableName(m.id)).quoted}`;
+    const kept = (m.skip ?? []).map((s) => {
+      if (!DAY.test(s.from) || !DAY.test(s.to)) throw new StoreError("BAD_IDENTIFIER", `not a day: ${JSON.stringify([s.from, s.to])}`);
+      const day = s.column ? `left(CAST(${ident(s.column).quoted} AS VARCHAR), 10)` : "_period";
+      return `coalesce(${day} NOT BETWEEN '${s.from}' AND '${s.to}', true)`;
+    });
+    return `SELECT '${m.id}' AS _member, _row, _is_total, _period${cols.map((c) => `, ${c}`).join("")} FROM ${ident(tableName(m.id)).quoted}${kept.length ? ` WHERE ${kept.join(" AND ")}` : ""}`;
   });
   await ws.run({ text: `CREATE VIEW ${ident(tableName(id)).quoted} AS ${parts.join(" UNION ALL ")}`, params: [] });
 }

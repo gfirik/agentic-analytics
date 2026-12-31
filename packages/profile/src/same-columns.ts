@@ -1,9 +1,10 @@
 // Files (or sheets) with the same columns: twelve monthly exports are one table cut in twelve, but a plan next to the
 // actuals, two branches or month-end running totals are not (ingestion spec §7a). Added together only when nothing says
 // otherwise: a wrong sum looks as sure of itself as a right one.
-import type { NotAddedReason } from "@agentic-analytics/schema";
+import type { NotAddedReason, VersionChoice } from "@agentic-analytics/schema";
 import type { NormalizedColumn, NormalizedTable, NormalizedValue } from "@agentic-analytics/store";
 import { categoryLike } from "./normalize.ts";
+import { type Overlaps, overlaps } from "./overlaps.ts";
 import type { TableRoles } from "./roles/detect.ts";
 import { columnsWith, type KindResult, PLAN_WORD, type TableKind } from "./roles/kinds.ts";
 import { CUMULATIVE_NAME } from "./rules.ts";
@@ -24,6 +25,8 @@ export interface Group {
   readonly members: readonly Candidate[];
   /** Undefined: they are parts of one table. */
   readonly reason?: NotAddedReason;
+  /** The days that are in two of the files. */
+  readonly repeats?: Overlaps;
 }
 
 /** Balances, bills and budgets are not parts of one sales table whatever their columns are. */
@@ -136,7 +139,7 @@ function runningTotals(members: readonly Candidate[]): boolean {
   return pairs > 0 && up >= pairs / 2 && down <= pairs / 10;
 }
 
-function whyNot(members: readonly Candidate[]): NotAddedReason | undefined {
+function whyNot(members: readonly Candidate[], repeats: Overlaps | undefined): NotAddedReason | undefined {
   const [first] = members as [Candidate];
   const names = columnSet(first);
   if (members.some((m) => likeness(names, columnSet(m)) < 1)) return "different_columns";
@@ -146,7 +149,8 @@ function whyNot(members: readonly Candidate[]): NotAddedReason | undefined {
   if (first.table.columns.some((c) => new Set(typesOf(members, c.name).map((x) => x.currency ?? "")).size > 1)) return "currency";
   const orders = members.flatMap((m) => (m.dateOrder ? [m.dateOrder] : []));
   if (new Set(orders).size > 1) return "date_order";
-  if (overlap(members)) return "same_period";
+  if (repeats ? repeats.unlike : overlap(members)) return "same_period";
+  if (repeats?.versions.length) return "versions";
   const amount = amountOf(first);
   const medians = members.flatMap((m) => {
     const v = m.profile.columns.find((c) => c.name === amount)?.median;
@@ -158,7 +162,7 @@ function whyNot(members: readonly Candidate[]): NotAddedReason | undefined {
 }
 
 /** The files that may be parts of one table, in date order, and why each group is not one when something speaks against it. */
-export function sameColumnGroups(tables: readonly Candidate[]): Group[] {
+export function sameColumnGroups(tables: readonly Candidate[], choices?: readonly VersionChoice[]): Group[] {
   const open = tables.filter((t) => ADDABLE.has(t.kind.kind) && t.profile.date_first && amountOf(t));
   const groups: Candidate[][] = [];
   for (const t of open) {
@@ -178,8 +182,12 @@ export function sameColumnGroups(tables: readonly Candidate[]): Group[] {
     .filter((g) => g.length > 1)
     .map((g) => {
       const members = [...g].sort((a, b) => (a.profile.date_first ?? "").localeCompare(b.profile.date_first ?? ""));
-      const reason = whyNot(members);
-      return { members, ...(reason ? { reason } : {}) };
+      // Rows dated only by a year and a month column are not compared: there a month in two files is asked about.
+      const repeats = members.every((m) => m.profile.date_column || m.table.rows.some((r) => r.period))
+        ? overlaps(members, amountOf(members[0] as Candidate), choices)
+        : undefined;
+      const reason = whyNot(members, repeats);
+      return { members, ...(repeats ? { repeats } : {}), ...(reason ? { reason } : {}) };
     });
 }
 

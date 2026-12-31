@@ -68,6 +68,7 @@ describe("aa analyze", () => {
     const asked: string[] = [];
     const review = {
       files: async () => "add" as const,
+      version: async () => 0,
       show: (l: string) => lines.push(l),
       async choose(q: string): Promise<ReviewChoice> {
         asked.push(q);
@@ -102,6 +103,7 @@ describe("aa analyze", () => {
     let edits = 0;
     const review = {
       files: async () => "add" as const,
+      version: async () => 0,
       show: (l: string) => lines.push(l),
       async choose(q: string): Promise<ReviewChoice> {
         asked.push(q);
@@ -149,6 +151,7 @@ describe("aa analyze", () => {
     let round = 0;
     const review = {
       files: async () => "add" as const,
+      version: async () => 0,
       show: (l: string) => lines.push(l),
       async choose(q: string): Promise<ReviewChoice> {
         // Round 1: edit revenue badly. Round 2: accept revenue, drop "units" (nothing divides by it; dropping "orders" would also refuse aov, which needs it), accept the rest.
@@ -178,6 +181,7 @@ describe("aa analyze", () => {
     let asked = 0;
     const review = {
       files: async () => "add" as const,
+      version: async () => 0,
       show: (l: string) => lines.push(l),
       async choose(): Promise<ReviewChoice> {
         asked++;
@@ -226,6 +230,7 @@ describe("how a run ends, and resuming", () => {
     choose: async (): Promise<ReviewChoice> => "accept",
     edit: async () => "",
     files: async () => "add" as const,
+    version: async () => 0,
   };
 
   it("says what was shown and checked, the job id, and the next commands with a real fact id", async () => {

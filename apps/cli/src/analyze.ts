@@ -28,6 +28,8 @@ export interface ReviewPrompt {
   edit(yaml: string): Promise<string>;
   /** Whether files with the same columns are added together, or only one of them is measured. */
   files(): Promise<SameColumnsChoice>;
+  /** Which of two files is right for the same days: its place in the list, or both when they are different sales. */
+  version(files: readonly string[]): Promise<number | "both">;
 }
 
 export interface AnalyzeInput {
@@ -154,8 +156,14 @@ async function follow(id: string, out: string, deps: AnalyzeDeps): Promise<Analy
       if (view.check?.may_not_add) {
         for (const l of filesQuestionLines(view.check)) print(l);
         let answer: SameColumnsChoice;
+        const versions: string[] = [];
         try {
-          answer = view.check.can_add ? await deps.review.files() : "separate";
+          for (const v of view.check.versions ?? []) {
+            const chosen = await deps.review.version(v.files.map((f) => f.file));
+            const ids = v.files.map((f) => f.table_id);
+            versions.push(`{files: [${ids.join(", ")}], use: [${ids.filter((_, i) => chosen === "both" || chosen === i).join(", ")}]}`);
+          }
+          answer = versions.length ? "add" : view.check.can_add ? await deps.review.files() : "separate";
         } catch (err) {
           if (!(err instanceof ReviewEndedError)) throw err;
           print("");
@@ -166,7 +174,7 @@ async function follow(id: string, out: string, deps: AnalyzeDeps): Promise<Analy
             print(l);
           return { code: 1, jobId: id };
         }
-        await manager.confirm(id, `version: 1\nsame_columns: ${answer}\n`);
+        await manager.confirm(id, `version: 1\nsame_columns: ${answer}\n${versions.length ? `versions: [${versions.join(", ")}]\n` : ""}`);
         status = await manager.wait(id);
         continue;
       }

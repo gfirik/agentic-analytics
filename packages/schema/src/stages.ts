@@ -56,6 +56,7 @@ export function ago(at: string, now: number): string {
 
 /** Why files with the same columns may not be one table (ingestion spec §7a), to follow “they have the same columns, but”. */
 export const WHY_NOT_ADDED = {
+  versions: "the same days are in several of them with some sales that differ, as if a file had been corrected",
   same_period: "the same month is in several of them, and adding them could count the same sales again",
   different_columns: "their columns are not all the same",
   different_types: "a column holds numbers in some of them and words or dates in others",

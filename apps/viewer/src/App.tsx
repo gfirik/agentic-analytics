@@ -260,6 +260,7 @@ export const reportName = (html: string): string =>
     .replaceAll("&amp;", "&")
     .replace(/ · /g, ", ")
     .replace(/[\\/:*?"<>|&]+/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
 
 /** The files of a report as one short name: "sales-2026-01.xlsx and 11 more files". */

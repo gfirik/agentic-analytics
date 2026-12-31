@@ -69,15 +69,66 @@ export interface DraftInput {
   readonly documentsNotRead?: boolean;
   /** Roles, table kinds and the business model from PROFILE (M15; report-schema §5b). Absent: the report carries none. */
   readonly semantics?: SemanticsInput;
+  readonly readAs?: ReadAsInput;
   /** The scorecard, concentration and "Analyses not run" sections the analysis built (M15; `reportSections`). */
   readonly sections?: Pick<Report, "scorecard" | "overview" | "concentration" | "analyses_not_run">;
 }
 
 /** The shape of PROFILE's `file_groups`; declared here so the agent needs no profile dependency. */
 export interface FileGroupInput {
-  readonly files: readonly { readonly file: string; readonly sheet?: string }[];
+  readonly files: readonly { readonly table_id?: string; readonly file: string; readonly sheet?: string; readonly rows?: number }[];
   readonly decision: "added" | "asked";
   readonly reason?: NotAddedReason;
+  /** Days left out of a file because another has them. */
+  readonly repeated?: readonly {
+    readonly table_id: string;
+    readonly in: string;
+    readonly from: string;
+    readonly to: string;
+    readonly chosen?: true;
+  }[];
+}
+
+/** How files were read where they differ in a header or a spelling (ingestion spec §7b). */
+export interface ReadAsInput {
+  readonly renamed: readonly { readonly file: string; readonly sheet?: string; readonly from: string; readonly to: string }[];
+  readonly merged: readonly { readonly kind: string; readonly name: string; readonly spellings: readonly string[] }[];
+}
+
+/** Names listed one by one, each with its spellings; the rest are said to be more. */
+const MERGED_NAMES = 8;
+
+/** What was done so that files that differ a little are read as one: each a sentence the owner can check. */
+function readingNotes(groups: readonly FileGroupInput[], as: ReadAsInput | undefined): string[] {
+  const out: string[] = [];
+  for (const g of groups) {
+    const name = (id: string) => {
+      const f = g.files.find((x) => x.table_id === id);
+      const alike = g.files.filter((x) => x.file === f?.file).length > 1;
+      return `${q(withheld(f?.file ?? ""))}${alike && f?.sheet ? `, sheet ${q(withheld(f.sheet))}` : ""}`;
+    };
+    for (const r of g.repeated ?? []) {
+      const [out_, kept] = [name(r.table_id), name(r.in)];
+      const days = r.from === r.to ? `in ${r.from}` : `from ${r.from} to ${r.to}`;
+      if (r.chosen)
+        out.push(`${kept} and ${out_} tell different sales ${days}: ${kept} is used, as you chose, and those of ${out_} are left out.`);
+      else if (g.files.find((f) => f.table_id === r.table_id)?.rows === 0)
+        out.push(`Everything in ${out_} is in ${kept} too, so it was counted once.`);
+      else out.push(`The sales ${days} are the same in ${kept} and in ${out_}, so they were counted once.`);
+    }
+  }
+  for (const r of as?.renamed ?? [])
+    out.push(
+      `The column ${q(withheld(r.from))} in ${q(withheld(r.file))} was read as ${q(withheld(r.to))}: the other files call it so, and it stands in the same place and holds the same thing.`,
+    );
+  const merged = as?.merged ?? [];
+  for (const m of merged.slice(0, MERGED_NAMES))
+    out.push(`${m.spellings.map((s) => q(withheld(s))).join(", ")} were counted as one ${m.kind}, ${q(withheld(m.name))}.`);
+  if (merged.length > MERGED_NAMES)
+    out.push(
+      "More names written in several ways, with other letter case, spaces, quotation marks or legal form, were counted as one each.",
+    );
+  return out;
 }
 
 const fileList = (g: FileGroupInput) => {
@@ -335,11 +386,13 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
       text: `${q(withheld(input.measuredAlone))} was measured without the other tables that have the same columns: put them in one table to see them together.`,
       affects: input.findings.map((f) => f.id),
     });
+  for (const text of readingNotes(input.fileGroups ?? [], input.readAs))
+    assumptions.push({ id: `A${assumptions.length + 1}`, text, affects: input.findings.map((f) => f.id) });
   for (const g of input.fileGroups ?? [])
     if (g.decision === "added")
       assumptions.push({
         id: `A${assumptions.length + 1}`,
-        text: `${fileList(g)} have the same columns and cover different months, so they were added together as one table.`,
+        text: `${fileList(g)} have the same columns${g.repeated?.length ? "" : " and cover different months"}, so they were added together as one table.`,
         affects: input.findings.map((f) => f.id),
       });
   if (input.documentsNotRead)

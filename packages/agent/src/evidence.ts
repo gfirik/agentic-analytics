@@ -67,12 +67,23 @@ export async function buildEvidence(ws: Workspace, report: Report): Promise<Evid
       const found = await ws.all(
         sql`SELECT * FROM ${ident(tableName(s.id))} WHERE list_contains(${JSON.stringify(wanted)}::INTEGER[], _row) ORDER BY _row`,
       );
+      // A name read in its usual spelling (ingestion spec §7b) is shown as the file writes it.
+      const written = new Map(
+        (
+          await ws.all<{ row: number; column_name: string; written: string }>(
+            sql`SELECT row, column_name, written FROM cell_written WHERE table_id = ${s.id}`,
+          )
+        ).map((w) => [`${w.row}/${w.column_name}`, w.written]),
+      );
       out.push({
         source_id: s.id,
         kind: "table",
         // A column built from several sheet columns (months across the sheet) has no letter, and none is made up.
         columns: cols.map((c) => ({ ...(c.letter ? { letter: c.letter } : {}), name: c.label })),
-        rows: found.map((r) => ({ row: Number(r._row), cells: cols.map((c) => cellValue(r[c.name])) })),
+        rows: found.map((r) => ({
+          row: Number(r._row),
+          cells: cols.map((c) => cellValue(written.get(`${Number(r._row)}/${c.name}`) ?? r[c.name])),
+        })),
       });
       continue;
     }

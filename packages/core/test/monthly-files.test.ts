@@ -94,8 +94,9 @@ describe("a sales file for every month", () => {
 });
 
 describe("files that may not be parts of one whole are never added, and no one of them is measured as everything", () => {
-  it("the same month in two files", async () => {
-    const r = await report({ ...monthly(), "sales copy.csv": [HEAD, ...lines(5), "2026-06-29,Hill Store,Tea,1"].join("\n") });
+  it("the same month in two files with other sales in each, as from two shops", async () => {
+    const other = lines(5).map((l) => l.replace(/\d+$/, (n) => String(Number(n) + 37)));
+    const r = await report({ ...monthly(), "sales second shop.csv": [HEAD, ...other].join("\n") });
     nothingMeasured(r);
     expect(said(r)).toMatch(/same month/i);
   }, 60_000);

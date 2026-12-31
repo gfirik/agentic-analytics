@@ -36,6 +36,10 @@ export function filesQuestionLines(check: CheckView): string[] {
       ];
       return `  ${f.file}${f.sheet ? `, sheet ${f.sheet}` : ""}: ${parts.join(", ")}`;
     }),
+    ...(check.versions ?? []).flatMap((v) => [
+      `Which is right for ${v.from} to ${v.to}?`,
+      ...v.files.map((f) => `  ${f.table_id}: ${f.file}, ${f.rows} rows${f.total === undefined ? "" : `, total ${f.total}`}`),
+    ]),
     ...(check.can_add ? [] : ["They can't be added: a column holds numbers in one and words or dates in another."]),
   ];
 }

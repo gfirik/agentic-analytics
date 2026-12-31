@@ -16,6 +16,7 @@ export {
   MetricUnit,
   RatioTerm,
   RoleEntry,
+  VersionChoice,
 } from "./metric.ts";
 export { jsonSchemaRegistry } from "./registry.ts";
 export {

@@ -31,12 +31,60 @@ function Files({ files }: { files: CheckView["files"] }) {
       {files.map((f) => (
         <li key={`${f.file}/${f.sheet ?? ""}`}>
           <strong>{f.sheet ? `${f.file}, sheet ${f.sheet}` : f.file}</strong>
-          {`: ${count(f.rows, "row")}`}
-          {f.first && f.last ? `, ${day(f.first)} to ${day(f.last)}` : ""}
-          {f.total === undefined ? "" : `, total ${number(f.total)}`}
+          {f.rows === 0 ? ": already in another file, not counted again" : `: ${count(f.rows, "row")}`}
+          {f.rows === 0 ? "" : f.first && f.last ? `, ${day(f.first)} to ${day(f.last)}` : ""}
+          {f.total === undefined || f.rows === 0 ? "" : `, total ${number(f.total)}`}
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The same days told differently by two files: which one is right, for each such stretch of days. */
+function Versions({
+  versions,
+  busy,
+  failed,
+  onAnswer,
+}: {
+  versions: NonNullable<CheckView["versions"]>;
+  busy: boolean;
+  failed: React.ReactNode;
+  onAnswer: (answer: { files: string[]; use: readonly string[] }[]) => void;
+}) {
+  const [chosen, setChosen] = useState<Record<number, readonly string[]>>({});
+  return (
+    <section className="check-form">
+      <h2>Which file is right?</h2>
+      <p>These files have the same days in them, but some of the sales differ, as if one were corrected later.</p>
+      {versions.map((v, i) => (
+        <fieldset key={`${v.from}/${v.files.map((f) => f.table_id).join("/")}`} disabled={busy}>
+          <legend>{v.from.length === 10 ? `${day(v.from)} to ${day(v.to)}` : v.from}</legend>
+          {v.files.map((f) => (
+            <label key={f.table_id} className="check">
+              <input type="radio" name={`version-${i}`} onChange={() => setChosen({ ...chosen, [i]: [f.table_id] })} />
+              <span>
+                <strong>{f.sheet ? `${f.file}, sheet ${f.sheet}` : f.file}</strong>
+                {`: ${count(f.rows, "row")}`}
+                {f.total === undefined ? "" : `, total ${number(f.total)}`}
+              </span>
+            </label>
+          ))}
+          <label className="check">
+            <input type="radio" name={`version-${i}`} onChange={() => setChosen({ ...chosen, [i]: v.files.map((f) => f.table_id) })} />
+            <span>Both, they are different sales</span>
+          </label>
+        </fieldset>
+      ))}
+      <button
+        type="button"
+        disabled={busy || Object.keys(chosen).length < versions.length}
+        onClick={() => onAnswer(versions.map((v, i) => ({ files: v.files.map((f) => f.table_id), use: chosen[i] ?? [] })))}
+      >
+        Use this
+      </button>
+      {failed}
+    </section>
   );
 }
 
@@ -112,6 +160,21 @@ export function CheckForm({
   if (!data) return failed ?? <p className="muted">Reading your columns…</p>;
   const check = data.check;
   if (!check) return <>{advanced}</>;
+
+  if (check.versions?.length)
+    return (
+      <Versions
+        versions={check.versions}
+        busy={busy}
+        failed={failed}
+        onAnswer={(versions) =>
+          attempt(async () => {
+            await send({ same_columns: "add", versions });
+            onConfirmed();
+          }, true)
+        }
+      />
+    );
 
   if (check.may_not_add) {
     const answer = (same_columns: SameColumnsChoice) =>

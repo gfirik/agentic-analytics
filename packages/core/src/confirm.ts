@@ -167,7 +167,13 @@ export async function confirmJob(dir: string, yaml: string): Promise<ConfirmOutc
       if (!asked) throw new JobError("BAD_METRICS", "no files wait for this answer");
       if (file.same_columns === "add" && !asked.can_add)
         throw new JobError("BAD_METRICS", "these files can't be added: a column holds numbers in one and words or dates in another");
-      await restartFromFiles(ws, { ...options, sameColumns: file.same_columns });
+      if (file.same_columns === "add" && asked.reason === "versions" && !file.versions?.length)
+        throw new JobError("BAD_METRICS", "two files tell the same days differently: say which to use in `versions`");
+      await restartFromFiles(ws, {
+        ...options,
+        sameColumns: file.same_columns,
+        ...(file.versions ? { versions: [...file.versions, ...(options.versions ?? [])] } : {}),
+      });
       return { resume: true, confirmed: 0, roles_changed: 0, redrafted: false };
     }
     const currency = file.currency?.toUpperCase();

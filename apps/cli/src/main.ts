@@ -59,7 +59,7 @@ const logInternal = (err: unknown) =>
   process.stderr.write(`internal error: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
 
 /** Terminal review: one letter per choice; edits are YAML typed or pasted, ended by an empty line. */
-function terminalIO(): ReviewIO & Pick<ReviewPrompt, "files"> & { close(): void } {
+function terminalIO(): ReviewIO & Pick<ReviewPrompt, "files" | "version"> & { close(): void } {
   const rl = lineReader(process.stdin, process.stdout);
   const keys: Record<string, ReviewChoice> = { a: "accept", e: "edit", d: "drop" };
   return {
@@ -88,13 +88,29 @@ function terminalIO(): ReviewIO & Pick<ReviewPrompt, "files"> & { close(): void 
         if (answer === "n") return "separate";
       }
     },
+    async version(files) {
+      for (;;) {
+        const answer = (
+          await rl.question(`${files.map((f, i) => `[${i + 1}] ${f}`).join(" / ")} / [b]oth, they are different sales: `)
+        ).trim();
+        if (/^b/i.test(answer)) return "both";
+        if (files[Number(answer) - 1] !== undefined) return Number(answer) - 1;
+      }
+    },
     close: () => rl.close(),
   };
 }
 
 function terminalReview(): ReviewPrompt & { close(): void } {
   const io = terminalIO();
-  return { show: io.show, choose: (q) => io.choose(q, ["accept", "edit", "drop"]), edit: io.edit, files: io.files, close: io.close };
+  return {
+    show: io.show,
+    choose: (q) => io.choose(q, ["accept", "edit", "drop"]),
+    edit: io.edit,
+    files: io.files,
+    version: io.version,
+    close: io.close,
+  };
 }
 
 /** Stops the command with a one-line message (exit 1) when an argument is not usable. */

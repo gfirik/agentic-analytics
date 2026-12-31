@@ -2,9 +2,10 @@
 // run the implausibility rules and entity matching, and return the profile summary (`profile.json`) that
 // metric drafting reads in M4.
 import type { IngestResult, TableCheck } from "@agentic-analytics/ingest";
-import type { NotAddedReason, SameColumnsChoice } from "@agentic-analytics/schema";
+import type { NotAddedReason, SameColumnsChoice, VersionChoice } from "@agentic-analytics/schema";
 import {
   type IssueRow,
+  ident,
   insertIssues,
   loadJob,
   loadUnion,
@@ -13,9 +14,11 @@ import {
   tableName,
   type Workspace,
 } from "@agentic-analytics/store";
+import { alignHeaders, type MergedName, mergeSpellings } from "./align.ts";
 import { ASSUME_BELOW, type Entity, matchEntities } from "./entities.ts";
 import { snakeCase } from "./names.ts";
 import { type ColumnIssue, type Grain, normalizeTable } from "./normalize.ts";
+import type { Skip, Versions } from "./overlaps.ts";
 import { periodPartsCoverage } from "./profile.sql.ts";
 import { inferBusinessModel } from "./roles/business.ts";
 import { detectRoles, type TableRoles } from "./roles/detect.ts";
@@ -33,6 +36,8 @@ export interface ProfileOptions {
   readonly today: string;
   /** The person's answer about files with the same columns (§7a): one table, or separate ones. Absent: decided by the rule. */
   readonly sameColumns?: SameColumnsChoice;
+  /** What a person answered where two files tell the same days differently. */
+  readonly versions?: readonly VersionChoice[];
 }
 
 /** Files or sheets with the same columns, in date order, and what was done with them (§7a). */
@@ -49,6 +54,10 @@ export interface FileGroup {
   readonly decision: "added" | "asked";
   readonly table?: string;
   readonly reason?: NotAddedReason;
+  /** Added: days left out of a file because another one has them (`rows` counts what was read). */
+  readonly repeated?: readonly Skip[];
+  /** Asked, `versions`: the same days told differently by two files. */
+  readonly versions?: readonly Versions[];
   /** Asked: whether a person's "add" can be carried out. */
   readonly can_add?: boolean;
 }
@@ -69,6 +78,11 @@ export interface ProfileSummary {
   /** Tables of an `asked` group: profiled, and left out of `tables` so that no one of them is measured as everything. */
   readonly held?: ProfileSummary["tables"];
   readonly file_groups?: readonly FileGroup[];
+  /** How the files were read where they differ in a header or a spelling (§7b); the report says each. */
+  readonly read_as?: {
+    readonly renamed: readonly { readonly file: string; readonly sheet?: string; readonly from: string; readonly to: string }[];
+    readonly merged: readonly MergedName[];
+  };
   readonly issues: IssueRow[];
   readonly entities: Entity[];
   /** Things the report must carry as assumptions: unresolved date orders, uncertain entity links. */
@@ -80,7 +94,15 @@ export interface ProfileSummary {
 export async function profileJob(ws: Workspace, ingested: IngestResult, options: ProfileOptions): Promise<ProfileSummary> {
   const grain = options.grain ?? "month";
   const fileName = (id: string) => ingested.files.find((f) => f.id === id)?.name ?? id;
-  const normalized = ingested.tables.map((t) => ({ region: t, ...normalizeTable(t, grain) }));
+  const read = ingested.tables.map((t) => ({ region: t, ...normalizeTable(t, grain) }));
+  // One layout and one spelling before anything is compared or counted (§7b).
+  const aligned = alignHeaders(read.map((n) => n.table));
+  const spelled = mergeSpellings(aligned.tables);
+  const normalized = read.map((n, i) => {
+    const table = spelled.tables[i] as NormalizedTable;
+    const at = n.table.columns.findIndex((c) => c.name === n.periodColumn);
+    return { ...n, table, ...(at < 0 ? {} : { periodColumn: table.columns[at]?.name ?? n.periodColumn }) } as typeof n;
+  });
 
   let issueSeq = 0;
   const nextId = () => `Q${++issueSeq}`;
@@ -143,6 +165,10 @@ export async function profileJob(ws: Workspace, ingested: IngestResult, options:
     sections,
     issues,
   });
+  await ws.append(
+    "cell_written",
+    spelled.written.map((w) => [w.table_id, w.row, w.column, w.written]),
+  );
 
   const tables: ProfileSummary["tables"] = [];
   const allRoles: TableRoles[] = [];
@@ -230,6 +256,17 @@ export async function profileJob(ws: Workspace, ingested: IngestResult, options:
     tables: joined.tables,
     ...(joined.held.length ? { held: joined.held } : {}),
     ...(joined.groups.length ? { file_groups: joined.groups } : {}),
+    ...(aligned.renamed.length || spelled.merged.length
+      ? {
+          read_as: {
+            renamed: aligned.renamed.map((r) => {
+              const t = spelled.tables.find((x) => x.id === r.table_id);
+              return { file: fileName(t?.file_id ?? ""), ...(t?.sheet !== undefined ? { sheet: t.sheet } : {}), from: r.from, to: r.to };
+            }),
+            merged: spelled.merged,
+          },
+        }
+      : {}),
     issues: [...issues, ...ruleIssues],
     entities,
     assumptions,
@@ -277,7 +314,7 @@ async function joinSameColumns(
       ...(order ? { dateOrder: order.order } : {}),
     };
   });
-  for (const { members, reason } of sameColumnGroups(candidates)) {
+  for (const { members, reason, repeats } of sameColumnGroups(candidates, options.versions)) {
     const ids = members.map((m) => m.table.id);
     const parts = ids.flatMap((id) => tables.filter((t) => t.table_id === id));
     const files = parts.map((t) => ({
@@ -289,11 +326,19 @@ async function joinSameColumns(
       last: t.date_last ?? "",
     }));
     out.tables = out.tables.filter((t) => !ids.includes(t.table_id));
-    if (reason && !(options.sameColumns === "add" && canAdd(members))) {
+    // "Add" is no answer to which of two versions is right: that takes `versions`.
+    if (reason && !(options.sameColumns === "add" && canAdd(members) && reason !== "versions")) {
       out.held = [...out.held, ...parts];
-      out.groups.push({ files, decision: "asked", reason, can_add: canAdd(members) });
+      out.groups.push({
+        files,
+        decision: "asked",
+        reason,
+        can_add: canAdd(members),
+        ...(repeats?.versions.length ? { versions: repeats.versions } : {}),
+      });
       continue;
     }
+    const skips = repeats?.skips ?? [];
     const id = `U${out.groups.filter((g) => g.table).length + 1}`;
     const first = (members[0] as Candidate).table;
     const { sheet: _sheet, ...rest } = first;
@@ -302,7 +347,21 @@ async function joinSameColumns(
       ws,
       id,
       union.columns,
-      members.map((m) => m.table),
+      members.map((m) => ({
+        ...m.table,
+        skip: skips
+          .filter((s) => s.table_id === m.table.id)
+          .map((s) => ({ from: s.from, to: s.to, ...(m.profile.date_column ? { column: m.profile.date_column } : {}) })),
+      })),
+    );
+    // The rows and days of a file that were read from it: the rest is in another one.
+    const counted = new Map(
+      (
+        await ws.all<{ id: string; n: number }>({
+          text: `SELECT _member AS id, CAST(count(*) AS INTEGER) AS n FROM ${ident(tableName(id)).quoted} WHERE NOT _is_total GROUP BY _member`,
+          params: [],
+        })
+      ).map((r) => [r.id, r.n]),
     );
     const periodColumn = (members[0] as Candidate).profile.date_column;
     const profile = await profileTable(ws, union, periodColumn, options.today, grain);
@@ -322,7 +381,12 @@ async function joinSameColumns(
     } as ProfileSummary["tables"][number]);
     out.roles = [...out.roles.filter((r) => !ids.includes(r.table_id)), found];
     out.kinds = [...out.kinds.filter((k) => !ids.includes(k.table_id)), kind];
-    out.groups.push({ files, decision: "added", table: tableName(id) });
+    out.groups.push({
+      files: files.map((f) => ({ ...f, rows: counted.get(f.table_id) ?? 0 })),
+      decision: "added",
+      table: tableName(id),
+      ...(skips.length ? { repeated: skips } : {}),
+    });
   }
   return out;
 }
