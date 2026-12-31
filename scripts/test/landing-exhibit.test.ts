@@ -229,8 +229,8 @@ describe("landing markup", () => {
       ["pages/index.astro", "<Hero />"],
       ["components/site/landing/Hero.astro", "you can audit."],
       ["components/site/landing/EngineBand.astro", "stations, from your files"],
-      ["components/site/landing/HowItWorks.astro", "from the same run."],
-      ["components/site/landing/WhyDifferent.astro", "The model never does arithmetic"],
+      ["components/site/landing/HowItWorks.astro", "from one recorded run."],
+      ["components/site/landing/WhyDifferent.astro", "The AI never does the maths"],
       ["components/site/landing/Results.astro", "How quality is measured"],
       ["components/site/landing/Quickstart.astro", "Four doors, one engine"],
       ["components/site/landing/SectionHead.astro", "<slot />"],
@@ -323,19 +323,19 @@ describe("status strip", () => {
     expect(text(base)).toEqual([
       "v0.1.0 pre-release",
       "real public data: 3/4 checks",
-      "real-model smoke: 3/3 jobs, 0 wrong numbers",
+      "test with a free AI model: 3/3 jobs, 0 numbers differed on a second count",
       "1,456 tests",
-      "verifier on every report",
-      "nightly regression: 30 generated businesses",
+      "every report checked before you see it",
+      "nightly test: 30 made-up businesses",
     ]);
     expect(statusStrip(base).at(-1)?.href).toBe("#results");
     expect(statusStrip(base).filter((i) => i.href)).toHaveLength(1);
     expect(text({ ...base, changelog: "## v0.1.0\n", smoke: { completed: 2, datasets: 3, mismatches: 1 } }).slice(0, 3)).toEqual([
       "v0.1.0 release",
       "real public data: 3/4 checks",
-      "real-model smoke: 2/3 jobs, 1 wrong number",
+      "test with a free AI model: 2/3 jobs, 1 number differed on a second count",
     ]);
-    expect(text({ ...base, smoke: { completed: 0, datasets: 3, mismatches: null } })[2]).toBe("real-model smoke: 0/3 jobs");
+    expect(text({ ...base, smoke: { completed: 0, datasets: 3, mismatches: null } })[2]).toBe("test with a free AI model: 0/3 jobs");
   });
 
   it("never headlines the regression suite's partial pass", () => {
@@ -369,16 +369,16 @@ describe("hero proof chips (site v5 PR 1b)", () => {
   it("states each figure from its run, with the run's file as its source", () => {
     const chips = proofChips(base);
     expect(chips.map((c) => [c.id, c.figure, c.text, c.href])).toEqual([
-      ["real", "2/3", "real-data checks", "#results"],
-      ["numbers", "0", "wrong numbers", "#results"],
-      ["verifier", "V1–V8", "verifier", "how-it-works/verifier/"],
-      ["local", "", "runs on free local models", "models/running-free/"],
+      ["real", "2/3", "checks passed on real public data", "#results"],
+      ["numbers", "0", "numbers differed on a second count", "#results"],
+      ["verifier", "8", "checks on every report", "how-it-works/verifier/"],
+      ["local", "", "runs on your own computer", "models/running-free/"],
     ]);
     expect(chips[0]?.source).toContain("evals/results/r.json");
     expect(chips[1]?.source).toContain("evals/results/s.json");
     expect(chips[1]?.source).toContain("3/3 jobs");
     expect(chips[3]?.source).toContain("planner ollama:qwen3.5:9b");
-    expect(proofChips({ ...base, smoke: { ...base.smoke, mismatches: 1 } })[1]?.text).toBe("wrong number");
+    expect(proofChips({ ...base, smoke: { ...base.smoke, mismatches: 1 } })[1]?.text).toBe("number differed on a second count");
   });
 
   it("leaves out a chip its data doesn't support, rather than soften it", () => {
@@ -394,7 +394,7 @@ describe("hero proof chips (site v5 PR 1b)", () => {
     const ROOT = join(import.meta.dirname, "..", "..");
     const pipeline = JSON.parse(readFileSync(join(ROOT, "docs/assets/readme/pipeline.json"), "utf8")) as PipelineData;
     const chips = proofChips({ ...base, checks: pipeline.checks, defaults: resolveModelConfig({}).models });
-    expect(chips.find((c) => c.id === "verifier")?.figure).toBe(`V1–V${pipeline.checks.length}`);
+    expect(chips.find((c) => c.id === "verifier")?.figure).toBe(String(pipeline.checks.length));
     expect(chips.map((c) => c.id)).toContain("local");
   });
 });

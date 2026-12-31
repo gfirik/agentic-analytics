@@ -95,12 +95,12 @@ test("results: metrics as rows and runs as columns, no sideways scroll at 1440 o
       const span = table.locator("td.aa-span", { hasText: `${evals.full.completed}/${evals.full.datasets}` });
       await expect(span).toHaveAttribute("rowspan", "7");
     }
-    // Every figure is its run's own value from evals.json, in the row of its metric, with "below bar" exactly where the
+    // Every figure is its run's own value from evals.json, in the row of its metric, with "below target" exactly where the
     // run missed the bar. Columns with rates, in page order: smoke, then the nightly run if complete, then the baseline.
     const shown = [evals.smoke, evals.full, evals.synthetic].filter((r) => r.status === "complete");
     const rows = await table.locator("tbody tr").all();
     for (const row of rows) {
-      const metric = ((await row.locator('th[scope="row"] .aa-metric').textContent()) ?? "").trim();
+      const metric = (await row.locator('th[scope="row"] .aa-metric').getAttribute("title")) ?? "";
       const cells = row.locator("td.num");
       await expect(cells).toHaveCount(shown.length);
       for (const [k, run] of shown.entries()) {

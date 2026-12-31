@@ -24,15 +24,15 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
 <section id="why" class="aa-sheet" data-reveal aria-labelledby="aa-why-title">
   <div class="aa-cell aa-band">
     <SectionHead n={2} label="Why it's different" id="aa-why-title" title="Built so you don't have to take its word for it.">
-      Three rules the engine can't break.
+      Three rules every report is checked against.
     </SectionHead>
     <ul class="aa-proofs">
       <li class="aa-proof">
         <p class="aa-label">01 · Arithmetic</p>
-        <h3 class="aa-h3">The model never does arithmetic</h3>
-        <p>The model writes placeholders; every figure is a fact computed by SQL or a deterministic function, then recomputed.</p>
+        <h3 class="aa-h3">The AI never does the maths</h3>
+        <p>The AI writes the words and leaves a gap for each number. The numbers come from your files, by a database query or a fixed calculation, and are worked out a second time.</p>
         <div class="aa-proof-ex">
-          <p class="aa-label aa-proof-cap">The model writes</p>
+          <p class="aa-label aa-proof-cap">The AI writes</p>
           <code class="aa-proof-raw">{placeholders(sentence)}</code>
           <p class="aa-label aa-proof-cap">You read</p>
           <p class="aa-proof-out">
@@ -50,24 +50,24 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
             }
           </p>
         </div>
-        <a class="aa-more" href={withBase("how-it-works/pipeline/")}>The pipeline</a>
+        <a class="aa-more" href={withBase("how-it-works/pipeline/")}>How a report is made</a>
       </li>
       <li class="aa-proof">
         <p class="aa-label">02 · Definitions</p>
         <h3 class="aa-h3">Definitions you confirm</h3>
-        <p>Each metric is drafted in plain words and YAML before anything is measured. You accept, edit or drop it.</p>
+        <p>Each measure, such as revenue, is written down in plain words before anything is counted. You accept, change or drop it.</p>
         <div class="aa-proof-ex">
           <p class="aa-proof-def">
-            <code>{metric.id}</code>: {metric.formula}, per {metric.grain} · {metric.status} · compiles to
+            <code>{metric.id}</code>: {metric.formula}, per {metric.grain} · {metric.status} · becomes this query
           </p>
           <pre class="aa-proof-code" data-language="sql"><code>{compiled.lines.join("\n")}</code></pre>
         </div>
-        <a class="aa-more" href={withBase("how-it-works/metrics/")}>The metric layer</a>
+        <a class="aa-more" href={withBase("how-it-works/metrics/")}>How measures work</a>
       </li>
       <li class="aa-proof">
         <p class="aa-label">03 · Citations</p>
-        <h3 class="aa-h3">Every claim is cited</h3>
-        <p>Causes come from your documents, quoted exactly and checked against the source, and graded by how strong they are.</p>
+        <h3 class="aa-h3">Every reason has a source</h3>
+        <p>Reasons come from your own documents. Each is quoted word for word, checked against the document, and graded by how strong it is.</p>
         <div class="aa-proof-ex">
           {
             cause ? (
@@ -82,7 +82,7 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
             ) : null
           }
         </div>
-        <a class="aa-more" href={withBase("how-it-works/verifier/")}>The verifier</a>
+        <a class="aa-more" href={withBase("how-it-works/verifier/")}>How the checking works</a>
       </li>
     </ul>
   </div>

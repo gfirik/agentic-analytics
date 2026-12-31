@@ -39,6 +39,16 @@ const METRICS = [
   "Recommendation relevance",
   "Number mismatches",
 ];
+// What each metric means, in the reader's words; the keys are RESULTS.md's names.
+const PLAIN: Record<string, string> = {
+  "Planted recall@5": "Finds the change we planted",
+  "Distractor FP rate": "False alarms",
+  "Driver accuracy": "Names who or what moved it",
+  "Cause grade accuracy": "Grades the reason correctly",
+  "Citation precision": "Sources say what is claimed",
+  "Recommendation relevance": "Advice fits the finding",
+  "Number mismatches": "Numbers that differ on a second count",
+};
 const bar = (s: Suite, metric: string) => s.bars.find((b) => b.metric === metric);
 const model = (m: string) => m.replace(/^openai-compatible:groq:/, "").replace(/ \(small-model mode\)$/, "");
 const synthetic = evals.synthetic as Suite;
@@ -48,9 +58,9 @@ const full = evals.full as Suite;
 // scroll. Proven results first (the real public data, then the real-model smoke run); the generated-business suite is
 // the nightly regression check, and the offline baseline only checks the harness.
 const runs = [
-  { run: "Free-tier model, smoke", note: `${model(smoke.model).split(" planner")[0]} on Groq, small-model mode`, suite: smoke },
-  { run: "Nightly regression", note: `${full.datasets} generated businesses, same roles, run fresh`, suite: full },
-  { run: "Offline baseline", note: "scripted heuristic, no LLM: checks the harness", suite: synthetic },
+  { run: "Free AI model, small test", note: `${model(smoke.model).split(" planner")[0]} on Groq, small-model mode`, suite: smoke },
+  { run: "Nightly test", note: `${full.datasets} made-up businesses, same models, run fresh`, suite: full },
+  { run: "Without AI", note: "fixed rules, no AI: tests the test itself", suite: synthetic },
 ];
 const realChecks = evals.real.datasets.flatMap((d) => d.checks);
 const realPassed = realChecks.filter((c) => c.pass).length;
@@ -67,10 +77,10 @@ const sources = [evals.real.file, smoke.file, full.file, synthetic.file];
         <table class="aa-ledger aa-results">
           <thead>
             <tr>
-              <th scope="col">Metric · bar</th>
+              <th scope="col">What we measure · target</th>
               <th scope="col" id="aa-run-real">
                 <span class="aa-run">Real public data</span>
-                <span class="aa-run-note">{evals.real.datasets.length} datasets, checked against SQL written separately</span>
+                <span class="aa-run-note">{evals.real.datasets.length} datasets, checked against answers worked out separately</span>
                 <span class="aa-run-meta">
                   <span class="aa-run-count">
                     {evals.real.datasets.filter((d) => d.completed).length}/{evals.real.datasets.length}
@@ -99,17 +109,17 @@ const sources = [evals.real.file, smoke.file, full.file, synthetic.file];
               METRICS.map((m, i) => (
                 <tr>
                   <th scope="row">
-                    <span class="aa-metric">{m}</span>
-                    <span class="aa-th-sub">bar {bar(synthetic, m)?.bar}</span>
+                    <span class="aa-metric" title={m}>{PLAIN[m] ?? m}</span>
+                    <span class="aa-th-sub">target {bar(synthetic, m)?.bar}</span>
                   </th>
                   {i === 0 ? (
                     <td rowspan={METRICS.length} class="aa-span" headers="aa-run-real">
                       <span class="aa-fig">
                         {realPassed}/{realChecks.length}
                       </span>{" "}
-                      checks against SQL written separately
+                      checks against answers worked out separately
                       {realPassed === realChecks.length ? <Fragment set:html={` ${check}<span class="aa-sr">all pass</span>`} /> : null}
-                      <span class="aa-span-note">Scored by its own checks instead: real files have no planted events.</span>
+                      <span class="aa-span-note">Real files have no planted changes, so they have their own checks.</span>
                     </td>
                   ) : null}
                   {runs.map((c, k) => {
@@ -138,10 +148,10 @@ const sources = [evals.real.file, smoke.file, full.file, synthetic.file];
                         {b?.pass === true ? (
                           <span class="aa-verified">
                             <Fragment set:html={check} />
-                            <span class="aa-sr">meets the bar</span>
+                            <span class="aa-sr">meets the target</span>
                           </span>
                         ) : b?.pass === false ? (
-                          <span class="aa-below">below bar</span>
+                          <span class="aa-below">below target</span>
                         ) : null}
                       </td>
                     );
@@ -153,10 +163,10 @@ const sources = [evals.real.file, smoke.file, full.file, synthetic.file];
         </table>
       </div>
       <p class="aa-small aa-under">
-        Real public data is checked against SQL written separately; a free-tier model then runs the smoke suite. The generated businesses
-        with planted events are the regression check, run fresh within the free tier's quota (a rotating eighth each night, all of them
-        over eight nights); the latest published run is shown, labelled partial if jobs didn't finish. The offline baseline is a scripted
-        heuristic tuned on the same datasets, so its scores are optimistic: it tests the engine and the harness, not model quality. <a href={withBase("quality/results/")}>All results (RESULTS.md)</a> ·{" "}
+        Real public data is checked against answers worked out separately. A free AI model then runs a small test. The nightly test uses made-up
+        businesses with changes we planted, an eighth of them each night, so all of them over eight nights; the latest published run is shown,
+        and labelled partial if jobs didn't finish. The run without AI uses fixed rules tuned on the same made-up businesses, so its scores are
+        optimistic: it tests the engine, not how good an AI model is. <a href={withBase("quality/results/")}>All results (RESULTS.md)</a> ·{" "}
         <a href={withBase("quality/evals/")}>How quality is measured</a>
       </p>
       <details class="aa-sources">

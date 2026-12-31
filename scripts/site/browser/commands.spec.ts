@@ -7,8 +7,8 @@ const BASE = "/agentic-analytics";
 const LANDING = `${BASE}/`;
 const DOC_WITH_LONG_COMMAND = `${BASE}/use-it/telegram/`;
 
-/** Command blocks on the landing page: the hero install lines, the three quickstart steps, the four doors. */
-const LANDING_COMMANDS = ".aa-hero-cmd pre, .aa-steps pre, .aa-door-cmd .aa-scroll";
+/** Command blocks on the landing page: the hero install lines, the developer's install, the four doors. */
+const LANDING_COMMANDS = ".aa-hero-cmd pre, .aa-quick-bins pre, .aa-door-cmd .aa-scroll";
 
 async function open(page: Page, path: string, width: number) {
   await page.setViewportSize({ width, height: 900 });
@@ -35,10 +35,10 @@ async function visualLines(el: ReturnType<Page["locator"]>) {
   });
 }
 
-test("at 1440 the hero install line, the quickstart steps and the four doors do not wrap, scroll or clip", async ({ page }) => {
+test("at 1440 the hero install line, the developer's install and the four doors do not wrap, scroll or clip", async ({ page }) => {
   await open(page, LANDING, 1440);
   const blocks = page.locator(LANDING_COMMANDS);
-  expect(await blocks.count()).toBeGreaterThanOrEqual(8);
+  expect(await blocks.count()).toBeGreaterThanOrEqual(6);
   for (const block of await blocks.all()) {
     const { rendered, source } = await visualLines(block);
     expect(rendered, await block.innerText()).toBe(source);
@@ -57,8 +57,8 @@ test("at 390 command blocks scroll sideways inside their box instead of wrapping
     expect(await block.evaluate((e) => getComputedStyle(e).overflowX)).toBe("auto");
     if (await block.evaluate((e) => e.scrollWidth > e.clientWidth)) scrolling++;
   }
-  // The hero's clone line, step 1's, step 3's and the Telegram door are longer than a phone's column.
-  expect(scrolling).toBeGreaterThanOrEqual(4);
+  // The developer's install and the Telegram door are longer than a phone's column.
+  expect(scrolling).toBeGreaterThanOrEqual(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
 

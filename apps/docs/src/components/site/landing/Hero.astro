@@ -38,17 +38,17 @@ const walkSteps = (exhibit as unknown as { walk: { id: string }[] }).walk;
   <div class="aa-cell aa-split aa-hero-row">
     <div class="aa-hero-corners" aria-hidden="true"></div>
     <div class="aa-statement">
-      <p class="aa-label aa-hero-eyebrow"><span class="aa-hero-node" aria-hidden="true"></span>Open source · self-hosted</p>
+      <p class="aa-label aa-hero-eyebrow"><span class="aa-hero-node" aria-hidden="true"></span>Free · open source · runs on your computer</p>
       <h1 id="aa-hero-title" class="aa-hero-title">
         <span class="aa-hero-title-sans">An AI analyst</span>
         <span class="aa-hero-title-serif">you can audit.</span>
       </h1>
       <p class="aa-lead">
-        Give it a business's tables (CSV or Excel), with PDFs and emails as evidence. It reports what changed, why, and what to do next, and every
-        number is recomputed and every claim cited before you see it.
+        Give it your sales files (Excel or CSV). It shows what changed, by how much, and which customers and products moved it. Every number is
+        worked out twice before you see it. Connect an AI model and it also looks for reasons in your PDFs and emails and suggests next steps.
       </p>
       <div class="aa-actions">
-        <a class="aa-button aa-button-primary" href={withBase("start/quickstart/")}>Quickstart<Fragment set:html={arrow} /></a>
+        <a class="aa-button aa-button-primary" href="#quickstart">Get the app<Fragment set:html={arrow} /></a>
         <a class="aa-button aa-button-secondary" href={withBase(DOCS_HOME)}>Read the docs</a>
         <a class="aa-text-link" href={GITHUB_URL}>GitHub</a>
       </div>
@@ -70,7 +70,7 @@ const walkSteps = (exhibit as unknown as { walk: { id: string }[] }).walk;
       </ul>
       <div class="aa-hero-cmd-frame" data-copy-host>
         <div class="aa-hero-cmd">
-          <pre tabindex="0" aria-label="Install command"><code>git clone {GITHUB_URL}
+          <pre tabindex="0" aria-label="For developers: install from source"><code>git clone {GITHUB_URL}
 cd agentic-analytics && bun install</code></pre>
         </div>
       </div>
