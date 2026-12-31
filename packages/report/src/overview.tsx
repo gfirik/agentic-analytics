@@ -13,13 +13,6 @@ import { type Ctx, metricName, Num } from "./parts.tsx";
 const SAME_PCT = 1;
 /** "The lowest month" needs this many to be the lowest of. */
 const MIN_FOR_EXTREME = 6;
-const EACH: Readonly<Record<Report["period"]["grain"], string>> = {
-  day: "day",
-  week: "week",
-  month: "month",
-  quarter: "quarter",
-  year: "year",
-};
 
 interface Lead {
   readonly overview: Overview;
@@ -31,7 +24,8 @@ interface Lead {
 type Facts = ReadonlyMap<string, Fact>;
 
 /** The metric the report opens with, from the overview and its scorecard row; undefined in a report without them. */
-export function leadOf(report: Pick<Report, "overview" | "scorecard">, facts: Facts): Lead | undefined {
+export function leadOf(report: Pick<Report, "overview" | "scorecard" | "summary">, facts: Facts): Lead | undefined {
+  if (report.summary.no_numbers) return undefined;
   const overview = report.overview;
   const row = report.scorecard?.rows.find((r) => r.metric_id === overview?.metric_id);
   const now = row && facts.get(row.value);
@@ -67,7 +61,7 @@ export function Hero({ lead, report, ctx, children }: { lead: Lead; report: Repo
   const name = metricName(overview.metric_id, ctx);
   const points = chartPoints(row.series, ctx, 2);
   const values = (points ?? []).map((p) => p.value);
-  const each = EACH[report.period.grain];
+  const each = report.period.grain;
   const extreme =
     values.length < MIN_FOR_EXTREME || values.filter((v) => v === lead.now.value).length > 1
       ? undefined
@@ -199,7 +193,7 @@ export function Movers({ overview, grain, ctx }: { overview: Overview; grain: Re
   const shown = (m: Overview["by"][number]["members"][number]) => m.change ?? m.after;
   const max = Math.max(...overview.by.flatMap((d) => d.members.map((m) => Math.abs(value(shown(m))))), 0);
   if (!overview.by.length && !overview.call.length) return null;
-  const each = EACH[grain];
+  const each = grain;
   return (
     <div className="first">
       {overview.by.map((d) => (

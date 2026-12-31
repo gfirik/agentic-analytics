@@ -96,7 +96,10 @@ export async function profileJob(ws: Workspace, ingested: IngestResult, options:
   const fileName = (id: string) => ingested.files.find((f) => f.id === id)?.name ?? id;
   const read = ingested.tables.map((t) => ({ region: t, ...normalizeTable(t, grain) }));
   // One layout and one spelling before anything is compared or counted (§7b).
-  const aligned = alignHeaders(read.map((n) => n.table));
+  const aligned = alignHeaders(
+    read.map((n) => n.table),
+    fileName,
+  );
   const spelled = mergeSpellings(aligned.tables);
   const normalized = read.map((n, i) => {
     const table = spelled.tables[i] as NormalizedTable;

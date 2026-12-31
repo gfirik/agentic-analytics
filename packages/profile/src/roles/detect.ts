@@ -4,10 +4,11 @@
 import { fragment, type NormalizedTable, type Sql, type SqlValue, sql, tableName, type Workspace } from "@agentic-analytics/store";
 import type { TableProfile } from "../stats.ts";
 import { type PeriodParts, periodPartCandidate, periodParts } from "./period.ts";
-import { dateOrder, lineCost, lineIdentity, marginIdentity, valuesWithin } from "./roles.sql.ts";
+import { dateOrder, lineCost, lineIdentities, lineIdentity, marginIdentity, valuesWithin } from "./roles.sql.ts";
 import {
   columnCandidates,
   type Evidence,
+  isAmountType,
   isDateType,
   isNumeric,
   PROPOSE_AT,
@@ -212,15 +213,26 @@ export async function detectRoles(
   // Headers that say nothing ("F6", a word of the shop's own): a column that is the product of two others on nearly every
   // row is the amount, and of the two the one a text column decides (each product has its price) is the price.
   if (!top("amount").length) {
-    const numbers = cols.filter((c) => ["integer", "decimal", "currency"].includes(c.type) && c.distinct > 1).slice(0, MAX_UNNAMED);
-    let best: { x: RoleColumn; y: RoleColumn; amount: RoleColumn; n: Counts } | undefined;
-    for (const amount of numbers)
-      for (const [i, x] of numbers.entries())
-        for (const y of numbers.slice(i + 1)) {
-          if (x === amount || y === amount) continue;
-          const n = await count(lineIdentity(name, x.name, y.name, amount.name, halfMinorUnit(amount.currency)));
-          if (identityHolds(n.matched, n.total) && n.rate > (best?.n.rate ?? 0)) best = { x, y, amount, n };
-        }
+    const numbers = cols.filter((c) => isAmountType(c.type) && c.distinct > 1).slice(0, MAX_UNNAMED);
+    const triples = numbers.flatMap((amount) =>
+      numbers.flatMap((x, i) =>
+        numbers.slice(i + 1).flatMap((y) => (x === amount || y === amount ? [] : [{ x, y, amount, half: halfMinorUnit(amount.currency) }])),
+      ),
+    );
+    const counts = triples.length
+      ? await ws.one<Record<string, number>>(
+          lineIdentities(
+            name,
+            triples.map((t) => ({ q: t.x.name, p: t.y.name, a: t.amount.name, half: t.half })),
+          ),
+        )
+      : undefined;
+    let best: { x: RoleColumn; y: RoleColumn; amount: RoleColumn; share: number } | undefined;
+    for (const [i, t] of triples.entries()) {
+      const [matched, total] = [Number(counts?.[`m${i}`] ?? 0), Number(counts?.[`t${i}`] ?? 0)];
+      // Only to choose between the triples; no report states this share.
+      if (identityHolds(matched, total) && matched / total > (best?.share ?? 0)) best = { ...t, share: matched / total };
+    }
     if (best) {
       const found = (c: RoleColumn, role: Role, text: string) =>
         cands.set(c.name, withEvidence(cands.get(c.name) ?? [], role, { signal: "identity", text, weight: WEIGHTS.identity }, c));

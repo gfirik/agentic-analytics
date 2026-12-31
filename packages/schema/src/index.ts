@@ -46,6 +46,7 @@ export {
   NotRunReason,
   OpenQuestion,
   Overview,
+  PARTIAL_PERIOD_NOTE,
   QualityIssue,
   RECOMMENDATIONS_NOTES,
   REPORT_SCHEMA_ID,

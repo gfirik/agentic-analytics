@@ -1,7 +1,7 @@
 export { StoreError } from "./errors.ts";
 export { insertIssues, loadJob, loadTable, loadUnion, loadUnions, withUnionsOf } from "./load.ts";
 export { MIGRATIONS, type Migration } from "./migrations.sql.ts";
-export { fragment, ident, idents, type Sql, type SqlValue, sql } from "./sql.ts";
+export { fragment, ident, idents, joinRows, type Sql, type SqlValue, sql } from "./sql.ts";
 export {
   type ColumnType,
   DUCKDB_TYPE,

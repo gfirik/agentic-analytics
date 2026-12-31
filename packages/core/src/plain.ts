@@ -1,13 +1,12 @@
 // When the files can be read in only one way, there is nothing to ask (interfaces §5): the job goes on without the check
 // page, and the report says what was counted. One doubt is enough to ask. The list is strict on purpose: a page too many
 // costs a click, a wrong total read as right costs trust in every number.
-import type { ProfileSummary, SemanticsSummary, TableRoles } from "@agentic-analytics/profile";
+import { isAmountType, type ProfileSummary, type SemanticsSummary, type TableRoles } from "@agentic-analytics/profile";
 import { type MetricDef, screen } from "@agentic-analytics/schema";
 import { ident, sql, tableName, type Workspace } from "@agentic-analytics/store";
 
 /** Notes about the files that leave no doubt about the total. */
 const HARMLESS: ReadonlySet<string> = new Set(["duplicate_file", "prefixed_id"]);
-const NUMBERS: ReadonlySet<string> = new Set(["integer", "decimal", "currency"]);
 /** Quantity × price must give the amount on this share of the rows. */
 const LINES_FIT = 0.95;
 
@@ -57,7 +56,7 @@ export async function doubt(
   const rival = roles.find((r) => {
     const type = table.columns.find((c) => c.name === r.column)?.type ?? "";
     return (
-      ![amount, quantity, price].includes(r.column) && NUMBERS.has(type) && (type === "currency" || r.role === "measure") && !byHeader(r)
+      ![amount, quantity, price].includes(r.column) && isAmountType(type) && (type === "currency" || r.role === "measure") && !byHeader(r)
     );
   });
   if (rival) return "there is another column that may be the money";

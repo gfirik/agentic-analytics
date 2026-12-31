@@ -70,8 +70,8 @@ export function Sparkline({ points, label }: { points: readonly ChartPoint[]; la
 }
 
 const [W, H] = [680, 200];
-/** `left` is the narrowest gutter; longer scale labels widen it. */
 const MAX_BARS = 24;
+/** `left` is the narrowest gutter; longer scale labels widen it. */
 const PLOT = { left: 64, right: W - 16, top: 26, bottom: H - 26 };
 /** Space between a scale label and the plot, and the least space between two labels. */
 const GAP = 8;

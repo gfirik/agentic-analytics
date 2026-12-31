@@ -38,11 +38,18 @@ function amountsOf(rows: readonly TableRow[], columns: readonly TableColumn[], l
     if (i === label || NOT_ADDITIVE.test(c.name)) return [];
     const cells = rows.map((r) => r.cells[i]).filter(filled);
     const { decimal } = columnDecimal(cells.flatMap((x) => (x.t === "s" ? [String(x.v)] : [])));
-    const read = (x: Cell | undefined) =>
-      x?.t === "n" ? (x.v as number) : x?.t === "s" ? parseNumber(String(x.v), decimal)?.value : undefined;
-    return cells.length * 2 > rows.length && cells.every((x) => read(x) !== undefined) ? [{ i, read }] : [];
+    if (cells.length * 2 <= rows.length) return [];
+    const read: (number | undefined)[] = [];
+    for (const r of rows) {
+      const x = r.cells[i];
+      const v = x?.t === "n" ? (x.v as number) : x?.t === "s" ? parseNumber(String(x.v), decimal)?.value : undefined;
+      // A cell that holds something else than a number: not a column that adds up.
+      if (v === undefined && filled(x)) return [];
+      read.push(v);
+    }
+    return [read];
   });
-  return rows.map((r) => at.map(({ i, read }) => read(r.cells[i])));
+  return rows.map((_, k) => at.map((read) => read[k]));
 }
 
 /** Depths from Excel's own grouping, kept only when some column proves them: every group equals the sum of its rows. */
@@ -89,6 +96,8 @@ function byOutline(rows: readonly TableRow[], amounts: Amounts, levelOf: (row: n
 function bySums(rows: readonly TableRow[], amounts: Amounts): number[] | undefined {
   if (!amounts[0]?.length || amounts.some((r) => r.some((v) => v === undefined))) return undefined;
   const values = amounts as readonly (readonly number[])[];
+  // With nothing below zero, a sum that has passed the group's own figure never comes back to it.
+  const rising = values.every((r) => r.every((v) => v >= 0));
   for (let lowest = 1; lowest < MAX_DEPTH; lowest++) {
     const depth: number[] = [];
     let real = 0;
@@ -109,6 +118,7 @@ function bySums(rows: readonly TableRow[], amounts: Amounts): number[] | undefin
           if (n > 1) real++;
           return next;
         }
+        if (rising && sum.some((s, j) => s - (own[j] ?? 0) > 0.01 * rows.length + 1e-9 * s)) return undefined;
       }
       return undefined;
     };
@@ -171,21 +181,17 @@ export function unnest(input: NestedInput): Nested | { readonly check: TableChec
   const depth = byOutline(detail, amounts, input.levelOf) ?? bySums(detail, amounts) ?? byHeadings(detail, label);
   if (!depth) return sumsInside(amounts) ? { check: POSSIBLE_SUBTOTALS } : undefined;
 
-  const levels =
-    Math.max(
-      ...depth.slice(0, 1),
-      depth.reduce((m, d) => Math.max(m, d), 0),
-    ) + 1;
+  const levels = depth.reduce((m, d) => Math.max(m, d), 0) + 1;
   const names = levelNames(
     input.headers[label] ?? [],
     depth,
     detail.map((r) => String(r.cells[label]?.v)),
     levels,
   );
-  const depthOf = new Map(at.map((i, k) => [i, k]));
+  const detailAt = new Map(at.map((i, k) => [i, k]));
   const open: Cell[] = [];
   const out = rows.map((r, i): TableRow => {
-    const k = depthOf.get(i);
+    const k = detailAt.get(i);
     const rest = r.cells.filter((_, c) => c !== label);
     const own = r.cells[label] ?? EMPTY;
     if (k === undefined) return { ...r, cells: [own, ...Array.from({ length: levels - 1 }, () => EMPTY), ...rest] };

@@ -5,7 +5,7 @@
 import { PHONE_TEXT } from "./charts/geometry.ts";
 
 export const STYLES = `
-:root{--bg:#f0f5ee;--paper:#ffffff;--field:#a4e0b1;--ink:#09352e;--muted:#3f6159;--line:#d5e2d6;--grid:#e2ece1;--accent:#0b5c43;--accent-soft:#d3efd9;
+:root{--bg:#f0f5ee;--paper:#ffffff;--field:#a4e0b1;--ink:#09352e;--muted:#3f6159;--line:#d5e2d6;--grid:#e2ece1;--accent:#0b5c43;
 --hl:#ffd84d;--hl-soft:#fff2b8;--bad:#a8341b;--good:#0b6b45;--ext:#6b3fa0;--up:#2f6fe0;--s0:#0b5c43;--s1:#2c62c9;--s2:#5a7067;--down:#d2502f;--ago:#7d948a;--tick:#3f6159;
 --display:Onest,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;--body:Onest,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
 --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;--ease:cubic-bezier(.2,.8,.2,1);color-scheme:light}
@@ -127,7 +127,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-off
 .grid{overflow-x:auto}
 .largest{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;margin:6px 0 14px}
 .largest :is(th,td){text-align:right;padding:6px;border-bottom:1px solid var(--line)}
-.largest :is(th:first-child){text-align:left;overflow-wrap:anywhere}
+.largest th:first-child{text-align:left;overflow-wrap:anywhere}
 .grid table{width:100%;border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums;margin:6px 0 12px}
 .grid caption{text-align:left;color:var(--muted);font-size:.85rem;padding-bottom:4px}
 .grid th,.grid td{border-bottom:1px solid var(--line);padding:4px 8px;text-align:right}

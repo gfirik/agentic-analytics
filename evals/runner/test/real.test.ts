@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { runJob } from "@agentic-analytics/core";
 import type { RealCheck } from "@agentic-analytics/eval-real";
 import { hashEmbedder } from "@agentic-analytics/retrieval";
-import type { Report } from "@agentic-analytics/schema";
+import { PARTIAL_PERIOD_NOTE, type Report } from "@agentic-analytics/schema";
 import { describe, expect, it } from "vitest";
 import {
   baselineModel,
@@ -207,7 +207,7 @@ describe("a job on invoice lines", () => {
       // The data stops on 9 March (9/31 of the month): March is left out.
       expect(report.period).toEqual({ from: "2026-01", to: "2026-02", grain: "month" });
       expect(report.assumptions.map((a) => a.text)).toContain(
-        "The data stops early in its last month, so that part-month is left out: comparing it with whole months would read as a fall.",
+        PARTIAL_PERIOD_NOTE,
       );
       expect(report.data_quality.map((q) => [q.id, q.kind, q.citations[0]?.rows])).toEqual([
         ["Q1", "prefixed_id", [5]],

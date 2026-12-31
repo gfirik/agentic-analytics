@@ -23,9 +23,8 @@ export function readWorkbookGrids(bytes: Uint8Array): { grids: Grid[]; issues: S
       cellFormula: true,
       cellNF: true,
       cellDates: false,
-      // Row grouping (outline levels) is only read with the styles.
+      // Row grouping (outline levels) is only read with the styles. The cost: formatted empty cells become objects too.
       cellStyles: true,
-      sheetStubs: false,
       dense: true,
     });
   } catch (err) {

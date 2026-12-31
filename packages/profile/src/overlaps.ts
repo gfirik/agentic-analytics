@@ -36,10 +36,22 @@ const MIN_SAME = 3;
 /** From this share of equal rows on, two files are versions of one. */
 const VERSION_SHARE = 0.5;
 
+interface Row {
+  readonly day: string;
+  readonly row: NormalizedRow;
+  readonly amount: number | undefined;
+}
+
 interface Part {
   readonly id: string;
-  readonly rows: { readonly day: string; readonly key: string; readonly amount: number | undefined }[];
+  rows: readonly Row[];
+  /** Its different days, in order. */
+  days: readonly string[];
+  /** The whole sale as one text, to find it again in another file. */
+  readonly key: (r: NormalizedRow) => string;
 }
+
+const daysOf = (rows: readonly Row[]): string[] => [...new Set(rows.map((r) => r.day))].sort();
 
 const cell = (v: NormalizedValue | undefined): string =>
   typeof v === "number" ? String(Number(v.toPrecision(12))) : typeof v === "string" ? v.trim().toLowerCase() : String(v ?? "");
@@ -50,27 +62,26 @@ function partOf(c: Candidate, shared: readonly string[], amount: string | undefi
   const cols = shared.map(at);
   const day = (r: NormalizedRow) =>
     date >= 0 ? (typeof r.values[date] === "string" ? (r.values[date] as string).slice(0, 10) : undefined) : r.period;
-  return {
-    id: c.table.id,
-    rows: c.table.rows.flatMap((r) => {
-      const d = r.is_total ? undefined : day(r);
-      const v = r.values[money];
-      return d ? [{ day: d, key: cols.map((i) => cell(r.values[i])).join("\u0000"), amount: typeof v === "number" ? v : undefined }] : [];
-    }),
-  };
+  const rows = c.table.rows.flatMap((r): Row[] => {
+    const d = r.is_total ? undefined : day(r);
+    const v = r.values[money];
+    return d ? [{ day: d, row: r, amount: typeof v === "number" ? v : undefined }] : [];
+  });
+  return { id: c.table.id, rows, days: daysOf(rows), key: (r) => cols.map((i) => cell(r.values[i])).join("\u0000") };
 }
 
 const within = (p: Part, from: string, to: string) => p.rows.filter((r) => r.day >= from && r.day <= to);
 
-function common(a: Part["rows"], b: Part["rows"]): number {
+/** How many sales of the one are in the other, each counted once. */
+function common(a: readonly string[], b: readonly string[]): number {
   const left = new Map<string, number>();
-  for (const r of a) left.set(r.key, (left.get(r.key) ?? 0) + 1);
+  for (const key of a) left.set(key, (left.get(key) ?? 0) + 1);
   let n = 0;
-  for (const r of b) {
-    const k = left.get(r.key) ?? 0;
+  for (const key of b) {
+    const k = left.get(key) ?? 0;
     if (k > 0) {
       n++;
-      left.set(r.key, k - 1);
+      left.set(key, k - 1);
     }
   }
   return n;
@@ -79,8 +90,9 @@ function common(a: Part["rows"], b: Part["rows"]): number {
 /** A column that only counts the file's rows (1, 2, 3 …): the row's place in its file, not part of the sale. */
 function countsRows(c: Candidate, name: string): boolean {
   const i = c.table.columns.findIndex((x) => x.name === name);
-  const v = c.table.rows.flatMap((r) => (r.is_total ? [] : [r.values[i]]));
-  return v.length > 0 && v.every((x, k) => Number(x) === k + 1);
+  let n = 0;
+  for (const r of c.table.rows) if (!r.is_total && Number(r.values[i]) !== ++n) return false;
+  return n > 0;
 }
 
 /**
@@ -97,19 +109,22 @@ function compare(
   to: string,
 ): { readonly is: "copy"; readonly out: Part } | { readonly is: "versions" | "other" } {
   const [ra, rb] = [within(a, from, to), within(b, from, to)];
-  const same = common(ra, rb);
+  const same = common(
+    ra.map((r) => a.key(r.row)),
+    rb.map((r) => b.key(r.row)),
+  );
   const fewer = Math.min(ra.length, rb.length);
   if (same < MIN_SAME) return { is: "other" };
   if (same === ra.length && same === rb.length) return { is: "copy", out: b };
   if (same === fewer) {
     const [small, large] = ra.length < rb.length ? [a, b] : [b, a];
-    const [smallDays, largeDays] = [days(small), days(large)];
+    const [smallDays, largeDays] = [small.days, large.days];
     // The day the smaller file starts or ends on, while the other goes on past it.
     const cut = (day: string) =>
       (day === from && smallDays[0] === from && (largeDays[0] as string) < from) ||
       (day === to && smallDays.at(-1) === to && (largeDays.at(-1) as string) > to);
     const [rs, rl] = small === a ? [ra, rb] : [rb, ra];
-    const count = (rows: Part["rows"]) => rows.reduce((m, r) => m.set(r.day, (m.get(r.day) ?? 0) + 1), new Map<string, number>());
+    const count = (rows: readonly Row[]) => rows.reduce((m, r) => m.set(r.day, (m.get(r.day) ?? 0) + 1), new Map<string, number>());
     const [cs, cl] = [count(rs), count(rl)];
     const differ = [...cl].filter(([day, n]) => n !== cs.get(day)).map(([day]) => day);
     // Whole days in common say it is the same export; a few equal rows on one cut day could be two shops.
@@ -129,11 +144,12 @@ export function overlaps(members: readonly Candidate[], amount: string | undefin
   const skip = (from: string, to: string, out: Part, other: Part, chosen = false) => {
     skips.push({ table_id: out.id, in: other.id, from, to, ...(chosen ? { chosen: true } : {}) });
     // Left out once, a sale is not compared again with a third file.
-    out.rows.splice(0, out.rows.length, ...out.rows.filter((r) => r.day < from || r.day > to));
+    out.rows = out.rows.filter((r) => r.day < from || r.day > to);
+    out.days = daysOf(out.rows);
   };
   for (const [i, a] of parts.entries())
     for (const b of parts.slice(i + 1)) {
-      const [da, db] = [days(a), days(b)];
+      const [da, db] = [a.days, b.days];
       if (!da.length || !db.length) continue;
       const [starts, ends] = [[da[0] as string, db[0] as string].sort(), [da.at(-1) as string, db.at(-1) as string].sort()] as [
         string[],
@@ -168,5 +184,4 @@ export function overlaps(members: readonly Candidate[], amount: string | undefin
   return { skips, versions, unlike };
 }
 
-const days = (p: Part): string[] => p.rows.map((r) => r.day).sort();
 const months = (sorted: readonly string[]): string => [...new Set(sorted.map((d) => d.slice(0, 7)))].join();

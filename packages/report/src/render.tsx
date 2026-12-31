@@ -5,7 +5,7 @@
 // The pragmas above select the automatic JSX runtime wherever this file is compiled: the CLI runs it through tsx
 // from the repo root, where no tsconfig sets `jsx` (without them RENDER failed with "React is not defined").
 import { createHash } from "node:crypto";
-import type { Citation, Claim, Report } from "@agentic-analytics/schema";
+import { type Citation, type Claim, PARTIAL_PERIOD_NOTE, type Report } from "@agentic-analytics/schema";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Appendix, DataQualityWarning, OpenQuestionsView } from "./appendix.tsx";
 import { CLIENT_SCRIPT } from "./client-script.ts";
@@ -44,7 +44,7 @@ function buildCtx(r: Report): Ctx {
   };
 }
 
-const isPart = (a: Report["assumptions"][number]) => a.text.startsWith("The file stops before");
+const isPart = (a: Report["assumptions"][number]) => a.text === PARTIAL_PERIOD_NOTE;
 
 /** The months covered, the files behind them, and a last month that is missing: what a reader checks first. */
 function Coverage({ report }: { report: Report }) {
@@ -115,7 +115,7 @@ function ReportPage({ report, ctx }: { report: Report; ctx: Ctx }) {
   // Without a model there is nothing to say under "What to do next"; the note goes with what would add to the report.
   const noModel = report.recommendations_note === "no_model" && !report.recommendations.length;
   const verifiedOk = v.numbers_mismatched === 0 && v.rederivation_mismatches === 0;
-  const lead = report.summary.no_numbers ? undefined : leadOf(report, ctx.facts);
+  const lead = leadOf(report, ctx.facts);
   // With the overview above, the findings follow at once; the headline is said only when it is a sentence of its own.
   const headline = !lead || !report.findings.some((f) => f.title === report.summary.headline);
   // The same sentence for every finding that compares money, so it is said once, under all of them.

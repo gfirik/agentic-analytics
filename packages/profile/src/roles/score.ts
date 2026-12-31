@@ -114,6 +114,10 @@ const TYPES: Partial<Record<Role, readonly ColumnType[]>> = {
 
 const NUMERIC: readonly ColumnType[] = ["integer", "decimal", "currency", "percent"];
 export const isNumeric = (t: ColumnType): boolean => NUMERIC.includes(t);
+/** Whole, decimal or money: a type that amounts and quantities come in. */
+export const isAmountType = (t: string): boolean => t === "integer" || t === "decimal" || t === "currency";
+/** The types names come in: customers, products, codes. */
+export const isWordType = (t: string): boolean => t === "category" || t === "text" || t === "id";
 export const isDateType = (t: ColumnType): boolean => DATES.includes(t);
 
 /** Whether the role admits the column's type (§2.1 "Type" gate); a status stored as a number must have few values. */

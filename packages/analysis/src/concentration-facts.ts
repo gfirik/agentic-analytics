@@ -94,8 +94,6 @@ const UNITS: Record<StatPart, Unit> = Object.fromEntries([
 interface WindowRun {
   readonly source: Sql;
   readonly values: ReadonlyMap<string, number>;
-  /** The largest members, largest first: who each rank is. */
-  readonly largest: readonly string[];
   readonly citations: Citation[];
   readonly inputRows: number;
 }
@@ -113,6 +111,7 @@ function stated(part: StatPart, values: ReadonlyMap<string, number>): boolean {
 
 export class ConcentrationFacts implements StatResolver {
   private readonly windows = new Map<string, Promise<WindowRun>>();
+  private readonly members = new Map<string, Promise<readonly string[]>>();
   private readonly rows = new Map<string, Promise<Pick<WindowRun, "citations" | "inputRows">>>();
 
   constructor(
@@ -142,8 +141,18 @@ export class ConcentrationFacts implements StatResolver {
     const row = (await this.ws.all<Record<string, number | null>>(windowStatsSql(source, dimension, this.cuts)))[0] ?? {};
     const values = new Map<string, number>();
     for (const [part, v] of Object.entries(row)) if (v !== null && v !== undefined) values.set(part, Number(v));
-    const largest = (await this.ws.all<{ key: string }>(largestSql(source, dimension, this.cuts))).map((r) => r.key);
-    return { source, values, largest, ...(await this.windowRows(metric, from, to)) };
+    return { source, values, ...(await this.windowRows(metric, from, to)) };
+  }
+
+  /** The window's largest members, largest first: who each rank is. Only a rank needs them. */
+  private largest(ref: StatRef, source: Sql): Promise<readonly string[]> {
+    const key = JSON.stringify([ref.metric, ref.dimension, ref.from, ref.to]);
+    let members = this.members.get(key);
+    if (!members) {
+      members = this.ws.all<{ key: string }>(largestSql(source, ref.dimension, this.cuts)).then((rows) => rows.map((r) => r.key));
+      this.members.set(key, members);
+    }
+    return members;
   }
 
   /** The rows a metric's window reads. They are the same for every dimension, so they are read once. */
@@ -204,7 +213,12 @@ export class ConcentrationFacts implements StatResolver {
         params: {
           ...Object.fromEntries(query.params.map((p, i) => [`$${i + 1}`, p])),
           input_rows: run.inputRows,
-          stat: { part: ref.part, a_cut: this.cuts.a, b_cut: this.cuts.b, ...(rank ? { member: run.largest[rank - 1] } : {}) },
+          stat: {
+            part: ref.part,
+            a_cut: this.cuts.a,
+            b_cut: this.cuts.b,
+            ...(rank ? { member: (await this.largest(ref, run.source))[rank - 1] } : {}),
+          },
         },
       },
       citations: run.citations,

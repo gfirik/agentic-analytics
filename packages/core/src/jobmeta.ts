@@ -63,12 +63,12 @@ export async function filesRead(ws: Workspace): Promise<boolean> {
 }
 
 /**
- * Makes a finished job ask its questions: everything after reading the files runs again, and waits for a person. The
+ * Makes a finished job ask its questions: the files are read and understood again, and it waits for a person. The
  * report made before stays until the new one takes its place.
  */
 export async function reopen(ws: Workspace): Promise<void> {
   await ws.run(sql`DELETE FROM job_meta WHERE key IN (${CONFIRMED_KEY}, ${REDRAFT_KEY})`);
-  await restartFromFiles(ws, { ...((await meta<object>(ws, "options")) ?? {}), autoConfirm: false });
+  await setMeta(ws, "options", { ...((await meta<object>(ws, "options")) ?? {}), autoConfirm: false });
   await ws.run(sql`UPDATE job_stages SET status = 'running' WHERE stage <> 'INGEST'`);
 }
 

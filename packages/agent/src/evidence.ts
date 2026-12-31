@@ -71,7 +71,7 @@ export async function buildEvidence(ws: Workspace, report: Report): Promise<Evid
       const written = new Map(
         (
           await ws.all<{ row: number; column_name: string; written: string }>(
-            sql`SELECT row, column_name, written FROM cell_written WHERE table_id = ${s.id}`,
+            sql`SELECT row, column_name, written FROM cell_written WHERE table_id = ${s.id} AND list_contains(${JSON.stringify(wanted)}::INTEGER[], row)`,
           )
         ).map((w) => [`${w.row}/${w.column_name}`, w.written]),
       );

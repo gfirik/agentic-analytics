@@ -25,12 +25,14 @@ type Role = "transaction_date" | "amount" | "customer" | "product";
 type Change = { readonly column: string; readonly role: string };
 type Send = (body: Record<string, unknown>) => Promise<void>;
 
+const fileLabel = (f: { readonly file: string; readonly sheet?: string | undefined }) => (f.sheet ? `${f.file}, sheet ${f.sheet}` : f.file);
+
 function Files({ files }: { files: CheckView["files"] }) {
   return (
     <ul className="files">
       {files.map((f) => (
         <li key={`${f.file}/${f.sheet ?? ""}`}>
-          <strong>{f.sheet ? `${f.file}, sheet ${f.sheet}` : f.file}</strong>
+          <strong>{fileLabel(f)}</strong>
           {f.rows === 0 ? ": already in another file, not counted again" : `: ${count(f.rows, "row")}`}
           {f.rows === 0 ? "" : f.first && f.last ? `, ${day(f.first)} to ${day(f.last)}` : ""}
           {f.total === undefined || f.rows === 0 ? "" : `, total ${number(f.total)}`}
@@ -64,7 +66,7 @@ function Versions({
             <label key={f.table_id} className="check">
               <input type="radio" name={`version-${i}`} onChange={() => setChosen({ ...chosen, [i]: [f.table_id] })} />
               <span>
-                <strong>{f.sheet ? `${f.file}, sheet ${f.sheet}` : f.file}</strong>
+                <strong>{fileLabel(f)}</strong>
                 {`: ${count(f.rows, "row")}`}
                 {f.total === undefined ? "" : `, total ${number(f.total)}`}
               </span>
@@ -170,6 +172,11 @@ export function CheckForm({
   };
   // JSON is valid YAML, so a body needs no writer here.
   const send: Send = (body) => api.confirm(jobId, JSON.stringify({ version: 1, ...body }));
+  const finish = (body: Parameters<Send>[0]) =>
+    attempt(async () => {
+      await send(body);
+      onConfirmed();
+    }, true);
   const failed = error ? (
     <p className="error" role="alert">
       {error}
@@ -181,25 +188,11 @@ export function CheckForm({
 
   if (check.versions?.length)
     return (
-      <Versions
-        versions={check.versions}
-        busy={busy}
-        failed={failed}
-        onAnswer={(versions) =>
-          attempt(async () => {
-            await send({ same_columns: "add", versions });
-            onConfirmed();
-          }, true)
-        }
-      />
+      <Versions versions={check.versions} busy={busy} failed={failed} onAnswer={(versions) => finish({ same_columns: "add", versions })} />
     );
 
   if (check.may_not_add) {
-    const answer = (same_columns: SameColumnsChoice) =>
-      attempt(async () => {
-        await send({ same_columns });
-        onConfirmed();
-      }, true);
+    const answer = (same_columns: SameColumnsChoice) => finish({ same_columns });
     return (
       <section className="check-form">
         <h2>{check.can_add ? "Should these files be added together?" : "These files can't be added together"}</h2>

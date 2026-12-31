@@ -412,7 +412,7 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
           ) : null}
         </div>
         {phase === "running" ? <progress max={STAGES.length} value={past} aria-label="Progress" /> : null}
-        <p className={phase === "running" || phase === "failed" ? "standing" : "unseen"} role="status">
+        <p className={making ? "standing" : "unseen"} role="status">
           {standing(view, queued)}
         </p>
         {view.warnings.map((w) => (
@@ -429,7 +429,7 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
         ) : null}
         {failure ? <Failure error={failure} /> : null}
         {phase === "failed" ? <JobActions api={api} jobId={jobId} failed onResumed={again} /> : null}
-        {phase === "running" || phase === "failed" ? (
+        {making ? (
           <details>
             <summary>{phase === "failed" ? "Details" : "All steps"}</summary>
             <Pipeline view={view} />

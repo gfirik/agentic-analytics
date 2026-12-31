@@ -108,7 +108,7 @@ const ISSUES: Readonly<Record<string, string>> = {
   non_monotone_cumulative: "A running total that goes down",
   possible_subtotals: "Totals among the rows",
   prefixed_id: "Order numbers with letters",
-  repeated_period: "The same days in two files",
+  repeated_period: "Two columns for one month",
   total_mismatch: "A total that doesn't add up",
   unit_error: "Values in another unit",
   unparseable_value: "Cells that couldn't be read",

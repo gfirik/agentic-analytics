@@ -14,15 +14,15 @@ import { type Calc, isOther, type Point, point, type Series } from "./types.ts";
 import { shiftPeriod } from "./windows.ts";
 
 /** Members listed per dimension, and customers to call. */
-export const MOVERS = 5;
-export const CALLS = 5;
+const MOVERS = 5;
+const CALLS = 5;
 /** A change or a usual amount below this share of the metric's usual period is not worth a line. */
-export const MIN_SHARE = 0.01;
+const MIN_SHARE = 0.01;
 /** The periods "usually" is worked out over, at most, and the fewest with a sale it needs. */
-export const USUAL_PERIODS = 6;
+const USUAL_PERIODS = 6;
 const USUAL_MIN_ACTIVE = 3;
 /** A customer who bought less than this share of the usual amount is one to call. */
-export const LESS_SHARE = 0.5;
+const LESS_SHARE = 0.5;
 /** The total is stated over at most this many periods: each is a fact the total cites. */
 const TOTAL_PERIODS = 36;
 
@@ -32,10 +32,10 @@ export interface OverviewInput {
   /** The last period and the one before it that the scorecard compares with; without `base`, the largest of the period. */
   readonly period: string;
   readonly base?: string;
-  /** The dimensions to split by, customer first, with their member series. */
   readonly grain: Grain;
   /** What each file adds, when the table is made of several (`filesFacts`). */
   readonly files?: Overview["files"] | undefined;
+  /** The dimensions to split by, customer first, with their member series. */
   readonly dimensions: readonly { readonly dim: string; readonly column: string; readonly series: readonly Series[] }[];
 }
 
@@ -44,9 +44,12 @@ const named = (s: Series): boolean => !isOther(s) && typeof s.member?.value === 
 const nameOf = (s: Series): string => String(s.member?.value);
 const label = (part: string, s: Series, period: string) => `overview.${part}.${s.member?.dimension}[${nameOf(s)}]_${period}`;
 
+/** What is worth a line: a share of the metric's usual period. */
+const floorOf = (total: Series) => MIN_SHARE * Math.abs(mean(total.points.filter((p) => Number.isFinite(p.value)).map((p) => p.value)));
+
 /** The members whose value moved the most between two periods, the largest move first. */
 export function movers(series: readonly Series[], total: Series, base: string, period: string): Series[] {
-  const floor = MIN_SHARE * Math.abs(mean(total.points.filter((p) => Number.isFinite(p.value)).map((p) => p.value)));
+  const floor = floorOf(total);
   const change = (s: Series) => at(s, period) - at(s, base);
   return series
     .filter((s) => named(s) && change(s) !== 0 && Math.abs(change(s)) >= floor)
@@ -73,7 +76,7 @@ export interface Call {
 
 /** The customers to call: those who stopped buying, then those who bought less than half of their usual amount. */
 export function calls(customers: readonly Series[], total: Series, period: string): Call[] {
-  const floor = MIN_SHARE * Math.abs(mean(total.points.filter((p) => Number.isFinite(p.value)).map((p) => p.value)));
+  const floor = floorOf(total);
   const usualOf = (c: Call) => mean(c.usual.map((p) => p.value));
   const found = customers.filter(named).flatMap((s): Call[] => {
     const pts = s.points.filter((p) => p.period <= period);

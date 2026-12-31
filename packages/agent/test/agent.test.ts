@@ -330,13 +330,10 @@ describe("plain-text fields carry no numbers (report-schema §3)", () => {
     const explain = {
       title: "Revenue fell {{N30}}",
       explanations: [],
-      alternatives_rejected: [],
       confidence: "high",
-      confidence_reasons: [],
     };
     expect(ExplainOutput.safeParse(explain).success).toBe(false);
     expect(ExplainOutput.safeParse({ ...explain, title: "Revenue fell" }).success).toBe(true);
-    expect(ExplainOutput.safeParse({ ...explain, title: "Revenue fell", confidence_reasons: ["Rose {{N9}}"] }).success).toBe(false);
     const candidate = {
       action: "Win back wholesale",
       because: ["F1"],

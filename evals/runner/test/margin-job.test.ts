@@ -47,7 +47,7 @@ describe("wholesale-margin-v1 job (baseline model)", () => {
     expect(value("gross_margin_2026-03")).toBeCloseTo(exp.squeeze.gross_margin["2026-03"] as number, 2);
     expect(value("pvm_margin.cost_2026-03")).toBeCloseTo(exp.squeeze.pvm_margin.cost, 3);
     expect(value("pvm_margin.price_2026-03")).toBeCloseTo(exp.squeeze.pvm_margin.price, 3);
-    const claim = report.findings.flatMap((f) => f.claims).find((c) => c.text.includes("the change in margin split into"));
+    const claim = report.findings.flatMap((f) => f.claims).find((c) => c.text.includes("of the change in margin came from selling prices"));
     expect(claim).toBeDefined();
     expect(report.verification.claims_dropped.filter((d) => d.claim.includes("margin") && !d.reason.includes("the title of"))).toEqual([]);
     expect(report.verification.definition_violations).toBe(0);

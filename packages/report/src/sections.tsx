@@ -65,8 +65,10 @@ function Tile({ r, ctx }: { r: ScorecardRow; ctx: Ctx }) {
   );
 }
 
-/** The scorecard (analysis-library §12): each KPI's latest value, its changes by name, its history and materiality. */
-/** `told` is the metric the report already opened with. */
+/**
+ * The scorecard (analysis-library §12): each KPI's latest value, its changes by name, its history and materiality. `told` is the metric
+ * the report already opened with.
+ */
 export function ScorecardView({
   scorecard,
   told,

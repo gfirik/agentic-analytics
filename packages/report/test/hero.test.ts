@@ -18,6 +18,7 @@ const report = (now: number, before: number) => {
     fact("N4", (100 * (now - before)) / before, "percent"),
   ]);
   const r = {
+    summary: { headline: "" },
     metrics: [{ id: "revenue", label: "Revenue" }],
     overview: { metric_id: "revenue", period: "2026-12", base: "2026-11", by: [], call: [] },
     scorecard: {

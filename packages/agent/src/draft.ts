@@ -5,6 +5,7 @@
 
 import { nextFactNumber, persistFacts } from "@agentic-analytics/analysis";
 import { describeMetric } from "@agentic-analytics/metrics";
+import type { FileGroup, ProfileSummary } from "@agentic-analytics/profile";
 import {
   type Assumption,
   type Claim,
@@ -12,8 +13,8 @@ import {
   FILE_NOT_READ_KINDS,
   type Finding,
   type MetricDef,
-  type NotAddedReason,
   type OpenQuestion,
+  PARTIAL_PERIOD_NOTE,
   placeholders,
   type QualityIssue,
   REPORT_SCHEMA_ID,
@@ -64,42 +65,23 @@ export interface DraftInput {
   /** The measured file, when others with the same columns were not added to it (it becomes an assumption). */
   readonly measuredAlone?: string;
   /** Files read as one table, and files held back until a person answers (ingestion spec §7a). */
-  readonly fileGroups?: readonly FileGroupInput[];
+  readonly fileGroups?: readonly FileGroup[];
   /** Documents were given but the job ran without a model, so nobody read them (it becomes an assumption). */
   readonly documentsNotRead?: boolean;
   /** Roles, table kinds and the business model from PROFILE (M15; report-schema §5b). Absent: the report carries none. */
   readonly semantics?: SemanticsInput;
-  readonly readAs?: ReadAsInput;
+  readonly readAs?: ReadAs;
   /** The scorecard, concentration and "Analyses not run" sections the analysis built (M15; `reportSections`). */
   readonly sections?: Pick<Report, "scorecard" | "overview" | "concentration" | "analyses_not_run">;
 }
 
-/** The shape of PROFILE's `file_groups`; declared here so the agent needs no profile dependency. */
-export interface FileGroupInput {
-  readonly files: readonly { readonly table_id?: string; readonly file: string; readonly sheet?: string; readonly rows?: number }[];
-  readonly decision: "added" | "asked";
-  readonly reason?: NotAddedReason;
-  /** Days left out of a file because another has them. */
-  readonly repeated?: readonly {
-    readonly table_id: string;
-    readonly in: string;
-    readonly from: string;
-    readonly to: string;
-    readonly chosen?: true;
-  }[];
-}
-
-/** How files were read where they differ in a header or a spelling (ingestion spec §7b). */
-export interface ReadAsInput {
-  readonly renamed: readonly { readonly file: string; readonly sheet?: string; readonly from: string; readonly to: string }[];
-  readonly merged: readonly { readonly kind: string; readonly name: string; readonly spellings: readonly string[] }[];
-}
+type ReadAs = NonNullable<ProfileSummary["read_as"]>;
 
 /** Names listed one by one, each with its spellings; the rest are said to be more. */
 const MERGED_NAMES = 8;
 
 /** What was done so that files that differ a little are read as one: each a sentence the owner can check. */
-function readingNotes(groups: readonly FileGroupInput[], as: ReadAsInput | undefined): string[] {
+function readingNotes(groups: readonly FileGroup[], as: ReadAs | undefined): string[] {
   const out: string[] = [];
   for (const g of groups) {
     const name = (id: string) => {
@@ -131,7 +113,7 @@ function readingNotes(groups: readonly FileGroupInput[], as: ReadAsInput | undef
   return out;
 }
 
-const fileList = (g: FileGroupInput) => {
+const fileList = (g: FileGroup) => {
   const files = [...new Set(g.files.map((f) => q(withheld(f.file))))];
   const all = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? ""));
   // The sheets of one workbook go by their own names.
@@ -373,34 +355,21 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
       text: `The definition of ${label(d.label)} was drafted automatically and not confirmed by you.`,
       affects: input.findings.filter((f) => usesMetric(f, d.id)).map((f) => f.id),
     }));
+  const everywhere = input.findings.map((f) => f.id);
+  const assume = (text: string) => assumptions.push({ id: `A${assumptions.length + 1}`, text, affects: everywhere });
   // Report text carries no free numerals, so the month is not named here; report.period.to shows where it stops.
-  if (input.partialPeriod)
-    assumptions.push({
-      id: `A${assumptions.length + 1}`,
-      text: "The file stops before the end of its last month, so that month is left out: a part of a month would look like a fall.",
-      affects: input.findings.map((f) => f.id),
-    });
+  if (input.partialPeriod) assume(PARTIAL_PERIOD_NOTE);
   if (input.measuredAlone)
-    assumptions.push({
-      id: `A${assumptions.length + 1}`,
-      text: `${q(withheld(input.measuredAlone))} was measured without the other tables that have the same columns: put them in one table to see them together.`,
-      affects: input.findings.map((f) => f.id),
-    });
-  for (const text of readingNotes(input.fileGroups ?? [], input.readAs))
-    assumptions.push({ id: `A${assumptions.length + 1}`, text, affects: input.findings.map((f) => f.id) });
+    assume(
+      `${q(withheld(input.measuredAlone))} was measured without the other tables that have the same columns: put them in one table to see them together.`,
+    );
+  for (const text of readingNotes(input.fileGroups ?? [], input.readAs)) assume(text);
   for (const g of input.fileGroups ?? [])
     if (g.decision === "added")
-      assumptions.push({
-        id: `A${assumptions.length + 1}`,
-        text: `${fileList(g)} have the same columns${g.repeated?.length ? "" : " and cover different months"}, so they were added together as one table.`,
-        affects: input.findings.map((f) => f.id),
-      });
-  if (input.documentsNotRead)
-    assumptions.push({
-      id: `A${assumptions.length + 1}`,
-      text: "Documents and emails were not read: that needs an AI model, and this report was made without one.",
-      affects: input.findings.map((f) => f.id),
-    });
+      assume(
+        `${fileList(g)} have the same columns${g.repeated?.length ? "" : " and cover different months"}, so they were added together as one table.`,
+      );
+  if (input.documentsNotRead) assume("Documents and emails were not read: that needs an AI model, and this report was made without one.");
   assumptions.push(...caveatAssumptions(input.findings, input.codeClaims ?? new Map(), input.facts, assumptions.length + 1));
   // One assumption per assumed role an analysis reads (semantics §5); confirmed roles need none.
   const unions = await loadUnions(ws);

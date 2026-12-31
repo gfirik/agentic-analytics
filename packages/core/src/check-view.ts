@@ -2,16 +2,22 @@
 // currency, and who bought what; or, before anything else, whether files with the same columns are one table.
 import { withheld } from "@agentic-analytics/agent";
 import { heldBack } from "@agentic-analytics/metrics";
-import { columnsWith, type FileGroup, type ProfileSummary, type Role, type SemanticsSummary } from "@agentic-analytics/profile";
+import {
+  columnsWith,
+  type FileGroup,
+  isAmountType,
+  isWordType,
+  type ProfileSummary,
+  type Role,
+  type SemanticsSummary,
+} from "@agentic-analytics/profile";
 import { type CheckChoice, type CheckView, type MetricDef, screen } from "@agentic-analytics/schema";
 import { ident, sql, tableName, type Workspace } from "@agentic-analytics/store";
 
 type Table = ProfileSummary["tables"][number];
 
 const MAX_EXAMPLES = 3;
-const NUMBERS = new Set(["integer", "decimal", "currency"]);
-const DATES = new Set(["date", "datetime"]);
-const WORDS = new Set(["category", "text", "id"]);
+const isDate = (type: string) => type === "date" || type === "datetime";
 
 export async function checkView(
   ws: Workspace,
@@ -22,7 +28,7 @@ export async function checkView(
 ): Promise<CheckView | undefined> {
   const asked = heldBack(profile);
   if (asked) {
-    const file = (id: string) => asked.files.find((f) => f.table_id === id);
+    const file = (id: string) => named(asked.files.find((f) => f.table_id === id));
     return {
       files: await filesOf(ws, asked.files),
       ...(asked.versions?.length
@@ -32,8 +38,7 @@ export async function checkView(
               to: v.to,
               files: v.files.map((f) => ({
                 ...f,
-                file: withheld(file(f.table_id)?.file ?? ""),
-                ...(file(f.table_id)?.sheet ? { sheet: withheld(file(f.table_id)?.sheet ?? "") } : {}),
+                ...file(f.table_id),
               })),
             })),
           }
@@ -59,7 +64,7 @@ export async function checkView(
   const [amount, price, quantity] = [byRole("amount"), byRole("unit_price"), byRole("quantity")];
   const times = !amount && price !== undefined && quantity !== undefined;
 
-  const numeric = shown.filter((c) => NUMBERS.has(c.type)).map((c) => c.name);
+  const numeric = shown.filter((c) => isAmountType(c.type)).map((c) => c.name);
   const sums = numeric.map((n) => ident(n).quoted);
   if (times) sums.push(`${ident(quantity).quoted} * ${ident(price).quoted}`);
   const totals = await totalsOf(ws, table.name, sums);
@@ -75,7 +80,7 @@ export async function checkView(
     };
   });
   const typeOf = new Map(shown.map((c) => [c.name, c.type]));
-  const of = (types: ReadonlySet<string>) => choices.filter((c) => types.has(typeOf.get(c.column) ?? ""));
+  const of = (is: (type: string) => boolean) => choices.filter((c) => is(typeOf.get(c.column) ?? ""));
   const the = (key: "date" | "amount" | "customer" | "product", column: string | undefined) => {
     const c = choices.find((x) => x.column === column);
     return c ? { [key]: c } : {};
@@ -97,9 +102,9 @@ export async function checkView(
     currency_in_file: inFile !== undefined,
     ...the("customer", byRole("customer", "customer_id")),
     ...the("product", byRole("product", "product_id", "product_group")),
-    dates: of(DATES),
-    numbers: of(NUMBERS),
-    words: of(WORDS),
+    dates: of(isDate),
+    numbers: of(isAmountType),
+    words: of(isWordType),
   };
 }
 
@@ -115,9 +120,14 @@ async function totalsOf(ws: Workspace, table: string, expressions: readonly stri
   return expressions.map((_, i) => r?.[`s${i}`] ?? undefined);
 }
 
+/** A file's name and sheet as a person may be shown them: screened first. */
+const named = (f: { readonly file: string; readonly sheet?: string | undefined } | undefined) => ({
+  file: withheld(f?.file ?? ""),
+  ...(f?.sheet ? { sheet: withheld(f.sheet) } : {}),
+});
+
 const factsOf = (t: Table) => ({
-  file: withheld(t.file),
-  ...(t.sheet ? { sheet: withheld(t.sheet) } : {}),
+  ...named(t),
   rows: t.detail_rows,
   first: t.date_first ?? "",
   last: t.date_last ?? "",
@@ -137,12 +147,14 @@ async function filesOf(ws: Workspace, files: FileGroup["files"], amount?: string
       : [],
   );
   const own = new Map(
-    (
-      await ws.all<{ table_id: string; name: string }>(
-        amount
-          ? sql`SELECT table_id, name FROM table_columns WHERE name = ${amount}`
-          : sql`SELECT table_id, column_name AS name FROM profile_roles WHERE role = 'amount' ORDER BY score, column_name DESC`,
-      )
+    (union && amount
+      ? []
+      : await ws.all<{ table_id: string; name: string }>(
+          amount
+            ? sql`SELECT table_id, name FROM table_columns WHERE name = ${amount}`
+            : sql`SELECT r.table_id, r.column_name AS name FROM profile_roles r JOIN table_columns c ON c.table_id = r.table_id AND c.name = r.column_name
+              WHERE r.role = 'amount' ORDER BY r.score, c.position DESC`,
+        )
     ).map((r) => [r.table_id, r.name]),
   );
   const out: CheckView["files"] = [];
@@ -151,8 +163,7 @@ async function filesOf(ws: Workspace, files: FileGroup["files"], amount?: string
     const [total] =
       union && amount ? [counted.get(f.table_id)] : column ? await totalsOf(ws, tableName(f.table_id), [ident(column).quoted]) : [];
     out.push({
-      file: withheld(f.file),
-      ...(f.sheet ? { sheet: withheld(f.sheet) } : {}),
+      ...named(f),
       rows: f.rows,
       first: f.first,
       last: f.last,

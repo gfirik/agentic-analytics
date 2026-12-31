@@ -129,6 +129,9 @@ export const OpenQuestion = z.object({ id, question: z.string(), why_it_matters:
 export const ASSUMPTION_CAVEATS = ["nominal", "seasonal"] as const;
 export type AssumptionCaveat = (typeof ASSUMPTION_CAVEATS)[number];
 export const Assumption = z.object({ id, text: z.string(), affects: z.array(id), caveat: z.enum(ASSUMPTION_CAVEATS).optional() });
+/** The note of a last month that the files do not finish. The report finds it by this text and says it at the top too. */
+export const PARTIAL_PERIOD_NOTE =
+  "The file stops before the end of its last month, so that month is left out: a part of a month would look like a fall.";
 /** Data-quality kinds that mean a whole file was not read (ingestion spec §1): the report words them, and the plain-text
  * summaries list them under "Files not read". */
 export const FILE_NOT_READ_KINDS: ReadonlySet<string> = new Set([

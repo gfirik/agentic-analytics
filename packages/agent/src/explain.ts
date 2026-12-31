@@ -36,9 +36,7 @@ export const ExplainOutput = z.object({
   explanations: z
     .array(z.object({ text: Text, facts: z.array(z.string()).max(12), extract_ids: z.array(z.string()).max(5), causal_grade: Grade }))
     .max(4),
-  alternatives_rejected: z.array(z.object({ explanation: Plain(600), reason: Plain(600) })).max(4),
   confidence: z.enum(["high", "medium", "low"]),
-  confidence_reasons: z.array(Plain(600)).max(4),
 });
 export type ExplainOutput = z.infer<typeof ExplainOutput>;
 
@@ -131,8 +129,9 @@ function checkClaim(
 const NOT_WRITTEN =
   "No explanation was written for this change because the model step failed; the numbers above are computed by code. Run the job again to try for one.";
 
-/** The same, in a job that was asked to run without a model. */
+/** A job without a document or an email has nothing for a model to find a cause in. */
 const NOTHING_TO_READ = "There were no documents to look for a cause in, so this says what the numbers show, not why.";
+/** A job that was asked to run without a model. */
 const NO_MODEL =
   "This report was made without an AI model, so no reason is suggested for this change; the numbers above are computed by code.";
 

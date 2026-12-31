@@ -16,7 +16,7 @@ export function fillPlaceholders(text: string, facts: ReadonlyMap<string, Fact> 
 /** The one line a list of reports shows: how the lead metric moved, else the report's own headline. */
 export function reportHeadline(report: Report): string {
   const facts = new Map(report.facts.map((f) => [f.id, f]));
-  return (report.summary.no_numbers ? undefined : leadText(report, facts)) ?? fillPlaceholders(report.summary.headline, facts);
+  return leadText(report, facts) ?? fillPlaceholders(report.summary.headline, facts);
 }
 
 export interface SummaryOptions {
@@ -31,7 +31,7 @@ export interface SummaryOptions {
 export function reportSummaryText(report: Report, o: SummaryOptions = {}): string {
   const facts = new Map(report.facts.map((f) => [f.id, f]));
   const fill = (t: string) => fillPlaceholders(t, facts);
-  const lead = report.summary.no_numbers ? undefined : leadText(report, facts);
+  const lead = leadText(report, facts);
   // How sales moved, then the finding the report leads with (said below, when it is a finding's own title).
   const own = !lead || !report.findings.some((f) => f.title === report.summary.headline);
   const lines = [...(lead ? [lead] : []), ...(own ? [fill(report.summary.headline)] : []), ""];

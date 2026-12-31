@@ -4,6 +4,7 @@
 import type { NormalizedColumn, NormalizedTable, NormalizedValue } from "@agentic-analytics/store";
 import { type EntityKind, entityKind, LEGAL } from "./entities.ts";
 import { PLAN_WORD } from "./roles/kinds.ts";
+import { isAmountType, isWordType } from "./roles/score.ts";
 import { fileRole } from "./same-columns.ts";
 
 /** A header read as the one its place in the other files has. */
@@ -28,8 +29,6 @@ export interface WrittenCell {
   readonly written: string;
 }
 
-const NUMBER = new Set(["integer", "decimal", "currency"]);
-const WORDS = new Set(["category", "text", "id"]);
 /** Rows a pair of columns is judged by, and the share of them that must agree. */
 const MIN_ROWS = 3;
 const MIN_SHARE = 0.95;
@@ -40,7 +39,7 @@ const values = (t: NormalizedTable, i: number): NormalizedValue[] => t.rows.filt
 
 /** Whether column `i` is the product of two other number columns on nearly every row. Returns their names. */
 function productOf(t: NormalizedTable, i: number): string | undefined {
-  const numbers = t.columns.flatMap((c, k) => (k !== i && NUMBER.has(c.type) ? [k] : []));
+  const numbers = t.columns.flatMap((c, k) => (k !== i && isAmountType(c.type) ? [k] : []));
   const rows = t.rows.filter((r) => !r.is_total && typeof r.values[i] === "number");
   if (rows.length < MIN_ROWS) return undefined;
   for (const [n, a] of numbers.entries())
@@ -75,11 +74,11 @@ function sameColumn(a: NormalizedTable, b: NormalizedTable, i: number): boolean 
   // "Plan" or "Returns" where the others have the sales is another figure, however well it multiplies.
   if (ANOTHER.some((w) => w.test(x.label) !== w.test(y.label))) return false;
   if ((x.currency ?? y.currency) !== (y.currency ?? x.currency)) return false;
-  if (NUMBER.has(x.type) && NUMBER.has(y.type)) {
+  if (isAmountType(x.type) && isAmountType(y.type)) {
     const made = productOf(a, i);
     return made !== undefined && made === productOf(b, i);
   }
-  if (WORDS.has(x.type) && WORDS.has(y.type)) {
+  if (isWordType(x.type) && isWordType(y.type)) {
     const [known, own] = [new Set(values(a, i)), new Set(values(b, i).filter((v) => v !== null))];
     return own.size > 0 && [...own].filter((v) => known.has(v)).length >= own.size * MIN_KNOWN;
   }
@@ -91,14 +90,17 @@ function sameColumn(a: NormalizedTable, b: NormalizedTable, i: number): boolean 
  * Files whose columns are the same but for a header or two ("Total" is "Amount" in May): the column takes the name most of
  * the files give it. Only when it stands in the same place, between the same columns, and its values say it is the same.
  */
-export function alignHeaders(tables: readonly NormalizedTable[]): { tables: NormalizedTable[]; renamed: RenamedColumn[] } {
+export function alignHeaders(
+  tables: readonly NormalizedTable[],
+  fileName: (id: string) => string,
+): { tables: NormalizedTable[]; renamed: RenamedColumn[] } {
   const signature = (t: NormalizedTable) => t.columns.map((c) => c.name).join("\n");
   const count = new Map<string, number>();
   for (const t of tables) count.set(signature(t), (count.get(signature(t)) ?? 0) + 1);
   // The header most files have; between equals, the first file's.
   const models = [...tables].sort((a, b) => (count.get(signature(b)) ?? 0) - (count.get(signature(a)) ?? 0));
   const renamed: RenamedColumn[] = [];
-  const says = (t: NormalizedTable) => fileRole([t.file_id, t.sheet ?? ""]);
+  const says = (t: NormalizedTable) => fileRole([fileName(t.file_id), t.sheet ?? ""]);
   const out = tables.map((t) => {
     for (const model of models) {
       if (signature(model) === signature(t)) return t;
@@ -144,28 +146,29 @@ export function mergeSpellings(tables: readonly NormalizedTable[]): {
   merged: MergedName[];
   written: WrittenCell[];
 } {
-  type Use = { readonly raw: string; readonly form: string; n: number };
-  const groups = new Map<string, Map<string, Use>>();
+  const counts = new Map<EntityKind, Map<string, number>>();
+  const groups = new Map<string, { readonly raw: string; readonly form: string; readonly n: number }[]>();
   const kindOf = (c: NormalizedColumn) => (c.type === "category" || c.type === "text" ? entityKind(c.label) : undefined);
   for (const t of tables)
     for (const [i, c] of t.columns.entries()) {
       const kind = kindOf(c);
       if (!kind) continue;
-      for (const v of values(t, i)) {
-        if (typeof v !== "string") continue;
-        const { base, form } = spelling(v, kind);
-        if (!base) continue;
-        const group = groups.get(`${kind}\n${base}`) ?? new Map<string, Use>();
-        groups.set(`${kind}\n${base}`, group);
-        const use = group.get(v);
-        if (use) use.n++;
-        else group.set(v, { raw: v, form, n: 1 });
-      }
+      const names = counts.get(kind) ?? new Map<string, number>();
+      counts.set(kind, names);
+      for (const v of values(t, i)) if (typeof v === "string") names.set(v, (names.get(v) ?? 0) + 1);
+    }
+  for (const [kind, names] of counts)
+    for (const [raw, n] of names) {
+      const { base, form } = spelling(raw, kind);
+      if (!base) continue;
+      const group = groups.get(`${kind}\n${base}`) ?? [];
+      groups.set(`${kind}\n${base}`, group);
+      group.push({ raw, form, n });
     }
   const reads = new Map<string, string>();
   const merged: MergedName[] = [];
   for (const [key, group] of groups) {
-    const uses = [...group.values()].sort((a, b) => b.n - a.n || a.raw.localeCompare(b.raw));
+    const uses = group.sort((a, b) => b.n - a.n || a.raw.localeCompare(b.raw));
     if (uses.length < 2) continue;
     const kind = key.slice(0, key.indexOf("\n")) as EntityKind;
     const forms = new Set(uses.map((u) => u.form).filter(Boolean));
