@@ -1,30 +1,22 @@
 ---
-// The hero's background system (DESIGN.md §5 "Hero field", §7; site v5 PR 1, made bold in PR 1b). Rendered inside the
-// hero statement, it runs full-bleed behind it and never behind the exhibit:
-// - graph paper (24px minor lines, 96px major lines, a dot on every crossing) fading out radially from the statement;
-// - the glow (`--aa-glow`, a warm grey): a bloom over the headline, a deeper one on the side the exhibit is on, and a
-//   soft wash between them; light enough behind text that the lead keeps AA;
-// - a fine grain (an inline SVG noise in a data URI: no image request);
-// - the ledger network on a canvas: square nodes drifting, joined by elbowed connectors that draw themselves in, and
-//   pulses of ink running along them toward the exhibit (rightward in the wide row, downward when stacked),
-//   hopping node to node and lighting each node they reach.
-// The first three are CSS and static. The canvas is the only motion, and it is cheap and polite:
+// The hero's background (DESIGN.md §5 "Hero field", §7): the app's mint field, a rounded panel behind the whole hero, and
+// on it, behind the statement only, the network on a canvas: nodes drifting, joined by elbowed connectors that draw
+// themselves in, and pulses of ink running along them toward the exhibit (rightward in the wide row, downward when
+// stacked), hopping node to node and lighting each node they reach.
+// The panel is static. The canvas is the only motion, and it is cheap and polite:
 // - it starts on idle after load and fades in (opacity only), so it costs nothing on the first paint and never shifts
 //   the layout (the canvas is absolutely positioned and sized by CSS);
 // - it draws only while the hero is on screen (IntersectionObserver) and the tab is visible, at most 30 frames a
 //   second, with no layout reads per frame (sizes come from a ResizeObserver; the direction from a media query);
 // - its backing store is DPR-aware and capped (DPR ≤ 2 and about 1.6 million pixels); the pulse's halo is drawn once
 //   to a sprite and stamped, never blurred per frame;
-// - none of it under prefers-reduced-motion or Save-Data, or without JS: the static field is all there is;
+// - none of it under prefers-reduced-motion or Save-Data, or without JS: the plain field is all there is;
 // - there is no pause control (site v5 PR 2, the maintainer's call, DESIGN.md §7): it always plays while on screen,
 //   pausing only off-screen and in a hidden tab, for cost.
 ---
 
 <div class="aa-hero-field" aria-hidden="true">
-  <div class="aa-hf-glow"></div>
-  <div class="aa-hf-grid"></div>
   <canvas class="aa-hf-net" data-state="off"></canvas>
-  <div class="aa-hf-grain"></div>
 </div>
 
 <script>
@@ -45,7 +37,7 @@
     // The net is graphite: ink-2 for nodes and connectors, ink for the pulses' heads (no brand hue, DESIGN.md §3).
     const accent = css.getPropertyValue("--aa-ink-2").trim() || "#355a51";
     const deep = css.getPropertyValue("--aa-ink").trim() || "#09352e";
-    const page = css.getPropertyValue("--aa-page").trim() || "#f0f5ee";
+    const page = css.getPropertyValue("--aa-field").trim() || "#a4e0b1";
     /** A token's hex colour at an alpha, for canvas gradients (which take plain colours). */
     const rgba = (hex: string, a: number) => {
       const n = Number.parseInt(hex.replace("#", ""), 16);
@@ -420,112 +412,45 @@
 </script>
 
 <style>
-  /* The field: full-bleed behind the statement. Stacked (under 1100px) it spans the screen's width over the statement;
-     in the wide row it runs from the screen's left edge to the middle of the gap before the exhibit. It reaches up to
-     the header's hairline (the cell's top padding) and a little below the statement. 50vw / 100vw include a classic
-     scrollbar's width, so it can reach a few pixels past the viewport: .aa-paper's overflow-x: clip hides that. */
+  /* The panel fills the hero's row (Hero.astro makes the row the screen's full width), a small margin in from the
+     screen's sides. */
   .aa-hero-field {
     --hf-x: 50%;
-    --hf-y: 42%;
-    --hf-mask: radial-gradient(ellipse 62% 62% at var(--hf-x) var(--hf-y), #000 24%, rgb(0 0 0 / 0.5) 58%, transparent 100%);
+    --hf-y: 26%;
     position: absolute;
-    inset: calc(-1 * var(--aa-space-8)) calc(50% - 50vw) calc(-1 * var(--aa-space-7));
+    inset: 0 var(--aa-space-3) var(--aa-space-3);
     z-index: -1;
+    overflow: hidden;
+    border-radius: var(--aa-radius-field);
+    background: var(--aa-field);
     pointer-events: none;
     contain: strict;
   }
+  @media (max-width: 45rem) {
+    .aa-hero-field {
+      inset-inline: var(--aa-space-2);
+      border-radius: var(--aa-radius-panel);
+    }
+  }
   @media (min-width: 68.75rem) {
     .aa-hero-field {
-      /* The statement's centre, measured from the field's right edge (the middle of the gap): half the gap plus half
-         the statement (cqi: the statement is an inline-size container). */
-      --hf-x: calc(100% - var(--aa-space-5) - 50cqi);
-      --hf-y: 40%;
-      --hf-mask: radial-gradient(ellipse 58% 64% at var(--hf-x) var(--hf-y), #000 22%, rgb(0 0 0 / 0.5) 56%, transparent 100%);
-      inset: calc(-1 * var(--aa-space-8)) calc(-1 * var(--aa-space-5)) calc(-1 * var(--aa-space-8))
-        calc(-1 * (var(--aa-gutter) + max(0px, (100vw - var(--aa-container)) / 2)));
-      /* It ends in the gap before the exhibit: fade it out there rather than cut it. */
-      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 10rem), transparent);
-      mask-image: linear-gradient(to right, #000 calc(100% - 10rem), transparent);
-    }
-    /* While the whole hero is pinned (site v5 PR 2) its content is centred in the screen, so the field's top no longer
-       meets the header's hairline: it fades in over its first 6rem instead of ending in an edge. */
-    :global(.aa-hero:has([data-walk="pin"])) .aa-hero-field {
-      -webkit-mask-image:
-        linear-gradient(to right, #000 calc(100% - 10rem), transparent), linear-gradient(to bottom, transparent, #000 6rem);
-      -webkit-mask-composite: source-in;
-      mask-image:
-        linear-gradient(to right, #000 calc(100% - 10rem), transparent), linear-gradient(to bottom, transparent, #000 6rem);
-      mask-composite: intersect;
+      --hf-x: 22%;
+      --hf-y: 46%;
     }
   }
-  .aa-hero-field > * {
+  /* The net: calmer where the headline and lead are, full strength in a ring around them, gone at the exhibit. */
+  .aa-hf-net {
     position: absolute;
     inset: 0;
-  }
-  /* The glow: a warm grey, plainly visible but neutral. A bloom above and behind the headline, a deeper one low on
-     the side toward the exhibit, and a wash joining them; it is strongest where there is no text, at the field's
-     edges, and the lead and headline keep AA over its darkest pixel behind them (a browser test measures it). */
-  .aa-hf-glow {
-    background:
-      radial-gradient(ellipse 34% 30% at calc(var(--hf-x) - 22%) calc(var(--hf-y) - 26%), color-mix(in srgb, var(--aa-glow) 34%, transparent) 0%, transparent 100%),
-      radial-gradient(ellipse 40% 36% at calc(var(--hf-x) + 30%) calc(var(--hf-y) + 30%), color-mix(in srgb, var(--aa-glow-deep) 30%, transparent) 0%, transparent 100%),
-      radial-gradient(ellipse 58% 52% at var(--hf-x) var(--hf-y), color-mix(in srgb, var(--aa-glow) 18%, transparent) 0%, color-mix(in srgb, var(--aa-glow) 8%, transparent) 55%, transparent 100%);
-  }
-  @media (max-width: 68.6875rem) {
-    .aa-hf-glow {
-      /* Stacked, the bloom sits behind the headline's top and the deeper light below the statement, toward the
-         exhibit; both reach past the screen's sides. */
-      background:
-        radial-gradient(ellipse 70% 26% at 18% 12%, color-mix(in srgb, var(--aa-glow) 32%, transparent) 0%, transparent 100%),
-        radial-gradient(ellipse 80% 24% at 86% 92%, color-mix(in srgb, var(--aa-glow-deep) 28%, transparent) 0%, transparent 100%),
-        radial-gradient(ellipse 90% 60% at 50% 45%, color-mix(in srgb, var(--aa-glow) 14%, transparent) 0%, transparent 100%);
-    }
-  }
-  /* Graph paper: 24px minor lines, every fourth line a little stronger, and a dot on each crossing. The lines are
-     anchored to the frame's left edge, so they meet the frame line exactly. */
-  .aa-hf-grid {
-    --hf-origin: calc(var(--aa-gutter) + max(0px, (100vw - var(--aa-container)) / 2));
-    background-image:
-      radial-gradient(circle at 0.5px 0.5px, color-mix(in srgb, var(--aa-rule-strong) 55%, transparent) 0.9px, transparent 1.3px),
-      linear-gradient(to right, var(--aa-rule) 1px, transparent 1px),
-      linear-gradient(to bottom, var(--aa-rule) 1px, transparent 1px),
-      linear-gradient(to right, var(--aa-grid) 1px, transparent 1px),
-      linear-gradient(to bottom, var(--aa-grid) 1px, transparent 1px);
-    background-size:
-      var(--aa-grid-size) var(--aa-grid-size),
-      calc(4 * var(--aa-grid-size)) calc(4 * var(--aa-grid-size)),
-      calc(4 * var(--aa-grid-size)) calc(4 * var(--aa-grid-size)),
-      var(--aa-grid-size) var(--aa-grid-size),
-      var(--aa-grid-size) var(--aa-grid-size);
-    background-position: var(--hf-origin) 0;
-    -webkit-mask-image: var(--hf-mask);
-    mask-image: var(--hf-mask);
-  }
-  @media (max-width: 68.6875rem) {
-    .aa-hf-grid {
-      /* Stacked, the field is centred on the screen: so is the paper. */
-      background-position: center 0;
-    }
-  }
-  /* The net: calmer where the headline and lead are, full strength in a ring around them, gone at the edges. */
-  .aa-hf-net {
     width: 100%;
     height: 100%;
     opacity: 0;
     transition: opacity 600ms var(--aa-ease);
-    -webkit-mask-image: radial-gradient(ellipse 62% 66% at var(--hf-x) var(--hf-y), rgb(0 0 0 / 0.4) 0%, rgb(0 0 0 / 0.4) 24%, #000 52%, transparent 94%);
-    mask-image: radial-gradient(ellipse 62% 66% at var(--hf-x) var(--hf-y), rgb(0 0 0 / 0.4) 0%, rgb(0 0 0 / 0.4) 24%, #000 52%, transparent 94%);
+    -webkit-mask-image: radial-gradient(ellipse 40% 70% at var(--hf-x) var(--hf-y), rgb(0 0 0 / 0.16) 0%, rgb(0 0 0 / 0.16) 50%, rgb(0 0 0 / 0.6) 76%, transparent 100%);
+    mask-image: radial-gradient(ellipse 40% 70% at var(--hf-x) var(--hf-y), rgb(0 0 0 / 0.16) 0%, rgb(0 0 0 / 0.16) 50%, rgb(0 0 0 / 0.6) 76%, transparent 100%);
   }
   .aa-hero-field.is-live .aa-hf-net {
     opacity: 1;
-  }
-  /* Grain: a 160px tile of SVG fractal noise in ink, at a whisper (an inline data URI, so no request). */
-  .aa-hf-grain {
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.07 0 0 0 0 0.08 0 0 0 0 0.09 0 0 0 0.6 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
-    background-size: 160px 160px;
-    opacity: 0.22;
-    -webkit-mask-image: var(--hf-mask);
-    mask-image: var(--hf-mask);
   }
   @media (prefers-reduced-motion: reduce) {
     .aa-hf-net {

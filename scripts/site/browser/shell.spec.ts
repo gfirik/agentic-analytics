@@ -10,7 +10,7 @@ test("light only, even when the reader's system is dark or an old stored theme s
   for (const path of [LANDING, DOCS[0] as string]) {
     await page.goto(path, { waitUntil: "networkidle" });
     await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(248, 248, 246)");
+    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgb(240, 245, 238)");
     await expect(page.locator("[data-aa-theme], starlight-theme-select")).toHaveCount(0);
   }
 });

@@ -178,6 +178,12 @@ const sources = [evals.real.file, smoke.file, full.file, synthetic.file];
 </section>
 
 <style>
+  /* The table stands on a white panel. */
+  .aa-results-body > .aa-ledger-wrap {
+    padding: var(--aa-space-4) var(--aa-space-5) var(--aa-space-5);
+    border-radius: var(--aa-radius-panel);
+    background: var(--aa-raised);
+  }
   /* Rows take the mark wash under the pointer, in 150ms, so the eye can follow a row across. A cell spanning every row
      (a run without rates) stays as it is. */
   .aa-results tbody th,
@@ -203,8 +209,6 @@ const sources = [evals.real.file, smoke.file, full.file, synthetic.file];
   }
   .aa-results th[scope="row"] {
     font-weight: 400;
-    text-transform: none;
-    letter-spacing: 0;
     color: var(--aa-ink);
     font-family: var(--aa-font-sans);
     font-size: var(--aa-text-small);
@@ -216,24 +220,20 @@ const sources = [evals.real.file, smoke.file, full.file, synthetic.file];
   }
   .aa-th-sub {
     display: block;
-    font: 400 var(--aa-text-label) / 1.4 var(--aa-font-mono);
+    font: 400 var(--aa-text-label) / 1.4 var(--aa-font-sans);
     color: var(--aa-ink-3);
   }
   .aa-run {
     display: block;
     font: 500 var(--aa-text-small) / 1.4 var(--aa-font-sans);
-    letter-spacing: 0;
-    text-transform: none;
     color: var(--aa-ink);
   }
   .aa-run-note {
     display: block;
     font: 400 var(--aa-text-note) / 1.45 var(--aa-font-sans);
-    letter-spacing: 0;
-    text-transform: none;
     color: var(--aa-ink-2);
   }
-  /* The jobs count is part of the head's label line ("3/3 JOBS · date"), not a figure of the table. */
+  /* The jobs count is part of the head's label line ("3/3 jobs · date"), not a figure of the table. */
   .aa-run-count {
     font-variant-numeric: tabular-nums;
   }
@@ -275,9 +275,7 @@ const sources = [evals.real.file, smoke.file, full.file, synthetic.file];
   .aa-partial {
     display: block;
     margin-bottom: var(--aa-space-1);
-    font: 500 var(--aa-text-label) / 1.4 var(--aa-font-mono);
-    letter-spacing: var(--aa-label-tracking);
-    text-transform: uppercase;
+    font: 500 var(--aa-text-label) / 1.4 var(--aa-font-sans);
     color: var(--aa-ink);
   }
   /* Between a nightly run's passes: not a verdict, so quieter than partial. */
@@ -285,12 +283,11 @@ const sources = [evals.real.file, smoke.file, full.file, synthetic.file];
     display: block;
     margin-bottom: var(--aa-space-1);
     font-size: var(--aa-text-note);
-    font-style: italic;
     color: var(--aa-ink-2);
   }
   .aa-below {
     margin-left: var(--aa-space-2);
-    font: 400 var(--aa-text-label) / 1.4 var(--aa-font-mono);
+    font: 400 var(--aa-text-label) / 1.4 var(--aa-font-sans);
     color: var(--aa-ink);
     border-bottom: 1px solid var(--aa-ink);
     white-space: nowrap;
@@ -314,12 +311,19 @@ const sources = [evals.real.file, smoke.file, full.file, synthetic.file];
   }
   /* Narrow screens: the table scrolls inside its wrapper (DESIGN.md §5) with the metric column held in place. */
   @media not all and (min-width: 60rem) {
+    /* No side padding, or the scrolled columns would show beside the held one; the cells carry it. */
+    .aa-results-body > .aa-ledger-wrap {
+      padding-inline: 0;
+    }
+    .aa-results :is(th[scope="row"], th[scope="col"]:first-child) {
+      padding-left: var(--aa-space-4);
+    }
     .aa-results th[scope="row"],
     .aa-results th[scope="col"]:first-child {
       position: sticky;
       left: 0;
       z-index: 1;
-      background: var(--aa-page);
+      background: var(--aa-raised);
     }
     /* Held in place, the label column wraps so the figures keep most of a phone's width. */
     .aa-results th[scope="row"] {

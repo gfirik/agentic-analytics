@@ -193,7 +193,7 @@ test("the status strip scrolls sideways with no scrollbar and a fade where there
 test("the status strip leads with proven results and links the nightly regression suite to §3", async ({ page }) => {
   await page.goto(LANDING);
   await expect(page.locator(".aa-strip")).toContainText(
-    /v\d+\.\d+\.\d+ (pre-)?release\s*·\s*real public data: \d+\/\d+ checks\s*·\s*real-model smoke: \d+\/\d+ jobs[^·]*·\s*[\d,]+ tests\s*·\s*verifier on every report\s*·\s*nightly regression: \d+ generated businesses/,
+    /v\d+\.\d+\.\d+ (pre-)?release\s*·\s*real public data: \d+\/\d+ checks\s*·\s*test with a free AI model: \d+\/\d+ jobs[^·]*·\s*[\d,]+ tests\s*·\s*every report checked before you see it\s*·\s*nightly test: \d+ made-up businesses/,
   );
   await expect(page.locator(".aa-strip")).not.toContainText(/in progress|partial/);
   await expect(page.locator(".aa-strip a")).toHaveAttribute("href", "#results");
@@ -204,7 +204,7 @@ test("the status strip leads with proven results and links the nightly regressio
 // scroll positions through each section, no rectangle wider than 40% and taller than 35% of the viewport is empty of
 // content inside the section's visible part. Content is text (its line boxes), media and controls, framed or filled
 // boxes, and rules (a border counts as its own strip, so a ruled list's lines count but its empty middle doesn't; a
-// hairline drawn by a pseudo-element counts as its element's box). Graph paper behind a head is decoration, not content.
+// hairline drawn by a pseudo-element counts as its element's box).
 test("no large empty block in §1, §2 and §4 at any scroll position (1920×1080, 1440×900, 1366×768)", async ({ browser }) => {
   for (const viewport of [
     { width: 1920, height: 1080 },

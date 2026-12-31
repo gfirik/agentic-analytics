@@ -1,11 +1,8 @@
 ---
 // The engine machine's band (DESIGN.md §5, §6), directly under the hero. Site v5: the machine's stage fills the screen
 // with no frame around it, so the section has no cell; its head goes into the machine's "head" slot (over the stage's
-// top left from 60rem, above it below that). The lead's station count comes from the recorded run's pipeline data.
-import pipeline from "../../../../../../docs/assets/readme/pipeline.json";
-import type { PipelineData } from "../../pipeline-scene.ts";
+// top left from 60rem, above it below that).
 import EngineMachine from "../EngineMachine.astro";
-import { machineStations } from "../engine-machine.ts";
 import SectionHead from "./SectionHead.astro";
 ---
 
@@ -14,13 +11,12 @@ import SectionHead from "./SectionHead.astro";
     <SectionHead
       slot="head"
       class="aa-engine-head"
-      field={false}
       label="The engine, opened up"
       id="aa-engine-title"
       title="A small factory for business questions."
     >
-      {machineStations(pipeline as unknown as PipelineData).length} stations, from your files to a checked report. The AI writes words;
-      every number comes from the database.
+      Your sales files go in, and a checked report comes out: what fell, and who stopped buying. The AI writes words; every number
+      comes from your files.
     </SectionHead>
   </EngineMachine>
 </section>

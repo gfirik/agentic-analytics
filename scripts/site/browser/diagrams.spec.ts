@@ -108,13 +108,13 @@ test("pipeline stages: a stacked list without JS and under 40rem, no Play under 
   await expect(root.locator("[data-stages-play]")).toBeHidden();
   await root.getByRole("button", { name: "Verify", exact: true }).click();
   await expect(root.locator("#aa-stages-verify")).toBeVisible();
-  // DESIGN.md §4: reading text in a figure is at least note size (13px); labels and chips at least label size (12px).
+  // DESIGN.md §4: reading text in a figure is at least note size (13px); fact ids in their chips at least 12px.
   const small = await root.evaluate((el) =>
     [...el.querySelectorAll<HTMLElement>("*")]
       .filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))
       .map((e) => {
         const cs = getComputedStyle(e);
-        const label = cs.textTransform === "uppercase" || e.closest(".aa-chip") !== null;
+        const label = e.closest(".aa-chip") !== null;
         return { text: e.textContent?.trim().slice(0, 30), px: Number.parseFloat(cs.fontSize), min: label ? 12 : 13 };
       })
       .filter((x) => x.px < x.min),

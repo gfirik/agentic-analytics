@@ -2,15 +2,15 @@
    Light only: there is no dark theme, no theme control and no colour-scheme media query. */
 
 :root {
-  /* Colour: the app's and the report's: a pale green page, white panels, deep green ink, and the mint of the app's field
-     as the hero's glow. "Verified" is told by its check mark, not by its hue. */
+  /* Colour: the app's and the report's: a pale green page, white panels, deep green ink, and the app's mint field
+     behind the hero and under the engine machine. "Verified" is told by its check mark, not by its hue. */
   --aa-page: #f0f5ee;
-  --aa-grid: #dfe9de;
   --aa-raised: #ffffff;
   --aa-surface: #e4eee2;
   --aa-mark: #d3efd9;
-  --aa-glow: #a4e0b1; /* the hero's glow, the app's mint: mixed at 34% or less onto the page, never a surface */
-  --aa-glow-deep: #7fcf92; /* the glow's deeper light, low on the side toward the exhibit, away from text */
+  --aa-field: #a4e0b1; /* the app's mint field: the hero's panel and the plate the engine machine stands on */
+  --aa-accent: #0b5c43; /* the app's deep green: button hover, bars and marks */
+  --aa-down: #a8341b; /* what went down, as in the app's report; always with a word, a sign or an arrow */
   --aa-rule: #cfddd0;
   --aa-rule-strong: #7a968a;
   --aa-ink: #09352e;
@@ -20,17 +20,11 @@
   --aa-verified-wash: #e1f3e5;
   color-scheme: light;
 
-  /* Type */
-  --aa-font-display: "Source Serif 4 Variable", "Source Serif 4", "Source Serif 4 Fallback", Georgia, "Times New Roman", serif;
-  --aa-font-sans: "IBM Plex Sans", "IBM Plex Sans Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Type: one family, the app's and the report's (Onest). The mono face is for code only. */
+  --aa-font-sans: "Onest Variable", "Onest Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --aa-font-mono: "IBM Plex Mono", "IBM Plex Mono Fallback", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   --aa-text-display: clamp(2.5rem, 1.25rem + 3.4vw, 4.25rem); /* the 404's statement: 40px on phones to 68px (site v5) */
-  --aa-text-hero: clamp(
-    2.75rem,
-    0.9rem +
-    4.6vw,
-    5.25rem
-  ); /* the hero's two-voice headline: 44px on phones, 81px at 1440, 84px from 1500 (site v5 PR 1b) */
+  --aa-text-hero: clamp(2.75rem, 0.9rem + 4.6vw, 5.25rem); /* the hero's headline: 44px on phones, 81px at 1440, 84px from 1500 */
   --aa-text-h2: 2.25rem;
   --aa-text-h3: 1.125rem;
   --aa-text-lead: 1.1875rem;
@@ -38,9 +32,9 @@
   --aa-text-reading: 1.0625rem;
   --aa-text-small: 0.875rem;
   --aa-text-note: 0.8125rem;
-  --aa-text-label: 0.75rem;
+  --aa-text-label: 0.8125rem;
+  --aa-text-chip: 0.75rem; /* fact ids in running text */
   --aa-text-code: 0.8125rem; /* every code block and inline code, landing and docs alike (site v3) */
-  --aa-label-tracking: 0.08em;
   --aa-measure: 56ch; /* landing copy */
   --aa-measure-reading: 64ch; /* docs and Learn prose: 62–66ch */
 
@@ -58,11 +52,14 @@
   /* Layout */
   --aa-container: 90rem; /* 1440px: the landing frame, header and footer (site v4); docs keep their reading measure */
   --aa-gutter: 2rem; /* 32px outer gutters, 16px under 480px */
-  --aa-grid-size: 24px;
   --aa-margin-col: 16.25rem; /* docs margin column, ~260px */
   --aa-margin-gap: 2rem;
-  --aa-radius-chip: 2px;
-  --aa-radius: 4px;
+  /* Corners, as in the app: big panels, cards and boxes, small boxes in a line of text, and pills. */
+  --aa-radius-field: 28px;
+  --aa-radius-panel: 20px;
+  --aa-radius: 12px;
+  --aa-radius-small: 6px;
+  --aa-radius-chip: 99px;
 
   /* Motion */
   --aa-ease: cubic-bezier(0.2, 0, 0, 1);

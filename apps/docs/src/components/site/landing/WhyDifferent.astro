@@ -89,7 +89,7 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
 </section>
 
 <style>
-  /* §2: three proofs. Stacked under 52rem; from there three cells side by side across the band, their five parts on
+  /* §2: three proofs, each on its own white panel. Stacked under 52rem; from there side by side across the band, their five parts on
      rows shared across the cells (subgrid), so the example boxes line up and match in height (site v3, finding 13).
      Site v5: the wide row's three ruled rows beside the head are gone with the head column. */
   .aa-proofs {
@@ -98,39 +98,28 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
     padding: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    border-top: 1px solid var(--aa-rule);
+    gap: var(--aa-space-4);
   }
   .aa-proof {
     display: grid;
     gap: var(--aa-space-3);
-    padding: var(--aa-space-6) 0;
-  }
-  .aa-proof + .aa-proof {
-    border-top: 1px solid var(--aa-rule);
+    padding: var(--aa-space-5);
+    border-radius: var(--aa-radius-panel);
+    background: var(--aa-raised);
   }
   @media (min-width: 52rem) {
     .aa-proofs {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+      row-gap: 0;
     }
     .aa-proof {
       grid-row: span 5;
       grid-template-rows: subgrid;
-      padding: var(--aa-space-6) var(--aa-space-5);
-    }
-    .aa-proof:first-child {
-      padding-left: 0;
-    }
-    .aa-proof:last-child {
-      padding-right: 0;
-    }
-    .aa-proof + .aa-proof {
-      border-top: 0;
-      border-left: 1px solid var(--aa-rule);
     }
   }
   @media (min-width: 68.75rem) {
     .aa-proof {
-      padding-inline: var(--aa-space-6);
+      padding: var(--aa-space-6);
     }
   }
   .aa-proofs p:not(.aa-label) {
@@ -141,10 +130,9 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
     display: grid;
     align-content: start;
     gap: var(--aa-space-2);
-    padding: var(--aa-space-3);
-    border: 1px solid var(--aa-rule);
+    padding: var(--aa-space-4);
     border-radius: var(--aa-radius);
-    background: var(--aa-raised);
+    background: var(--aa-page);
   }
   .aa-proofs .aa-proof-ex > * {
     margin: 0;
@@ -170,7 +158,7 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
   .aa-proof-src {
     display: block;
     margin-top: var(--aa-space-1);
-    font: 400 var(--aa-text-label) / 1.4 var(--aa-font-mono);
+    font: 400 var(--aa-text-label) / 1.4 var(--aa-font-sans);
     color: var(--aa-ink-3);
   }
   .aa-proofs p.aa-proof-def {
@@ -179,10 +167,8 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
   }
   .aa-proof-code {
     margin: 0;
-    padding: var(--aa-space-3);
-    border: 1px solid var(--aa-rule);
-    border-radius: var(--aa-radius);
-    background: var(--aa-page);
+    padding: var(--aa-space-3) 0 0;
+    border-top: 1px solid var(--aa-rule);
     font-size: var(--aa-text-code);
     line-height: 1.6;
     white-space: pre-wrap;

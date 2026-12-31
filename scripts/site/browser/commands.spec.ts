@@ -97,7 +97,7 @@ test("a copy button copies exactly the command shown", async ({ browser }) => {
   const page = await context.newPage();
   await page.goto(LANDING, { waitUntil: "networkidle" });
   const hosts = page.locator("[data-copy-host]:has(pre), .aa-doors li");
-  expect(await hosts.count()).toBeGreaterThanOrEqual(7);
+  expect(await hosts.count()).toBeGreaterThanOrEqual(6);
   for (const host of await hosts.all()) {
     await host.scrollIntoViewIfNeeded();
     const block = host.locator("pre, code[data-copy]").first();

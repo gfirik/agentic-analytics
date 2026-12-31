@@ -57,8 +57,8 @@ test.describe("engine machine", () => {
       const shares = Number(getComputedStyle(track.closest("[data-machine]") as Element).getPropertyValue("--aa-engine-stops"));
       const top = track.getBoundingClientRect().top + scrollY - (Number.parseFloat(getComputedStyle(stage).top) || 0);
       const tour = (
-        JSON.parse(document.querySelector("[data-machine-data]")?.textContent ?? "{}") as { tour: { key: string; members: string[] }[] }
-      ).tour;
+        JSON.parse(document.querySelector("[data-machine-data]")?.textContent ?? "{}") as { scene: { pieces: { key: string }[] } }
+      ).scene.pieces;
       return {
         top,
         per: (track.offsetHeight - stage.offsetHeight) / shares,
@@ -72,7 +72,7 @@ test.describe("engine machine", () => {
   /** The page's scroll position that holds the camera at stop k (0 is the home view). */
   const atStop = (b: Band, k: number) => b.top + (k + 0.5) * b.per;
   /** The stop (1-based) that shows a piece. */
-  const stopOf = (b: Band, key: string) => b.tour.findIndex((t) => t.members.includes(key)) + 1;
+  const stopOf = (b: Band, key: string) => b.tour.findIndex((t) => t.key === key) + 1;
   /** The visible station labels' boxes, and every pair that overlaps. */
   const labelBoxes = (page: import("@playwright/test").Page) =>
     page.evaluate(() => {
@@ -150,16 +150,12 @@ test.describe("engine machine", () => {
     await expect(page.locator('[data-tag][aria-pressed="true"]')).toHaveCount(1);
     const card = page.locator("[data-card]");
     await expect(card.locator("[data-card-title]")).toHaveText(
-      (await page.locator('.aa-stations li[data-station="analysis"] .aa-station-title').textContent()) ?? "?",
+      ((await page.locator('[data-stop-card="analysis"] [data-t]').textContent()) ?? "?").trim(),
     );
     await expect(card.locator('a[href$="/learn/stages/analysis/"]')).toHaveCount(1);
     // The labels are buttons in station order, so the keyboard meets them in line order.
     const ids = await page.locator("[data-tag]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.id ?? ""));
-    expect(ids.slice(0, 11)).toEqual(
-      await page
-        .locator("ol.aa-stations > li[data-station]")
-        .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.station ?? "")),
-    );
+    expect(ids).toEqual(b.tour.map((t) => t.key));
 
     // Let the labels' colour and opacity transitions land first: on CI axe once measured the pressed label halfway
     // through its 150ms change and reported its contrast (main after #92).
@@ -205,12 +201,9 @@ test.describe("engine machine", () => {
     expect(await page.locator("#how").evaluate((e) => e.getBoundingClientRect().top)).toBeLessThan(900);
   });
 
-  test("a quicker tour: about seven stops, each scroll share the next, the camera moving and the stop's pieces pressed", async ({
-    page,
-  }) => {
+  test("the tour: six stops, each scroll share the next, the camera turning and the stop's piece pressed", async ({ page }) => {
     const b = await live(page, 1440, 900);
-    expect(b.stops).toBeGreaterThanOrEqual(6);
-    expect(b.stops).toBeLessThanOrEqual(7);
+    expect(b.stops).toBe(6);
     expect(b.tour.length).toBe(b.stops);
     const kicker = page.locator("[data-card-kicker]");
     const canvas = page.locator(".aa-engine-view canvas");
@@ -220,17 +213,26 @@ test.describe("engine machine", () => {
     for (let k = 1; k <= b.stops; k++) {
       await scrollToY(page, atStop(b, k));
       await expect(kicker).toHaveText(new RegExp(`^Stop ${k} of ${b.stops}( · |$)`));
-      const members = b.tour[k - 1]?.members ?? [];
-      await expect(page.locator('[data-tag][aria-pressed="true"]')).toHaveCount(members.length);
-      for (const m of members) await expect(page.locator(`[data-tag][data-id="${m}"]`)).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator('[data-tag][aria-pressed="true"]')).toHaveCount(1);
+      await expect(page.locator(`[data-tag][data-id="${b.tour[k - 1]?.key}"]`)).toHaveAttribute("aria-pressed", "true");
       await page.waitForTimeout(700);
       const shot = await canvas.screenshot();
       expect(shot.equals(last), `stop ${k} moved the camera`).toBe(false);
       last = shot;
     }
+    // Before the report, its two notes say what fell and who stopped buying, inside the screen and clear of the card.
+    const card = await page.locator("[data-card]").boundingBox();
+    for (const id of ["fell", "stopped"]) {
+      const note = page.locator(`[data-note][data-id="${id}"]`);
+      await expect(note).not.toHaveClass(/\bis-far\b/);
+      const r = await note.boundingBox();
+      expect((r?.x ?? 0) + (r?.width ?? 9999), id).toBeLessThanOrEqual(card?.x ?? 0);
+    }
     // A label pressed in the tour scrolls the page to its stop (waiting for the smooth scroll to land, not reading once).
-    await scrollToY(page, atStop(b, 1));
-    await expect(kicker).toHaveText(new RegExp(`^Stop 1 of ${b.stops}`));
+    const k = stopOf(b, "analysis");
+    await scrollToY(page, atStop(b, k));
+    await expect(kicker).toHaveText(new RegExp(`^Stop ${k} of ${b.stops}`));
+    await page.waitForTimeout(1200);
     await page.locator('[data-tag][data-id="ingest"]').click();
     await expect(kicker).toHaveText(new RegExp(`^Stop ${stopOf(b, "ingest")} of ${b.stops}`), { timeout: 10_000 });
   });
@@ -247,9 +249,7 @@ test.describe("engine machine", () => {
       // Waited for, not read once: the labels are placed on a drawn frame and fade over 200ms, so a read right after the
       // first frame can still see the previous layout.
       await expect.poll(async () => (await labelBoxes(page)).overlaps, { message: `${w}×${h} home overlaps`, timeout: 10_000 }).toEqual([]);
-      await expect
-        .poll(async () => (await labelBoxes(page)).ids.length, { message: `${w}×${h} home labels`, timeout: 10_000 })
-        .toBeGreaterThanOrEqual(8);
+      await expect.poll(async () => (await labelBoxes(page)).ids.length, { message: `${w}×${h} home labels`, timeout: 10_000 }).toBe(6);
       const home = await labelBoxes(page);
       expect(home.overlaps, `${w}×${h} home`).toEqual([]);
       for (const k of [1, stopOf(b, "verify")]) {
@@ -291,12 +291,12 @@ test.describe("engine machine", () => {
     await page.waitForTimeout(1000);
 
     // A click on a station (just under its label) enters explore with that station's panel open.
-    const want = (await page.locator('.aa-stations li[data-station="analysis"] .aa-station-title').textContent()) ?? "?";
+    const want = ((await page.locator('[data-stop-card="analysis"] [data-t]').textContent()) ?? "?").trim();
     const box = await page.locator('[data-tag][data-id="analysis"]').boundingBox();
     if (!box) throw new Error("no label");
     for (let dy = 20; dy <= 200; dy += 15) {
       await page.mouse.click(box.x + box.width / 2, box.y + box.height + dy);
-      if ((await title.textContent()) === want) break;
+      if ((await root.getAttribute("data-view")) === "explore") break;
     }
     await expect(root).toHaveAttribute("data-view", "explore");
     await expect(title).toHaveText(want);
@@ -306,8 +306,9 @@ test.describe("engine machine", () => {
     expect(await canvas.evaluate((c) => (c as HTMLElement).style.touchAction)).toBe("none");
     // The wheel zooms the machine and the page stays where it is.
     const y1 = await page.evaluate(() => scrollY);
-    const before = await canvas.screenshot();
     await page.mouse.move(500, 500);
+    await page.waitForTimeout(600);
+    const before = await canvas.screenshot();
     await page.mouse.wheel(0, -300);
     await page.waitForTimeout(800);
     expect(await page.evaluate(() => scrollY)).toBe(y1);
@@ -426,7 +427,9 @@ test.describe("engine machine", () => {
     await ctx.close();
   });
 
-  test("the canvas draws the tokens: the page unshifted by colour management, green only on the verifier's gate", async ({ page }) => {
+  test("the canvas draws the tokens: the page unshifted by colour management, the verified green only on the verifier's gate", async ({
+    page,
+  }) => {
     await page.addInitScript(device, [8, 8]);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(LANDING);
@@ -460,6 +463,15 @@ test.describe("engine machine", () => {
     await expect(page.locator(".aa-engine-still img")).toBeVisible();
     await expect(page.locator("ol.aa-stations > li[data-station]")).toHaveCount(11);
     await expect(page.locator("[data-tag]").first()).toBeHidden();
+    // The story in pictures: one per stop, with its words.
+    const chapters = page.locator(".aa-engine-story > li");
+    await expect(chapters).toHaveCount(6);
+    for (const li of await chapters.all()) {
+      await li.scrollIntoViewIfNeeded();
+      await expect(li.locator("img")).toBeVisible();
+      await expect.poll(() => li.locator("img").evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+      await expect(li.locator("[data-t]")).toHaveText(/./);
+    }
     // No modes without the live view: no Explore button, no hint.
     await expect(page.locator("[data-explore]")).toBeHidden();
     await page.waitForTimeout(2500);
@@ -504,16 +516,14 @@ test.describe("engine machine", () => {
       await scrollToY(page, atStop(b, stopOf(b, "analysis")));
       await page.waitForTimeout(1200);
       await expect(page.locator('[data-tag][data-id="analysis"]')).toHaveAttribute("aria-pressed", "true");
-      // A tap on another station (under its label, which sits above it) selects that one: its label and its card.
-      const box = await page.locator('[data-tag][data-id="index"]').boundingBox();
-      if (!box) throw new Error("no label");
-      for (let dy = 20; dy <= 160; dy += 15) {
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height + dy);
-        if ((await page.locator('[data-tag][data-id="index"]').getAttribute("aria-pressed")) === "true") break;
-      }
-      await expect(page.locator('[data-tag][data-id="index"]')).toHaveAttribute("aria-pressed", "true");
+      // A tap on another station selects that one: its label and its card. (A phone labels only the stop's own piece, so
+      // the tap goes to the view's left edge, where the board on the arch before it shows.)
+      const box = await page.locator(".aa-engine-view canvas").boundingBox();
+      if (!box) throw new Error("no canvas");
+      await page.mouse.click(box.x + box.width * 0.04, box.y + box.height * 0.33);
+      await expect(page.locator('[data-tag][data-id="ingest"]')).toHaveAttribute("aria-pressed", "true");
       await expect(page.locator("[data-card-title]")).toHaveText(
-        (await page.locator('.aa-stations li[data-station="index"] .aa-station-title').textContent()) ?? "?",
+        ((await page.locator('[data-stop-card="ingest"] [data-t]').textContent()) ?? "?").trim(),
       );
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(over, `${width}`).toBeLessThanOrEqual(0);

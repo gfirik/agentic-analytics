@@ -4,6 +4,7 @@
 // Nothing here computes or types a figure: every number shown is a stored value with its fact id, or a count the run
 // recorded.
 import type { PipelineData } from "../pipeline-scene.ts";
+import type { PieceKind, SceneInput } from "./machine-scene.ts";
 import type { StageFact, StageRow } from "./pipeline-stages.ts";
 
 /** The Learn stage pages a station's sheet links to (apps/docs/src/content/docs/learn/stages/<slug>.mdx). */
@@ -21,8 +22,6 @@ export const LEARN_STAGES = [
 ] as const;
 export type LearnStage = (typeof LEARN_STAGES)[number];
 
-/** How a station is drawn (machine-scene.ts). */
-export type MachineKind = "doors" | "code" | "model" | "analysis" | "verify" | "render";
 export type ModelRole = "planner" | "extractor" | "judge";
 
 export type StationKey =
@@ -63,13 +62,10 @@ interface Info {
   readonly simple: string;
   /** What it does, in one plain sentence, then one more. */
   readonly plain: readonly [string, string];
-  readonly kind: MachineKind;
-  /** The model roles it calls (drawn as dashed cables to the model room); none means plain code. */
+  /** The model roles it calls; none means plain code. */
   readonly calls: readonly ModelRole[];
   /** Its Learn stage pages, the first one the main link. */
   readonly learn: readonly [LearnStage, ...LearnStage[]];
-  /** Drawn on a spur off the line (optional stations). */
-  readonly spur?: true;
 }
 
 /** Each station's wording, drawing and Learn pages, in one place. Wording only: no figures. */
@@ -79,9 +75,8 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
     simple: "Your files go in",
     plain: [
       "Where you hand over your files.",
-      "A terminal command, an HTTP API, an MCP server for AI assistants and a Telegram bot: whichever you use, the same job starts.",
+      "The app's own page, a terminal command, an HTTP API, an MCP server for AI assistants and a Telegram bot: whichever you use, the same job starts.",
     ],
-    kind: "doors",
     calls: [],
     learn: ["ingestion"],
   },
@@ -92,7 +87,6 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
       "Opens every file and finds the real tables in it.",
       "Titles, totals and several tables on one sheet are told apart; documents and emails are cut into sections. Every row remembers its file and row number.",
     ],
-    kind: "code",
     calls: [],
     learn: ["ingestion"],
   },
@@ -103,7 +97,6 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
       "Works out what each column means.",
       "Dates, money and its currency, customers; it flags problems such as duplicates or refunds, and screens cell text for instructions aimed at a model.",
     ],
-    kind: "code",
     calls: [],
     learn: ["ingestion", "security"],
   },
@@ -112,9 +105,8 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
     simple: "Agree what to measure",
     plain: [
       "Decides what to measure, and lets you approve it.",
-      "A model proposes each definition; code checks every column it names and compiles it to SQL, and you confirm or edit it before anything is measured.",
+      "A model proposes each definition, or plain rules do when no model is connected; code checks every column it names and compiles it to SQL, and the app asks you when a file can be read more than one way.",
     ],
-    kind: "model",
     calls: ["planner"],
     learn: ["metric-layer"],
   },
@@ -125,7 +117,6 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
       "Every number is made here, by the database, not by a model.",
       "SQL computes each figure, tests a change against its own noise and splits it by who caused it. Each number is stored as a fact with an id, its query and the rows it read.",
     ],
-    kind: "analysis",
     calls: [],
     learn: ["analysis"],
   },
@@ -136,7 +127,6 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
       "Makes your documents and emails searchable.",
       "Passages keep their exact source text, page and position. Text addressed to a model is screened and locked away first.",
     ],
-    kind: "code",
     calls: [],
     learn: ["retrieval", "security"],
   },
@@ -147,10 +137,8 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
       "Optional: outside context, such as an industry benchmark.",
       "Before any search leaves your computer, customer names and amounts are removed from it; fetched pages are read only by the quarantined extractor.",
     ],
-    kind: "code",
     calls: [],
     learn: ["web-lane", "security"],
-    spur: true,
   },
   explain: {
     name: "Explain",
@@ -159,7 +147,6 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
       "A model looks for why things changed.",
       "It sees the list of facts with their ids, never the raw data, and works through a few fixed tools. It writes {{N…}} placeholders, never a number.",
     ],
-    kind: "model",
     calls: ["planner", "extractor"],
     learn: ["planner", "security"],
   },
@@ -170,7 +157,6 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
       "A model suggests what to do next.",
       "What each action could be worth is a range computed by code, with the metric and the date that will show whether it worked.",
     ],
-    kind: "model",
     calls: ["planner"],
     learn: ["planner"],
   },
@@ -181,7 +167,6 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
       "Nothing reaches you until it passes.",
       "Its checks recompute every number from its SQL, find every quote in its file and drop or reword any claim they can't prove. A small judge model only confirms that a quote supports its claim.",
     ],
-    kind: "verify",
     calls: ["judge"],
     learn: ["verifier"],
   },
@@ -192,7 +177,6 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
       "Builds the final report.",
       "Each placeholder is filled with its checked fact; in the report, any number opens how it was computed.",
     ],
-    kind: "render",
     calls: [],
     learn: ["report"],
   },
@@ -203,7 +187,6 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
       "One DuckDB file per job, where every station saves its work.",
       "Tables, facts, document passages, claims and checks live in it, and each stage is checkpointed there, so a job that stops resumes where it was.",
     ],
-    kind: "code",
     calls: [],
     learn: ["report"],
   },
@@ -214,7 +197,6 @@ export const STATION_INFO: Readonly<Record<StationKey | SideKey, Info>> = {
       "Where the models work, each with one narrow job, behind glass.",
       "The planner drafts definitions, causes and actions; the extractor alone reads untrusted text; the judge checks quotes. They run on free endpoints or your own machine.",
     ],
-    kind: "model",
     calls: [],
     learn: ["models", "security"],
   },
@@ -335,69 +317,146 @@ export function sidePieces(run: PipelineData): Station[] {
   return (["vault", "models"] as const).map((key) => ({ key, n: "", stages: [], info: STATION_INFO[key], run: runRows(key, run) }));
 }
 
-/** One stop of the scroll tour: one piece, or a few neighbouring pieces seen together. */
+/**
+ * One stop of the scroll tour: one piece of the drawing (machine-scene.ts), named and explained the way a shop owner
+ * would say it. Wording only: no figures.
+ */
 export interface TourStop {
-  /** The stop's id (its first piece's key). */
-  readonly key: string;
-  /** What the stop shows, in plain words (a single piece's stop uses the piece's own name). */
+  /** The piece's id: the key of its first station. */
+  readonly key: StationKey;
+  readonly kind: PieceKind;
+  /** The label on the drawing: two or three words. */
+  readonly short: string;
   readonly title: string;
-  /** The pieces it shows and highlights, in line order (station and side-piece keys). */
+  readonly text: string;
+  /** The Learn page that explains it. */
+  readonly learn: LearnStage;
+  /** The engine's stations this piece stands for (the list below the drawing tells each one). */
   readonly members: readonly (StationKey | SideKey)[];
 }
 
-/**
- * The tour's groups (site v5, the maintainer's "quicker tour"): files in, read and understand, the database file,
- * calculate, explain and decide (with the model room), verify, report. Neighbouring stations share a stop, so the
- * camera makes seven moves instead of thirteen; every piece is still on one stop. Wording only: no figures.
- */
-const TOUR_GROUPS: readonly { readonly title: string; readonly members: readonly (StationKey | SideKey)[] }[] = [
-  { title: "Your files go in", members: ["doors"] },
-  { title: "Read and understand the files", members: ["ingest", "profile"] },
-  { title: "Everything is saved in one database file", members: ["vault"] },
-  { title: "Agree what to measure, then calculate it", members: ["metrics", "analysis"] },
-  { title: "Find out why, and suggest what to do", members: ["index", "web", "explain", "decide", "models"] },
-  { title: "Check everything", members: ["verify"] },
-  { title: "Write the report", members: ["render"] },
+const TOUR: readonly TourStop[] = [
+  {
+    key: "doors",
+    kind: "files",
+    short: "Your sales files",
+    title: "Your sales files go in",
+    text: "Excel or CSV, one file or a whole folder, just as your shop or accounting program saved them.",
+    learn: "ingestion",
+    members: ["doors"],
+  },
+  {
+    key: "ingest",
+    kind: "read",
+    short: "Read",
+    title: "It finds the dates, money, customers and products",
+    text: "If a file can be read in more than one way, it asks you a short question first.",
+    learn: "ingestion",
+    members: ["ingest", "profile"],
+  },
+  {
+    key: "analysis",
+    kind: "count",
+    short: "Work out",
+    title: "It works out what changed",
+    text: "Sales month by month, then by customer and by product. Every number comes from your files, never from an AI.",
+    learn: "analysis",
+    members: ["metrics", "analysis", "vault"],
+  },
+  {
+    key: "explain",
+    kind: "reasons",
+    short: "Reasons, optional",
+    title: "It can also look for reasons",
+    text: "Connect an AI model and it reads your letters and papers for the reason, and suggests what to do. Without one, the line runs straight past this booth.",
+    learn: "planner",
+    members: ["index", "web", "explain", "decide", "models"],
+  },
+  {
+    key: "verify",
+    kind: "check",
+    short: "Check",
+    title: "Every number is worked out twice",
+    text: "Each light is one check. A dark one caught something that did not hold up, so it was left out, and your report says so.",
+    learn: "verifier",
+    members: ["verify"],
+  },
+  {
+    key: "render",
+    kind: "report",
+    short: "Your report",
+    title: "Your report comes out",
+    text: "It shows what fell, by how much, and who stopped buying. Press any number to see where it came from.",
+    learn: "report",
+    members: ["render"],
+  },
 ];
 
-/**
- * The scroll tour's stops after the home view: the groups above, keeping only the pieces this run has (a station
- * the run never reached is not drawn), and any piece the groups miss as a stop of its own, so every piece is on
- * exactly one stop.
- */
+/** The tour's stops after the home view, each keeping only the stations this run has. */
 export function tourStops(stations: readonly Station[]): TourStop[] {
   const present = new Set<string>([...stations.map((s) => s.key), "vault", "models"]);
-  const out: TourStop[] = [];
-  for (const g of TOUR_GROUPS) {
-    const members = g.members.filter((k) => present.has(k));
-    const first = members[0];
-    if (!first) continue;
-    const title = members.length === 1 ? STATION_INFO[first].simple : g.title;
-    out.push({ key: first, title, members });
-  }
-  const seen = new Set(out.flatMap((s) => s.members));
-  for (const s of stations) if (!seen.has(s.key)) out.push({ key: s.key, title: s.info.simple, members: [s.key] });
-  return out;
+  return TOUR.map((t) => ({ ...t, members: t.members.filter((k) => present.has(k)) })).filter((t) => t.members.length > 0);
 }
 
-/** What the 3D scene draws (machine-scene.ts SceneInput): each station's kind and model calls, and the verifier's checks with what each failed. */
-export function sceneInput(run: PipelineData) {
+/** A stored figure of the run (report.json `facts`). */
+export interface RunFact {
+  readonly id: string;
+  readonly label: string;
+  readonly value: number;
+}
+
+/**
+ * What the report at the end of the line shows, from the run's own facts: sales for each month up to the month that
+ * changed, and customers before and after it. The one who stopped buying comes last; the largest others come first.
+ */
+export function reportPicture(run: PipelineData, facts: readonly RunFact[]) {
+  const { period, fromPeriod } = run.change;
+  const metric = run.metric.id;
+  const month = new RegExp(`^${metric}_(\\d{4}-\\d{2})$`);
+  const months = facts
+    .flatMap((f) => {
+      const at = month.exec(f.label)?.[1];
+      return at && at <= period ? [{ at, id: f.id, value: f.value }] : [];
+    })
+    .sort((a, b) => a.at.localeCompare(b.at));
+  const customer = new RegExp(`^${metric}\\[customer=(.+)\\]_(\\d{4}-\\d{2})$`);
+  const by = new Map<string, { name: string; before?: number; after?: number }>();
+  for (const f of facts) {
+    const m = customer.exec(f.label);
+    if (!m?.[1] || (m[2] !== period && m[2] !== fromPeriod)) continue;
+    const c = by.get(m[1]) ?? { name: m[1] };
+    c[m[2] === period ? "after" : "before"] = f.value;
+    by.set(m[1], c);
+  }
+  const both = [...by.values()].flatMap((c) =>
+    c.before !== undefined && c.after !== undefined && c.before > 0 ? [{ name: c.name, before: c.before, after: c.after }] : [],
+  );
+  const stopped = both.filter((c) => c.after === 0).sort((a, b) => b.before - a.before)[0];
+  const others = both
+    .filter((c) => c.after > 0)
+    .sort((a, b) => b.before - a.before)
+    .slice(0, 2);
+  return { months, customers: stopped ? [...others, stopped] : others, stopped };
+}
+
+/** What the 3D scene draws (machine-scene.ts SceneInput): the tour's pieces, the verifier's checks with what each failed, and the report's own figures. */
+export function sceneInput(run: PipelineData, facts: readonly RunFact[]): SceneInput {
+  const report = reportPicture(run, facts);
   return {
-    stations: machineStations(run).map((s) => ({
-      key: s.key,
-      kind: s.info.kind,
-      calls: [...s.info.calls],
-      ...(s.info.spur ? { spur: true } : {}),
-    })),
+    pieces: tourStops(machineStations(run)).map((t) => ({ key: t.key, kind: t.kind })),
     checks: run.checks.map((c) => ({ check: c.check, failed: c.failed })),
+    report: { months: report.months.map((m) => m.value), customers: report.customers.map(({ before, after }) => ({ before, after })) },
   };
 }
 
 /**
  * The still frames' sizes in pixels (scripts/site-assets.ts renders them; the page gives the same width and height): the
- * live section's home view in the stage beside its card (desktop) and on a phone's view.
+ * live section's home view in the stage beside its card (desktop) and on a phone's view, and one picture per tour stop.
  */
-export const STILLS = { wide: [1600, 1160], tall: [720, 840] } as const satisfies Record<string, readonly [number, number]>;
+export const STILLS = { wide: [1600, 1160], tall: [720, 840], stop: [800, 600] } as const satisfies Record<
+  string,
+  readonly [number, number]
+>;
 
 /** The Learn page of a stage, under the site's base. */
 export const learnPath = (slug: LearnStage) => `learn/stages/${slug}/`;

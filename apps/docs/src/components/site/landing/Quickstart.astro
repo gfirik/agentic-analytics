@@ -41,7 +41,7 @@ const doors = [
 <section id="quickstart" class="aa-sheet" data-reveal aria-labelledby="aa-quick-title">
   <div class="aa-cell aa-band aa-quick-row">
     <SectionHead n={4} label="Quickstart" id="aa-quick-title" title="Download it, open it, add your files.">
-      No account and no AI model needed. See <a href={withBase("start/which-files/")}>which files work</a>.
+      No account and no AI model needed; see <a href={withBase("start/which-files/")}>which files work</a>.
     </SectionHead>
     <ol class="aa-steps">
       <li class="aa-step">
@@ -71,7 +71,7 @@ const doors = [
       <div class="aa-code" data-copy-host>
         <pre tabindex="0" aria-label="Install from source"><code>git clone {GITHUB_URL}
 cd agentic-analytics && bun install
-bun run aa analyze examples/coffee-roaster --numbers-only --yes --open</code></pre>
+bun aa analyze examples/coffee-roaster --numbers-only --open</code></pre>
       </div>
       <p class="aa-small">Node 22 and Bun. <code data-copy>docker compose up</code> · the same page on <code data-copy>http://127.0.0.1:8080</code></p>
     </div>
@@ -98,10 +98,12 @@ bun run aa analyze examples/coffee-roaster --numbers-only --yes --open</code></p
   /* §4: a full-width band (site v5). The head across the top, the three steps side by side under it (from 56rem), then
      the developer's install and the four doors side by side (from 80rem). Stacked: head, steps, install, doors. */
   .aa-quick-row {
+    row-gap: var(--aa-space-4);
     grid-template-areas: "head" "steps" "bins" "doors";
   }
   .aa-quick-row > :global(.aa-cell-head) {
     grid-area: head;
+    margin-bottom: var(--aa-space-6);
   }
   .aa-steps {
     grid-area: steps;
@@ -110,34 +112,36 @@ bun run aa analyze examples/coffee-roaster --numbers-only --yes --open</code></p
     padding: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    border-top: 1px solid var(--aa-rule);
+    gap: var(--aa-space-4);
   }
   .aa-step {
     display: grid;
     align-content: start;
     gap: var(--aa-space-3);
-    padding: var(--aa-space-6) 0;
-  }
-  .aa-step + .aa-step {
-    border-top: 1px solid var(--aa-rule);
+    padding: var(--aa-space-5);
+    border-radius: var(--aa-radius-panel);
+    background: var(--aa-raised);
   }
   /* From 56rem the three steps stand side by side. */
   @media (min-width: 56rem) {
     .aa-steps {
       grid-template-columns: repeat(3, minmax(0, 1fr));
-      column-gap: var(--aa-space-8);
     }
-    .aa-step + .aa-step {
-      border-top: 0;
+    .aa-step {
+      padding: var(--aa-space-6);
     }
+  }
+  .aa-doors li:last-child,
+  .aa-binaries li:last-child {
+    border-bottom: 0;
   }
   /* From 80rem the developer's install and the doors share the row under the steps; below that they stack. */
   @media (min-width: 80rem) {
     /* Two classes: these override the page's band grid (index.astro, a global rule later in the CSS). */
     .aa-band.aa-quick-row {
-      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+      grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
       grid-template-areas: "head head" "steps steps" "bins doors";
-      column-gap: var(--aa-space-8);
+      column-gap: var(--aa-space-4);
     }
   }
   /* Commands are one line each; the block scrolls where the column is narrower than the command (site.css). */
@@ -156,13 +160,16 @@ bun run aa analyze examples/coffee-roaster --numbers-only --yes --open</code></p
     align-content: start;
     gap: var(--aa-space-3);
     min-width: 0;
+    padding: var(--aa-space-5);
+    border-radius: var(--aa-radius-panel);
+    background: var(--aa-raised);
   }
   .aa-binaries {
     list-style: none;
     margin: 0;
     padding: 0;
     font-size: var(--aa-text-small);
-    border-top: 1px solid var(--aa-rule-strong);
+    border-top: 1px solid var(--aa-rule);
   }
   .aa-binaries li {
     padding: var(--aa-space-1) 0;
@@ -172,7 +179,7 @@ bun run aa analyze examples/coffee-roaster --numbers-only --yes --open</code></p
     list-style: none;
     margin: 0;
     padding: 0;
-    border-top: 1px solid var(--aa-rule-strong);
+    border-top: 1px solid var(--aa-rule);
   }
   .aa-doors li {
     display: grid;

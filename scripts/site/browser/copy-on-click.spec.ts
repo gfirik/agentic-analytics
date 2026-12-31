@@ -6,7 +6,7 @@ import { BASE, LANDING } from "./helpers.ts";
 test.describe("copy on click (site v5 PR 3)", () => {
   const HERO = "git clone https://github.com/gfirik/agentic-analytics\ncd agentic-analytics && bun install";
   const DEV_INSTALL =
-    "git clone https://github.com/gfirik/agentic-analytics\ncd agentic-analytics && bun install\nbun run aa analyze examples/coffee-roaster --numbers-only --yes --open";
+    "git clone https://github.com/gfirik/agentic-analytics\ncd agentic-analytics && bun install\nbun aa analyze examples/coffee-roaster --numbers-only --open";
   const HTTP_API =
     "curl -F 'files[]=@examples/coffee-roaster/sales-2026.xlsx' -F 'files[]=@examples/coffee-roaster/email-0412.eml' -F 'options={\"currency\":\"USD\"}' http://127.0.0.1:8080/v1/jobs\n" +
     "curl -N http://127.0.0.1:8080/v1/jobs/<job_id>/events      # live progress (SSE)\n" +

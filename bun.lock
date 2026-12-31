@@ -66,9 +66,8 @@
         "@agentic-analytics/web": "workspace:*",
         "@astrojs/react": "^4.4.2",
         "@astrojs/starlight": "^0.36.3",
-        "@fontsource-variable/source-serif-4": "^5.3.1",
+        "@fontsource-variable/onest": "6.0.2",
         "@fontsource/ibm-plex-mono": "^5.3.0",
-        "@fontsource/ibm-plex-sans": "^5.3.0",
         "@modelcontextprotocol/sdk": "^1.32.1",
         "astro": "^5.18.2",
         "mermaid": "^12.2.0",
@@ -665,11 +664,7 @@
 
     "@fontsource-variable/onest": ["@fontsource-variable/onest@6.0.2", "", {}, "sha512-Nd8rXBzMcf6UeK+E5qDEqp+bFKdRtOkG7LTANnBTfZk+v+9/E22Wa40QWSOp8EwEyX3s12qZRwJ4DsBopnEQSA=="],
 
-    "@fontsource-variable/source-serif-4": ["@fontsource-variable/source-serif-4@5.3.1", "", {}, "sha512-4Rtay22SC4lMvw11r/+9kxANB6P3M0X8s1NudBC2v0J1KU2y3DcMoNcT3lBoZ/CqLirzf+StlO6UlJilyrvaUg=="],
-
     "@fontsource/ibm-plex-mono": ["@fontsource/ibm-plex-mono@5.3.0", "", {}, "sha512-eTgnZjZEGk1QtD3ZstF+Vclo2HLAni8YMy34/DxllwZvyz1lR/1RF/xTiAquOBO7MvqBx8D2Ig2WCPMVfdZu7Q=="],
-
-    "@fontsource/ibm-plex-sans": ["@fontsource/ibm-plex-sans@5.3.0", "", {}, "sha512-CbE4CbbEEZJX860XyUiRpsksXIQR8Rp2XDva2VO53NJox9tVNtusrysd2x5YkUEY3ErQ66W1IiiQL8/wihhw5w=="],
 
     "@grammyjs/types": ["@grammyjs/types@5.0.0", "", {}, "sha512-iq1Qrq1iPKkB8yAa0qSuIURMZOCuqTY5pWy5gHpCeL1oQ+GPadGhw/cDTVE8waJwuCzacUzuIjRv1sESvk7u7A=="],
 

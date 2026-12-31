@@ -21,6 +21,7 @@ import type { PipelineData } from "../../apps/docs/src/components/pipeline-scene
 import {
   LEARN_STAGES,
   machineStations,
+  reportPicture,
   STATION_INFO,
   STATION_OF_STAGE,
   sceneInput,
@@ -228,7 +229,7 @@ describe("landing markup", () => {
     for (const [f, known] of [
       ["pages/index.astro", "<Hero />"],
       ["components/site/landing/Hero.astro", "you can audit."],
-      ["components/site/landing/EngineBand.astro", "stations, from your files"],
+      ["components/site/landing/EngineBand.astro", "Your sales files go in"],
       ["components/site/landing/HowItWorks.astro", "from one recorded run."],
       ["components/site/landing/WhyDifferent.astro", "The AI never does the maths"],
       ["components/site/landing/Results.astro", "How quality is measured"],
@@ -401,6 +402,11 @@ describe("hero proof chips (site v5 PR 1b)", () => {
 
 describe("engine machine (the same run as the pipeline stages and the exhibit)", () => {
   const ROOT = join(import.meta.dirname, "..", "..");
+  const facts = (
+    JSON.parse(readFileSync(join(ROOT, "apps/docs/src/data/coffee.json"), "utf8")) as {
+      report: { facts: { id: string; label: string; value: number }[] };
+    }
+  ).report.facts;
   const pipeline = JSON.parse(readFileSync(join(ROOT, "docs/assets/readme/pipeline.json"), "utf8")) as PipelineData;
 
   it("its stations are the run's stages, in the run's order, grouped by the one mapping, after the doors", () => {
@@ -411,22 +417,34 @@ describe("engine machine (the same run as the pipeline stages and the exhibit)",
     expect(stations.flatMap((s) => s.stages)).toEqual(pipeline.stages.filter((st) => st in STATION_OF_STAGE));
     expect(pipeline.stages.every((st) => st in STATION_OF_STAGE)).toBe(true);
     for (const s of stations.slice(1)) for (const st of s.stages) expect(STATION_OF_STAGE[st]).toBe(s.key);
-    // The scene draws the same stations, in the same order, and one gate light per check the verifier ran.
-    const scene = sceneInput(pipeline);
-    expect(scene.stations.map((s) => s.key)).toEqual(stations.map((s) => s.key));
+    // The scene draws the tour's pieces, in the same order, and one gate light per check the verifier ran.
+    const scene = sceneInput(pipeline, facts);
+    expect(scene.pieces.map((p) => p.key)).toEqual(tourStops(stations).map((s) => s.key));
+    expect(scene.pieces.map((p) => p.kind)).toEqual(["files", "read", "count", "reasons", "check", "report"]);
     expect(scene.checks).toEqual(pipeline.checks.map((c) => ({ check: c.check, failed: c.failed })));
-    // The scroll tour (site v5): about seven stops of neighbouring pieces, which together show every station and
-    // both side pieces exactly once, the stations in line order.
+    // The scroll tour (site v5): six stops, one per drawn piece, which together stand for every station and both
+    // side pieces exactly once, the stations in line order.
     const tour = tourStops(stations);
-    expect(tour.length).toBeGreaterThanOrEqual(6);
-    expect(tour.length).toBeLessThanOrEqual(7);
+    expect(tour).toHaveLength(6);
     const members = tour.flatMap((s) => s.members);
     expect([...members].sort()).toEqual([...stations.map((s) => s.key), "vault", "models"].sort());
     const onLine = members.filter((k) => k !== "vault" && k !== "models");
     expect(onLine).toEqual(stations.map((s) => s.key));
     expect(tour[0]?.members).toEqual(["doors"]);
     expect(tour.at(-1)?.members).toEqual(["render"]);
-    for (const s of tour) expect(s.title).not.toMatch(/\d/);
+    for (const s of tour) expect([s.short, s.title, s.text].join(" ")).not.toMatch(/\d/);
+  });
+
+  it("the report at the end of the line shows the run's own months and customers: the month that fell, the one who stopped", () => {
+    const picture = reportPicture(pipeline, facts);
+    // The example's sales sheet, added up by hand: January to April, and the hotel's standing order in March.
+    expect(picture.months.map((m) => Number(m.value.toFixed(2)))).toEqual([41_200, 42_900, 44_100, 36_200]);
+    expect(picture.months.at(-1)?.at).toBe(pipeline.change.period);
+    expect(picture.stopped).toEqual({ name: "Hotel Group LLC", before: 8_500, after: 0 });
+    expect(picture.customers.at(-1)).toEqual(picture.stopped);
+    const drawn = sceneInput(pipeline, facts).report;
+    expect(drawn.months).toEqual(picture.months.map((m) => m.value));
+    expect(drawn.customers.at(-1)).toEqual({ before: 8_500, after: 0 });
   });
 
   it("each station's sheet links to Learn stage pages that exist, and every Learn stage page is linked", () => {
@@ -460,7 +478,7 @@ describe("engine machine (the same run as the pipeline stages and the exhibit)",
     const tokens = Object.fromEntries(
       Object.entries(TONES).map(([k, v]) => [k, new RegExp(`${v}:\\s*(#[0-9a-f]{6});`).exec(css)?.[1] ?? ""]),
     ) as unknown as Tokens;
-    const built = buildMachine(sceneInput(pipeline), tokens);
+    const built = buildMachine(sceneInput(pipeline, facts), tokens);
     const lights: { check: string; pass: boolean; hex: string }[] = [];
     built.scene.traverse((o) => {
       if (typeof o.userData.check === "string") {

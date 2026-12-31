@@ -1,6 +1,6 @@
 // The hero exhibit (apps/docs/DESIGN.md §5, §6): the verification replays once, the walkthrough pins and steps at
 // desktop sizes and is a tap list on phones, figures open margin notes, reduced motion is static, and the hero's
-// proof chips, type and glow hold.
+// proof chips, type and field hold.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -139,7 +139,8 @@ test("hero: at 1440 the exhibit pins and each scroll step opens the next figure'
   ]);
   expect(engineTop).toBeLessThan(900);
   expect(Math.abs(engineTop - rowBottom), "the band starts where the hero ends").toBeLessThanOrEqual(2);
-  expect(engineTop - captionBottom, "no large empty block under the hero").toBeLessThan(160);
+  // The strip under the caption is the mint field's own foot (the row is a whole screen tall, its content centred).
+  expect(engineTop - captionBottom, "no large empty block under the hero").toBeLessThan(200);
 });
 
 test("hero: on laptop screens the whole hero still pins and steps (1280×720, 1366×768, 1536×730); under 680px of height it is the tap list", async ({
@@ -451,7 +452,7 @@ test("hero proof chips: every figure is the generated data's, cross-checked agai
   await expect(page.locator(".aa-strip")).toContainText(`real public data: ${expected.real?.figure} checks`);
 });
 
-test("hero type and spacing at 390 and 360: the eyebrow on one line, each headline voice on one line, a full gap above the exhibit", async ({
+test("hero type and spacing at 390 and 360: the eyebrow on one line, each headline line on one line, a full gap above the exhibit", async ({
   browser,
 }) => {
   for (const width of [390, 360]) {
@@ -464,12 +465,12 @@ test("hero type and spacing at 390 and 360: the eyebrow on one line, each headli
         const lh = Number.parseFloat(getComputedStyle(el).lineHeight) || Number.parseFloat(getComputedStyle(el).fontSize) * 1.2;
         return Math.round(el.getBoundingClientRect().height / lh);
       };
-      return { eyebrow: one(".aa-hero-eyebrow"), sans: one(".aa-hero-title-sans"), serif: one(".aa-hero-title-serif") };
+      return { eyebrow: one(".aa-hero-eyebrow"), first: one(".aa-hero-title-one"), second: one(".aa-hero-title-two") };
     });
     expect(lines.eyebrow, `${width}: eyebrow`).toBeLessThanOrEqual(2); // one line in a padded tag
     expect(await page.locator(".aa-hero-eyebrow").evaluate((el) => el.getClientRects().length)).toBe(1);
-    expect(lines.sans, `${width}: sans voice`).toBe(1);
-    expect(lines.serif, `${width}: serif voice`).toBe(1);
+    expect(lines.first, `${width}: the first line`).toBe(1);
+    expect(lines.second, `${width}: the second line`).toBe(1);
     const eyebrowH = await page.locator(".aa-hero-eyebrow").evaluate((el) => el.getBoundingClientRect().height);
     expect(eyebrowH, `${width}: the eyebrow tag is one line tall`).toBeLessThan(32);
     // No pause control (site v5 PR 2, the maintainer's call): a full row gap (at least 32px) from the install line to the
@@ -485,7 +486,7 @@ test("hero type and spacing at 390 and 360: the eyebrow on one line, each headli
   }
 });
 
-test("hero glow: the lead and headline keep AA over the accent at its strongest behind them (1440, 1100, 390)", async ({ browser }) => {
+test("hero field: the lead and headline keep AA on the mint (1440, 1100, 390)", async ({ browser }) => {
   for (const [width, height] of [
     [1440, 900],
     [1100, 800],
@@ -498,11 +499,11 @@ test("hero glow: the lead and headline keep AA over the accent at its strongest 
       lead: getComputedStyle(document.querySelector(".aa-statement > .aa-lead") as Element).color,
       title: getComputedStyle(document.querySelector(".aa-hero-title") as Element).color,
     }));
-    // Only the glow behind the text: the text made transparent, the paper's 1px lines and the grain hidden (they are
-    // the page's existing graph paper, not this background), then the darkest pixel under each block is read.
+    // Only the mint behind the text: the text made transparent and the net hidden, then the darkest pixel under each
+    // block is read.
     await page.addStyleTag({
       content:
-        ".aa-statement *{color:transparent!important;text-decoration-color:transparent!important} .aa-hf-grid,.aa-hf-grain,.aa-hf-net{display:none!important}",
+        ".aa-statement *{color:transparent!important;text-decoration-color:transparent!important} .aa-hf-net{display:none!important}",
     });
     // Wait for the hidden text to be painted, not a fixed time: beside other spec files on CI's workers, 200 ms was
     // sometimes too short and the screenshot still held the text (a ratio of exactly 1).

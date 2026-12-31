@@ -1,6 +1,6 @@
 ---
-// The hero (DESIGN.md §5): the statement on its own field (HeroField.astro) on the left and the exhibit's report page
-// on the right from 1100px, inside framed corner marks; stacked and centred below that. Its proof chips come from
+// The hero (DESIGN.md §5): on the app's mint field (HeroField.astro), the statement on the left and the exhibit's report
+// page on the right from 1100px; stacked and centred below that. Its proof chips come from
 // generated data (landing-data.ts proofChips() into src/data/evals.json), never typed. While the exhibit's
 // walkthrough is pinned, the whole row sticks over a scroll track of one sentinel per walkthrough step.
 import evals from "../../../data/evals.json";
@@ -36,12 +36,12 @@ const walkSteps = (exhibit as unknown as { walk: { id: string }[] }).walk;
 
 <section class="aa-sheet aa-hero" aria-labelledby="aa-hero-title">
   <div class="aa-cell aa-split aa-hero-row">
-    <div class="aa-hero-corners" aria-hidden="true"></div>
+    <HeroField />
     <div class="aa-statement">
       <p class="aa-label aa-hero-eyebrow"><span class="aa-hero-node" aria-hidden="true"></span>Free · open source · runs on your computer</p>
       <h1 id="aa-hero-title" class="aa-hero-title">
-        <span class="aa-hero-title-sans">An AI analyst</span>
-        <span class="aa-hero-title-serif">you can audit.</span>
+        <span class="aa-hero-title-one">An AI analyst</span>
+        <span class="aa-hero-title-two">you can audit.</span>
       </h1>
       <p class="aa-lead">
         Give it your sales files (Excel or CSV). It shows what changed, by how much, and which customers and products moved it. Every number is
@@ -74,7 +74,6 @@ const walkSteps = (exhibit as unknown as { walk: { id: string }[] }).walk;
 cd agentic-analytics && bun install</code></pre>
         </div>
       </div>
-      <HeroField />
     </div>
     <div class="aa-hero-exhibit">
       <p class="aa-label aa-exhibit-label">Exhibit · a real report from the example run, verified</p>
@@ -111,41 +110,33 @@ cd agentic-analytics && bun install</code></pre>
 
   /* Hero: the statement on the left and the exhibit's report page on the right from 1100px, so the verification replay
      plays on the first screen; stacked and centred below that. The right column is wide enough at 1440 (about 795px)
-     for the exhibit's notes to sit beside it (its container query, Exhibit.astro). Site v5: the statement stands on
-     its own field (HeroField.astro: graph paper, glow, grain and the drifting net), inside framed corner marks, with a
-     tighter type scale: the eyebrow as a quiet tag, the headline set close, the lead a step larger. */
+     for the exhibit's notes to sit beside it (its container query, Exhibit.astro). The row is the screen's full width, so
+     its field can be; its padding keeps the content on the page's frame. */
+  .aa-hero-row {
+    isolation: isolate;
+    max-width: none;
+    padding-inline: calc(max(0px, (100% - var(--aa-container)) / 2) + var(--aa-gutter) + var(--aa-space-2));
+  }
   .aa-statement {
     position: relative;
-    isolation: isolate;
-    container-type: inline-size; /* the field centres its glow on the statement with cqi */
+    container-type: inline-size; /* the headline is sized by the statement (cqi) */
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
     align-content: start;
     text-align: center;
   }
-  /* The headline in two voices (site v5 PR 1b): the claim in Plex Sans at 700, set tight, and the promise in the
-     serif italic a touch larger so its lighter strokes carry the same weight on the line. One size token for both
-     (--aa-text-hero: 44px on phones, 81px at 1440, 84px wider). */
+  /* The headline: two lines, one size token (--aa-text-hero: 44px on phones, 81px at 1440, 84px wider). */
   .aa-hero-title {
     display: grid;
     justify-items: inherit;
     margin: var(--aa-space-5) 0 0;
-    /* Never wider than the statement: each voice is one line, about 6.2em at most, so the size also keeps under
-       16% of the statement's width (cqi; at 1100 the column is about 400px). */
-    font-size: min(var(--aa-text-hero), 16cqi);
+    /* Never wider than the statement: each line is about 6.6em at most, so the size also keeps under 15% of the
+       statement's width (cqi; at 1100 the column is about 400px). */
+    font: 640 min(var(--aa-text-hero), 15cqi) / 1.03 var(--aa-font-sans);
+    letter-spacing: -0.038em;
     color: var(--aa-ink);
     white-space: nowrap;
-  }
-  .aa-hero-title-sans {
-    font: 700 1em / 1 var(--aa-font-sans);
-    letter-spacing: -0.04em;
-  }
-  .aa-hero-title-serif {
-    font: italic 400 1.06em / 1.06 var(--aa-font-display);
-    font-optical-sizing: auto;
-    letter-spacing: -0.02em;
-    padding-right: 0.06em; /* the italic's last stroke leans past its box */
   }
   .aa-statement > .aa-lead {
     margin-top: var(--aa-space-5);
@@ -163,9 +154,9 @@ cd agentic-analytics && bun install</code></pre>
   .aa-statement > .aa-hero-cmd-frame {
     margin-top: var(--aa-space-5);
   }
-  /* Proof chips (site v5 PR 1b): what the headline claims, as figures from the latest runs (evals.json "proof"). Hairline
-     tags on the raised sheet like the eyebrow, each led by its icon in an accent well; the figure in mono. They wrap
-     as whole chips, so the row's height never depends on a word breaking. */
+  /* Proof chips (site v5 PR 1b): what the headline claims, as figures from the latest runs (evals.json "proof"): white
+     pills, each led by its icon in a mint well. They wrap as whole chips, so the row's height never depends on a word
+     breaking. */
   .aa-hero-proof {
     display: flex;
     flex-wrap: wrap;
@@ -181,8 +172,8 @@ cd agentic-analytics && bun install</code></pre>
     gap: var(--aa-space-2);
     min-height: 2rem;
     padding: 0 var(--aa-space-3) 0 0.25rem;
-    border: 1px solid var(--aa-rule);
-    border-radius: var(--aa-radius);
+    border: 1px solid transparent;
+    border-radius: var(--aa-radius-chip);
     background: var(--aa-raised);
     font: 500 0.8125rem / 1 var(--aa-font-sans);
     color: var(--aa-ink-2);
@@ -202,8 +193,8 @@ cd agentic-analytics && bun install</code></pre>
     width: 1.5rem;
     height: 1.5rem;
     flex: none;
-    border-radius: 3px;
-    background: var(--aa-surface);
+    border-radius: 50%;
+    background: var(--aa-mark);
     color: var(--aa-ink);
   }
   .aa-pchip-icon :global(svg) {
@@ -211,7 +202,7 @@ cd agentic-analytics && bun install</code></pre>
     height: 1rem;
   }
   .aa-pchip-figure {
-    font: 500 0.8125rem / 1 var(--aa-font-mono);
+    font: 640 0.8125rem / 1 var(--aa-font-sans);
     color: var(--aa-ink);
   }
   /* From 480px the four sit in two even columns, a tidy block under the actions; narrower they wrap as whole chips. */
@@ -245,13 +236,12 @@ cd agentic-analytics && bun install</code></pre>
       line-height: 1.55;
     }
   }
-  /* The eyebrow: a label in a hairline tag on the raised sheet, led by the net's own square node. */
+  /* The eyebrow: a label in a white pill, led by a dot. */
   .aa-hero-eyebrow {
     display: inline-flex;
     align-items: center;
     gap: var(--aa-space-2);
-    padding: var(--aa-space-1) var(--aa-space-3);
-    border: 1px solid var(--aa-rule);
+    padding: 0.3125rem 0.8125rem;
     border-radius: var(--aa-radius-chip);
     background: var(--aa-raised);
     text-align: left;
@@ -265,32 +255,8 @@ cd agentic-analytics && bun install</code></pre>
     width: 6px;
     height: 6px;
     flex: none;
-    background: var(--aa-ink);
-  }
-  /* Framed corner marks at the hero's four corners, inside the frame: 12px arms in rule-strong, drawn as eight
-     background strokes on one box (no extra elements, nothing to lay out). */
-  .aa-hero-corners {
-    --c: var(--aa-rule-strong);
-    --arm: 12px;
-    position: absolute;
-    inset: var(--aa-space-4);
-    z-index: 1;
-    pointer-events: none;
-    background:
-      linear-gradient(var(--c), var(--c)) left top / var(--arm) 1px no-repeat,
-      linear-gradient(var(--c), var(--c)) left top / 1px var(--arm) no-repeat,
-      linear-gradient(var(--c), var(--c)) right top / var(--arm) 1px no-repeat,
-      linear-gradient(var(--c), var(--c)) right top / 1px var(--arm) no-repeat,
-      linear-gradient(var(--c), var(--c)) left bottom / var(--arm) 1px no-repeat,
-      linear-gradient(var(--c), var(--c)) left bottom / 1px var(--arm) no-repeat,
-      linear-gradient(var(--c), var(--c)) right bottom / var(--arm) 1px no-repeat,
-      linear-gradient(var(--c), var(--c)) right bottom / 1px var(--arm) no-repeat;
-  }
-  @media (max-width: 29.9375rem) {
-    .aa-hero-corners {
-      inset: var(--aa-space-2);
-      --arm: 8px;
-    }
+    border-radius: 50%;
+    background: var(--aa-accent);
   }
   .aa-actions {
     display: flex;
@@ -303,14 +269,13 @@ cd agentic-analytics && bun install</code></pre>
     font: 500 0.9375rem / 1 var(--aa-font-sans);
     padding: 0 var(--aa-space-2);
   }
-  /* Two fixed lines (clone, then cd and install) in a hairline box that scrolls sideways on narrow screens: its height
+  /* Two fixed lines (clone, then cd and install) in a white box that scrolls sideways on narrow screens: its height
      never depends on when the mono face arrives (a wrapping line re-wrapped on the swap and moved the page, M13k),
      and at 1440 the statement column shows both lines whole (one line was cut mid-word there). */
-  /* The frame (hairline, raised) stays put; each command is one line and the pre scrolls inside it where the column is
+  /* The box stays put; each command is one line and the pre scrolls inside it where the column is
      too narrow (white-space and overflow come from the shared code-block rule in site.css). */
   .aa-hero-cmd-frame {
     max-width: 100%;
-    border: 1px solid var(--aa-rule);
     border-radius: var(--aa-radius);
     background: var(--aa-raised);
   }
@@ -337,10 +302,11 @@ cd agentic-analytics && bun install</code></pre>
   }
   .aa-exhibit-label {
     margin-bottom: var(--aa-space-4);
+    color: var(--aa-ink-2);
   }
   /* The scroll-driven walkthrough (site v5 PR 2; DESIGN.md §5–§6, overriding D2's "nothing pinned"). From 1100px, when
      the whole hero fits the screen (Exhibit.astro decides before first paint: data-walk="pin"), the hero's row (the
-     statement, its field and the exhibit, inside the frame's corner marks) is one sticky unit, at least a screen tall
+     statement and the exhibit on the field) is one sticky unit, at least a screen tall
      with its content centred, over a scroll track below it in the section: each sentinel crossing a line 65% down the
      screen is the next step. The row covers the track the whole time, and as the track ends the whole hero releases
      straight into the engine machine's band, with nothing in between. Below that (stacked, or a short window), under
@@ -366,8 +332,7 @@ cd agentic-analytics && bun install</code></pre>
     top: 0;
     z-index: 1;
     /* At least a screen tall, so the empty track never shows below it, with the content centred so a tall screen
-       (1920 × 1080) has no empty block at the bottom; the statement's field fades in at its top while pinned
-       (HeroField.astro), so its edge never shows mid-screen. */
+       (1920 × 1080) has no empty block at the bottom. */
     min-height: 100vh;
     min-height: 100svh;
     align-content: center;
@@ -382,7 +347,7 @@ cd agentic-analytics && bun install</code></pre>
       text-align: left;
     }
     .aa-hero-eyebrow {
-      margin-top: calc(-1 * var(--aa-space-1) - 1px);
+      margin-top: calc(-1 * var(--aa-space-1));
     }
     .aa-actions,
     .aa-hero-proof {
@@ -390,14 +355,13 @@ cd agentic-analytics && bun install</code></pre>
     }
   }
   /* The pinned hero on laptop screens (site v5 PR 2): the whole hero must fit one screen, down to 680px of viewport
-     height (below that the walkthrough is the tap list, Exhibit.astro). Pinned, its frame has no bottom padding (the
-     centring already leaves room there), so the release leaves no tall empty strip under the exhibit. From 1280px wide the exhibit column is at least 48rem, so
+     height (below that the walkthrough is the tap list, Exhibit.astro). Pinned, its bottom padding is small, so the release leaves no tall empty strip under the exhibit. From 1280px wide the exhibit column is at least 48rem, so
      its notes sit beside the report page (stacked below it they would not fit). Under 900px of height the statement
      goes compact: the headline also follows the screen's height (min(…, 9svh)), the lead a step down, tighter gaps.
      Sizes only, chosen before first paint with the mode, so nothing shifts; same font faces and weights. */
   @media (min-width: 68.75rem) {
     .aa-hero:has([data-walk="pin"]) > .aa-hero-row {
-      padding-block: var(--aa-space-6) 0;
+      padding-block: var(--aa-space-6) calc(var(--aa-space-3) + var(--aa-space-5));
     }
   }
   @media (min-width: 80rem) {
@@ -407,11 +371,11 @@ cd agentic-analytics && bun install</code></pre>
   }
   @media (min-width: 68.75rem) and (max-height: 56.24rem) {
     .aa-hero:has([data-walk="pin"]) > .aa-hero-row {
-      padding-block: var(--aa-space-5) 0;
+      padding-block: var(--aa-space-5) calc(var(--aa-space-3) + var(--aa-space-3));
     }
     .aa-hero:has([data-walk="pin"]) .aa-hero-title {
       margin-top: var(--aa-space-4);
-      font-size: min(var(--aa-text-hero), 16cqi, 9svh);
+      font-size: min(var(--aa-text-hero), 15cqi, 9svh);
     }
     .aa-hero:has([data-walk="pin"]) .aa-statement > .aa-lead {
       margin-top: var(--aa-space-4);

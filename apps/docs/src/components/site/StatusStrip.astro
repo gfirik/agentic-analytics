@@ -31,12 +31,10 @@ const { items } = Astro.props;
 
 <style>
   /* One line, as the design says: on narrow screens the strip scrolls sideways rather than wrapping, so its height
-     never depends on when the mono face arrives (re-wrapping on the swap moved the page, M13k). It is a labelled,
+     never depends on when the web font arrives (re-wrapping on the swap moved the page, M13k). It is a labelled,
      focusable region so a keyboard can scroll it. */
   .aa-strip {
     position: relative;
-    border-bottom: 1px solid var(--aa-rule);
-    background: var(--aa-surface);
     overflow-x: auto;
   }
   /* Full-bleed at the top of the page: an outset ring would fall off three edges of the screen, so it sits inside. */
@@ -47,7 +45,7 @@ const { items } = Astro.props;
     max-width: var(--aa-container);
     margin: 0 auto;
     padding: 0.45rem var(--aa-gutter);
-    font: 400 var(--aa-text-label) / 1.5 var(--aa-font-mono);
+    font: 400 var(--aa-text-label) / 1.5 var(--aa-font-sans);
     font-variant-numeric: tabular-nums;
     color: var(--aa-ink-2);
     white-space: nowrap;

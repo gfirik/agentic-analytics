@@ -18,12 +18,24 @@ export const SITE_ASSET_INPUTS = [
   "apps/docs/scripts/site-assets.ts",
   "apps/docs/package.json",
   "apps/docs/src/components/site/machine-scene.ts",
+  "apps/docs/src/components/site/machine-views.ts",
   "apps/docs/src/components/site/engine-machine.ts",
   "apps/docs/src/styles/tokens.css",
 ] as const;
 
 /** The engine machine's still frames (public/), rendered by site-assets.ts from the same scene as the live view. */
-export const MACHINE_STILLS = ["machine-wide.webp", "machine-wide.png", "machine-tall.webp", "machine-tall.png"] as const;
+export const MACHINE_STILLS = [
+  "machine-wide.webp",
+  "machine-wide.png",
+  "machine-tall.webp",
+  "machine-tall.png",
+  "machine-files.webp",
+  "machine-read.webp",
+  "machine-count.webp",
+  "machine-reasons.webp",
+  "machine-check.webp",
+  "machine-report.webp",
+] as const;
 
 export function siteAssetInputsHash(): string {
   const h = createHash("sha256");
