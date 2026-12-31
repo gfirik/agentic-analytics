@@ -253,8 +253,8 @@
         }
       }
     },
-    "N186": {
-      "id": "N186",
+    "N171": {
+      "id": "N171",
       "label": "revenue[channel=retail]_2026-03",
       "value": 28200.000000000007,
       "unit": "currency",
@@ -272,8 +272,8 @@
         }
       }
     },
-    "N187": {
-      "id": "N187",
+    "N172": {
+      "id": "N172",
       "label": "revenue[channel=retail]_2026-04",
       "value": 28800.000000000007,
       "unit": "currency",
@@ -291,8 +291,8 @@
         }
       }
     },
-    "N188": {
-      "id": "N188",
+    "N173": {
+      "id": "N173",
       "label": "revenue[channel=wholesale]_2026-03",
       "value": 15899.999999999998,
       "unit": "currency",
@@ -310,8 +310,8 @@
         }
       }
     },
-    "N189": {
-      "id": "N189",
+    "N174": {
+      "id": "N174",
       "label": "revenue[channel=wholesale]_2026-04",
       "value": 7400,
       "unit": "currency",
@@ -329,8 +329,8 @@
         }
       }
     },
-    "N191": {
-      "id": "N191",
+    "N176": {
+      "id": "N176",
       "label": "revenue[product=Filter blend 250g]_2026-03",
       "value": 10188.149999999996,
       "unit": "currency",
@@ -348,8 +348,8 @@
         }
       }
     },
-    "N192": {
-      "id": "N192",
+    "N177": {
+      "id": "N177",
       "label": "revenue[product=Filter blend 250g]_2026-04",
       "value": 9551.530000000002,
       "unit": "currency",
@@ -367,8 +367,8 @@
         }
       }
     },
-    "N193": {
-      "id": "N193",
+    "N178": {
+      "id": "N178",
       "label": "revenue[product=Drip bags x10]_2026-03",
       "value": 8797.739999999993,
       "unit": "currency",
@@ -386,8 +386,8 @@
         }
       }
     },
-    "N194": {
-      "id": "N194",
+    "N179": {
+      "id": "N179",
       "label": "revenue[product=Drip bags x10]_2026-04",
       "value": 8973.809999999996,
       "unit": "currency",
@@ -405,8 +405,8 @@
         }
       }
     },
-    "N195": {
-      "id": "N195",
+    "N180": {
+      "id": "N180",
       "label": "revenue[product=Espresso blend 250g]_2026-03",
       "value": 9214.11,
       "unit": "currency",
@@ -424,8 +424,8 @@
         }
       }
     },
-    "N196": {
-      "id": "N196",
+    "N181": {
+      "id": "N181",
       "label": "revenue[product=Espresso blend 250g]_2026-04",
       "value": 10274.660000000003,
       "unit": "currency",
@@ -443,8 +443,8 @@
         }
       }
     },
-    "N197": {
-      "id": "N197",
+    "N182": {
+      "id": "N182",
       "label": "revenue[product=Filter blend 1kg]_2026-03",
       "value": 5565.48,
       "unit": "currency",
@@ -462,8 +462,8 @@
         }
       }
     },
-    "N198": {
-      "id": "N198",
+    "N183": {
+      "id": "N183",
       "label": "revenue[product=Filter blend 1kg]_2026-04",
       "value": 3773.0099999999998,
       "unit": "currency",
@@ -481,8 +481,8 @@
         }
       }
     },
-    "N199": {
-      "id": "N199",
+    "N184": {
+      "id": "N184",
       "label": "revenue[product=Espresso blend 1kg]_2026-03",
       "value": 10334.52,
       "unit": "currency",
@@ -500,8 +500,8 @@
         }
       }
     },
-    "N200": {
-      "id": "N200",
+    "N185": {
+      "id": "N185",
       "label": "revenue[product=Espresso blend 1kg]_2026-04",
       "value": 3626.9900000000002,
       "unit": "currency",
@@ -519,8 +519,8 @@
         }
       }
     },
-    "N220": {
-      "id": "N220",
+    "N205": {
+      "id": "N205",
       "label": "contribution.v1 revenue 2026-04 by channel:delta:wholesale",
       "value": -8499.999999999998,
       "unit": "currency",
@@ -530,13 +530,13 @@
         "kind": "function",
         "fn": "delta",
         "inputs": [
-          "N189",
-          "N188"
+          "N174",
+          "N173"
         ]
       }
     },
-    "N221": {
-      "id": "N221",
+    "N206": {
+      "id": "N206",
       "label": "contribution.v1 revenue 2026-04 by channel:delta:retail",
       "value": 600,
       "unit": "currency",
@@ -546,13 +546,13 @@
         "kind": "function",
         "fn": "delta",
         "inputs": [
-          "N187",
-          "N186"
+          "N172",
+          "N171"
         ]
       }
     },
-    "N222": {
-      "id": "N222",
+    "N207": {
+      "id": "N207",
       "label": "contribution.v1 revenue 2026-04 by channel:delta:total",
       "value": -7899.999999999998,
       "unit": "currency",
@@ -562,13 +562,13 @@
         "kind": "function",
         "fn": "sum",
         "inputs": [
-          "N221",
-          "N220"
+          "N206",
+          "N205"
         ]
       }
     },
-    "N223": {
-      "id": "N223",
+    "N208": {
+      "id": "N208",
       "label": "contribution.v1 revenue 2026-04 by channel:share:wholesale",
       "value": 107.59493670886076,
       "unit": "percent",
@@ -578,13 +578,13 @@
         "kind": "function",
         "fn": "contribution.v1",
         "inputs": [
-          "N220",
-          "N222"
+          "N205",
+          "N207"
         ]
       }
     },
-    "N224": {
-      "id": "N224",
+    "N209": {
+      "id": "N209",
       "label": "contribution.v1 revenue 2026-04 by channel:share:retail",
       "value": -7.594936708860761,
       "unit": "percent",
@@ -594,13 +594,13 @@
         "kind": "function",
         "fn": "contribution.v1",
         "inputs": [
-          "N221",
-          "N222"
+          "N206",
+          "N207"
         ]
       }
     },
-    "N225": {
-      "id": "N225",
+    "N210": {
+      "id": "N210",
       "label": "contribution.v1 revenue 2026-04 by channel:magnitude:wholesale",
       "value": 8499.999999999998,
       "unit": "currency",
@@ -610,12 +610,12 @@
         "kind": "function",
         "fn": "abs",
         "inputs": [
-          "N220"
+          "N205"
         ]
       }
     },
-    "N226": {
-      "id": "N226",
+    "N211": {
+      "id": "N211",
       "label": "contribution.v1 revenue 2026-04 by channel:exceeds:wholesale",
       "value": 1,
       "unit": "other",
@@ -625,13 +625,13 @@
         "kind": "function",
         "fn": "abs_exceeds",
         "inputs": [
-          "N220",
-          "N222"
+          "N205",
+          "N207"
         ]
       }
     },
-    "N227": {
-      "id": "N227",
+    "N212": {
+      "id": "N212",
       "label": "contribution.v1 revenue 2026-04 by channel:magnitude:retail",
       "value": 600,
       "unit": "currency",
@@ -641,12 +641,12 @@
         "kind": "function",
         "fn": "abs",
         "inputs": [
-          "N221"
+          "N206"
         ]
       }
     },
-    "N239": {
-      "id": "N239",
+    "N224": {
+      "id": "N224",
       "label": "revenue__qty[product=Filter blend 250g]_2026-03",
       "value": 725,
       "unit": "count",
@@ -664,8 +664,8 @@
         }
       }
     },
-    "N240": {
-      "id": "N240",
+    "N225": {
+      "id": "N225",
       "label": "revenue__qty[product=Filter blend 250g]_2026-04",
       "value": 657,
       "unit": "count",
@@ -683,8 +683,8 @@
         }
       }
     },
-    "N241": {
-      "id": "N241",
+    "N226": {
+      "id": "N226",
       "label": "revenue__qty[product=Drip bags x10]_2026-03",
       "value": 636,
       "unit": "count",
@@ -702,8 +702,8 @@
         }
       }
     },
-    "N242": {
-      "id": "N242",
+    "N227": {
+      "id": "N227",
       "label": "revenue__qty[product=Drip bags x10]_2026-04",
       "value": 629,
       "unit": "count",
@@ -721,8 +721,8 @@
         }
       }
     },
-    "N243": {
-      "id": "N243",
+    "N228": {
+      "id": "N228",
       "label": "revenue__qty[product=Espresso blend 250g]_2026-03",
       "value": 691,
       "unit": "count",
@@ -740,8 +740,8 @@
         }
       }
     },
-    "N244": {
-      "id": "N244",
+    "N229": {
+      "id": "N229",
       "label": "revenue__qty[product=Espresso blend 250g]_2026-04",
       "value": 711,
       "unit": "count",
@@ -759,8 +759,8 @@
         }
       }
     },
-    "N245": {
-      "id": "N245",
+    "N230": {
+      "id": "N230",
       "label": "revenue__qty[product=Filter blend 1kg]_2026-03",
       "value": 25,
       "unit": "count",
@@ -778,8 +778,8 @@
         }
       }
     },
-    "N246": {
-      "id": "N246",
+    "N231": {
+      "id": "N231",
       "label": "revenue__qty[product=Filter blend 1kg]_2026-04",
       "value": 17,
       "unit": "count",
@@ -797,8 +797,8 @@
         }
       }
     },
-    "N247": {
-      "id": "N247",
+    "N232": {
+      "id": "N232",
       "label": "revenue__qty[product=Espresso blend 1kg]_2026-03",
       "value": 46,
       "unit": "count",
@@ -816,8 +816,8 @@
         }
       }
     },
-    "N248": {
-      "id": "N248",
+    "N233": {
+      "id": "N233",
       "label": "revenue__qty[product=Espresso blend 1kg]_2026-04",
       "value": 17,
       "unit": "count",
@@ -835,8 +835,8 @@
         }
       }
     },
-    "N249": {
-      "id": "N249",
+    "N234": {
+      "id": "N234",
       "label": "pvm.v1 revenue 2026-04 by product:pvm:volume",
       "value": -1911.0692416391892,
       "unit": "currency",
@@ -846,31 +846,31 @@
         "kind": "function",
         "fn": "pvm.v1",
         "inputs": [
-          "N191",
-          "N239",
-          "N192",
-          "N240",
-          "N193",
-          "N241",
-          "N194",
-          "N242",
-          "N195",
-          "N243",
-          "N196",
-          "N244",
-          "N197",
-          "N245",
-          "N198",
-          "N246",
-          "N199",
-          "N247",
-          "N200",
-          "N248"
+          "N176",
+          "N224",
+          "N177",
+          "N225",
+          "N178",
+          "N226",
+          "N179",
+          "N227",
+          "N180",
+          "N228",
+          "N181",
+          "N229",
+          "N182",
+          "N230",
+          "N183",
+          "N231",
+          "N184",
+          "N232",
+          "N185",
+          "N233"
         ]
       }
     },
-    "N250": {
-      "id": "N250",
+    "N235": {
+      "id": "N235",
       "label": "pvm.v1 revenue 2026-04 by product:pvm:mix",
       "value": -7170.844760355714,
       "unit": "currency",
@@ -880,31 +880,31 @@
         "kind": "function",
         "fn": "pvm.v1",
         "inputs": [
-          "N191",
-          "N239",
-          "N192",
-          "N240",
-          "N193",
-          "N241",
-          "N194",
-          "N242",
-          "N195",
-          "N243",
-          "N196",
-          "N244",
-          "N197",
-          "N245",
-          "N198",
-          "N246",
-          "N199",
-          "N247",
-          "N200",
-          "N248"
+          "N176",
+          "N224",
+          "N177",
+          "N225",
+          "N178",
+          "N226",
+          "N179",
+          "N227",
+          "N180",
+          "N228",
+          "N181",
+          "N229",
+          "N182",
+          "N230",
+          "N183",
+          "N231",
+          "N184",
+          "N232",
+          "N185",
+          "N233"
         ]
       }
     },
-    "N251": {
-      "id": "N251",
+    "N236": {
+      "id": "N236",
       "label": "pvm.v1 revenue 2026-04 by product:pvm:price",
       "value": 1181.9140019949161,
       "unit": "currency",
@@ -914,31 +914,31 @@
         "kind": "function",
         "fn": "pvm.v1",
         "inputs": [
-          "N191",
-          "N239",
-          "N192",
-          "N240",
-          "N193",
-          "N241",
-          "N194",
-          "N242",
-          "N195",
-          "N243",
-          "N196",
-          "N244",
-          "N197",
-          "N245",
-          "N198",
-          "N246",
-          "N199",
-          "N247",
-          "N200",
-          "N248"
+          "N176",
+          "N224",
+          "N177",
+          "N225",
+          "N178",
+          "N226",
+          "N179",
+          "N227",
+          "N180",
+          "N228",
+          "N181",
+          "N229",
+          "N182",
+          "N230",
+          "N183",
+          "N231",
+          "N184",
+          "N232",
+          "N185",
+          "N233"
         ]
       }
     },
-    "N252": {
-      "id": "N252",
+    "N237": {
+      "id": "N237",
       "label": "pvm.v1 revenue 2026-04 by product:pvm:total",
       "value": -7899.999999999986,
       "unit": "currency",
@@ -948,14 +948,14 @@
         "kind": "function",
         "fn": "sum",
         "inputs": [
-          "N249",
-          "N250",
-          "N251"
+          "N234",
+          "N235",
+          "N236"
         ]
       }
     },
-    "N544": {
-      "id": "N544",
+    "N535": {
+      "id": "N535",
       "label": "external refund rate benchmark (low)",
       "value": 1,
       "unit": "percent",
@@ -967,8 +967,8 @@
         "inputs": []
       }
     },
-    "N545": {
-      "id": "N545",
+    "N536": {
+      "id": "N536",
       "label": "external refund rate benchmark (high)",
       "value": 2,
       "unit": "percent",
@@ -980,8 +980,8 @@
         "inputs": []
       }
     },
-    "N546": {
-      "id": "N546",
+    "N537": {
+      "id": "N537",
       "label": "benchmark N66 vs W1:gap",
       "value": 1.3999999999999981,
       "unit": "percent",
@@ -992,13 +992,13 @@
         "fn": "benchmark_gap.v1",
         "inputs": [
           "N66",
-          "N544",
-          "N545"
+          "N535",
+          "N536"
         ]
       }
     },
-    "N623": {
-      "id": "N623",
+    "N614": {
+      "id": "N614",
       "label": "scenario impact.v1:recover_share:param_low",
       "value": 50,
       "unit": "percent",
@@ -1010,8 +1010,8 @@
         "inputs": []
       }
     },
-    "N624": {
-      "id": "N624",
+    "N615": {
+      "id": "N615",
       "label": "scenario impact.v1:recover_share:param_high",
       "value": 90,
       "unit": "percent",
@@ -1023,8 +1023,8 @@
         "inputs": []
       }
     },
-    "N625": {
-      "id": "N625",
+    "N616": {
+      "id": "N616",
       "label": "scenario impact.v1:recover_share:param_cost",
       "value": 6,
       "unit": "percent",
@@ -1036,8 +1036,8 @@
         "inputs": []
       }
     },
-    "N626": {
-      "id": "N626",
+    "N617": {
+      "id": "N617",
       "label": "scenario impact.v1:recover_share:impact_low",
       "value": 3994.999999999999,
       "unit": "currency",
@@ -1047,14 +1047,14 @@
         "kind": "function",
         "fn": "impact.v1:recover_share",
         "inputs": [
-          "N220",
-          "N625",
-          "N623"
+          "N205",
+          "N616",
+          "N614"
         ]
       }
     },
-    "N627": {
-      "id": "N627",
+    "N618": {
+      "id": "N618",
       "label": "scenario impact.v1:recover_share:impact_high",
       "value": 7190.999999999998,
       "unit": "currency",
@@ -1064,9 +1064,9 @@
         "kind": "function",
         "fn": "impact.v1:recover_share",
         "inputs": [
-          "N220",
-          "N625",
-          "N624"
+          "N205",
+          "N616",
+          "N615"
         ]
       }
     }
@@ -1472,21 +1472,21 @@
     "channel": [
       {
         "member": "wholesale",
-        "delta": "N220",
-        "share": "N223"
+        "delta": "N205",
+        "share": "N208"
       },
       {
         "member": "retail",
-        "delta": "N221",
-        "share": "N224"
+        "delta": "N206",
+        "share": "N209"
       }
     ],
-    "channelTotal": "N222",
+    "channelTotal": "N207",
     "pvm": {
-      "volume": "N249",
-      "mix": "N250",
-      "price": "N251",
-      "total": "N252"
+      "volume": "N234",
+      "mix": "N235",
+      "price": "N236",
+      "total": "N237"
     },
     "templates": [
       {
@@ -1564,37 +1564,37 @@
       {
         "id": "I13",
         "template": "trend_break.v1",
-        "metric": "customers",
+        "metric": "aov",
         "period": "2026-04"
       },
       {
         "id": "I14",
         "template": "anomaly.v1",
-        "metric": "customers",
+        "metric": "aov",
         "period": "2026-04"
       },
       {
         "id": "I15",
-        "template": "trend_break.v1",
-        "metric": "aov",
-        "period": "2026-04"
-      },
-      {
-        "id": "I16",
-        "template": "anomaly.v1",
-        "metric": "aov",
-        "period": "2026-04"
-      },
-      {
-        "id": "I17",
         "template": "trend.v1",
         "metric": "refund_rate",
         "period": "2026-06"
       },
       {
-        "id": "I18",
+        "id": "I16",
         "template": "trend.v1",
         "metric": "retail_revenue",
+        "period": "2026-06"
+      },
+      {
+        "id": "I17",
+        "template": "concentration.v1",
+        "metric": "revenue",
+        "period": "2026-06"
+      },
+      {
+        "id": "I18",
+        "template": "mix_shift.v1",
+        "metric": "revenue",
         "period": "2026-06"
       },
       {
@@ -1605,78 +1605,66 @@
       },
       {
         "id": "I20",
-        "template": "mix_shift.v1",
-        "metric": "revenue",
+        "template": "concentration.v1",
+        "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I21",
-        "template": "concentration.v1",
-        "metric": "revenue",
+        "template": "mix_shift.v1",
+        "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I22",
-        "template": "concentration.v1",
+        "template": "period_change.v1",
         "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I23",
-        "template": "mix_shift.v1",
+        "template": "period_change.v1",
         "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I24",
-        "template": "period_change.v1",
+        "template": "concentration.v1",
         "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I25",
-        "template": "period_change.v1",
+        "template": "concentration.v1",
         "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I26",
-        "template": "concentration.v1",
+        "template": "mix_shift.v1",
         "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I27",
-        "template": "concentration.v1",
+        "template": "period_change.v1",
         "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I28",
         "template": "mix_shift.v1",
-        "metric": "units",
-        "period": "2026-06"
+        "metric": "revenue",
+        "period": "2026-04"
       },
       {
         "id": "I29",
-        "template": "period_change.v1",
-        "metric": "units",
-        "period": "2026-06"
+        "template": "mix_shift.v1",
+        "metric": "revenue",
+        "period": "2026-04"
       },
       {
         "id": "I30",
-        "template": "mix_shift.v1",
-        "metric": "revenue",
-        "period": "2026-04"
-      },
-      {
-        "id": "I31",
-        "template": "mix_shift.v1",
-        "metric": "revenue",
-        "period": "2026-04"
-      },
-      {
-        "id": "I32",
         "template": "mix_shift.v1",
         "metric": "revenue",
         "period": "2026-04"
@@ -1923,7 +1911,7 @@
       "quote": "Specialty coffee roasters typically see refunds of 1–2% of sales.",
       "url": "https://coffee-benchmarks.example/refunds"
     },
-    "gap": "N546"
+    "gap": "N537"
   },
   "agent": {
     "tools": [
@@ -1955,7 +1943,7 @@
           "period": "2026-04",
           "dimension": "customer"
         },
-        "output": "{\"metric\":\"revenue\",\"dimension\":\"customer\",\"from\":\"2026-03\",\"to\":\"2026-04\",\"facts\":{\"total\":{\"id\":\"N534\",\"value\":-7900,\"unit\":\"USD\",\"label\":\"drill_down revenue 2026-04 by customer:delta:total\"},\"change:Hotel Group LLC\":{\"id\":\"N518\",\"value\":-8500,\"unit\":\"USD\",\"label\":\"drill_down revenue 2026-04 by customer:delta:Hotel Group LLC\"},\"share:Hotel Group LLC\":{\"id\":\"N535\",\"value\":107.59,\"unit\":\"percent\",\"label\":\"drill_down…"
+        "output": "{\"metric\":\"revenue\",\"dimension\":\"customer\",\"from\":\"2026-03\",\"to\":\"2026-04\",\"facts\":{\"total\":{\"id\":\"N525\",\"value\":-7900,\"unit\":\"USD\",\"label\":\"drill_down revenue 2026-04 by customer:delta:total\"},\"change:Hotel Group LLC\":{\"id\":\"N509\",\"value\":-8500,\"unit\":\"USD\",\"label\":\"drill_down revenue 2026-04 by customer:delta:Hotel Group LLC\"},\"share:Hotel Group LLC\":{\"id\":\"N526\",\"value\":107.59,\"unit\":\"percent\",\"label\":\"drill_down…"
       },
       {
         "step": 11,
@@ -1980,7 +1968,7 @@
           "fact_id": "N66",
           "extract_id": "E7"
         },
-        "output": "{\"external\":true,\"low\":{\"id\":\"N544\",\"value\":1,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (low)\"},\"high\":{\"id\":\"N545\",\"value\":2,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (high)\"},\"gap\":{\"id\":\"N546\",\"value\":1.4,\"unit\":\"percent\",\"label\":\"benchmark N66 vs W1:gap\"}}"
+        "output": "{\"external\":true,\"low\":{\"id\":\"N535\",\"value\":1,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (low)\"},\"high\":{\"id\":\"N536\",\"value\":2,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (high)\"},\"gap\":{\"id\":\"N537\",\"value\":1.4,\"unit\":\"percent\",\"label\":\"benchmark N66 vs W1:gap\"}}"
       }
     ],
     "structured": {
@@ -2140,21 +2128,21 @@
           "citations": []
         },
         {
-          "text": "By channel, “wholesale” fell {{N225}}, more than the whole drop; “retail” rose {{N227}}.",
+          "text": "By channel, “wholesale” fell {{N210}}, more than the whole drop; “retail” rose {{N212}}.",
           "facts": [
-            "N225",
-            "N227",
-            "N226"
+            "N210",
+            "N212",
+            "N211"
           ],
           "grade": "observed",
           "citations": []
         },
         {
-          "text": "By product, {{N251}} of this came from prices, {{N249}} from the quantity sold and {{N250}} from which items were sold.",
+          "text": "By product, {{N236}} of this came from prices, {{N234}} from the quantity sold and {{N235}} from which items were sold.",
           "facts": [
-            "N251",
-            "N249",
-            "N250"
+            "N236",
+            "N234",
+            "N235"
           ],
           "grade": "observed",
           "citations": []
@@ -2190,8 +2178,8 @@
     "action": {
       "id": "R1",
       "text": "Offer wholesale accounts a volume-tier discount to win back paused standing orders",
-      "low": "N626",
-      "high": "N627",
+      "low": "N617",
+      "high": "N618",
       "horizon": "next quarter"
     },
     "facts": 325
@@ -3092,15 +3080,15 @@
         },
         {
           "label": "wholesale",
-          "fact": "N220"
+          "fact": "N205"
         },
         {
           "label": "share of the drop",
-          "fact": "N223"
+          "fact": "N208"
         },
         {
           "label": "PVM mix effect",
-          "fact": "N250"
+          "fact": "N235"
         }
       ],
       "source": "facts, insights and decompositions of the run"
@@ -3227,7 +3215,7 @@
         },
         {
           "label": "benchmark gap",
-          "fact": "N546",
+          "fact": "N537",
           "note": "Specialty coffee roasters typically see refunds of 1–2% of sales."
         }
       ],
@@ -3290,7 +3278,7 @@
         },
         {
           "label": "drill_down",
-          "note": "{\"metric\":\"revenue\",\"dimension\":\"customer\",\"from\":\"2026-03\",\"to\":\"2026-04\",\"facts\":{\"total\":{\"id\":\"N534\",\"value\":-7900,\"unit\":\"USD\",\"label\"…"
+          "note": "{\"metric\":\"revenue\",\"dimension\":\"customer\",\"from\":\"2026-03\",\"to\":\"2026-04\",\"facts\":{\"total\":{\"id\":\"N525\",\"value\":-7900,\"unit\":\"USD\",\"label\"…"
         },
         {
           "label": "search_documents",
@@ -3302,7 +3290,7 @@
         },
         {
           "label": "compare_benchmark",
-          "note": "{\"external\":true,\"low\":{\"id\":\"N544\",\"value\":1,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (low)\"},\"high\":{\"id\":\"N545\",\"value\":…"
+          "note": "{\"external\":true,\"low\":{\"id\":\"N535\",\"value\":1,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (low)\"},\"high\":{\"id\":\"N536\",\"value\":…"
         }
       ],
       "source": "the planner's tool calls in the run (scripted planner)"
@@ -3484,8 +3472,8 @@
         },
         {
           "label": "R1 impact",
-          "fact": "N626",
-          "note": "to N627, next quarter"
+          "fact": "N617",
+          "note": "to N618, next quarter"
         }
       ],
       "source": "the verified report.json of the run"
