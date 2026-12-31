@@ -441,7 +441,8 @@ export function statusStrip(s: StatusInputs): StripItem[] {
   if (!m) throw new LandingDataError("CHANGELOG.md has no release heading");
   const checks = s.real.datasets.flatMap((d) => d.checks);
   const passed = checks.filter((c) => c.pass).length;
-  const wrong = s.smoke.mismatches === null ? "" : `, ${s.smoke.mismatches} number${s.smoke.mismatches === 1 ? "" : "s"} differed on a second count`;
+  const wrong =
+    s.smoke.mismatches === null ? "" : `, ${s.smoke.mismatches} number${s.smoke.mismatches === 1 ? "" : "s"} differed on a second count`;
   return [
     { text: `${m[1]} ${m[2] ? "pre-release" : "release"}` },
     { text: `real public data: ${passed}/${checks.length} checks` },
