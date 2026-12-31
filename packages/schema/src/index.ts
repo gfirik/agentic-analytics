@@ -66,5 +66,13 @@ export {
   WebLocator,
 } from "./report.ts";
 export { screen, screenText } from "./screen.ts";
-export { STAGE_NAMES, STAGES, WHY_NOT_ADDED } from "./stages.ts";
+export {
+  NOT_ADDED_REASONS,
+  type NotAddedReason,
+  SAME_COLUMNS,
+  type SameColumnsChoice,
+  STAGE_NAMES,
+  STAGES,
+  WHY_NOT_ADDED,
+} from "./stages.ts";
 export { type ReportValidation, validateReport } from "./validate.ts";

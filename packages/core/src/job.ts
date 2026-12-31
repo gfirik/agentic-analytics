@@ -44,17 +44,23 @@ import {
   profileJob,
   type RoleErrorCode,
   reportSemantics,
-  type SameColumnsChoice,
 } from "@agentic-analytics/profile";
 import { renderReportHtml } from "@agentic-analytics/report";
 import { type Embedder, indexDocuments, type Reranker } from "@agentic-analytics/retrieval";
-import { type JobEvent, type MetricDef, type Recommendation, type Report, validateReport } from "@agentic-analytics/schema";
+import {
+  type JobEvent,
+  type MetricDef,
+  type Recommendation,
+  type Report,
+  type SameColumnsChoice,
+  validateReport,
+} from "@agentic-analytics/schema";
 import { sql, tableName, Workspace } from "@agentic-analytics/store";
 import { persistChecks, VerifyError, verifyReport } from "@agentic-analytics/verify";
 import type { FetchedPage, SearchProvider } from "@agentic-analytics/web";
 import { EventBus } from "./events.ts";
 import { cleanFileName, MAX_NAME_BYTES } from "./file-name.ts";
-import { CONFIRMED_KEY, currentNotDrafted, currentSemantics, DB, type MetricsOutput, meta, setMeta } from "./jobmeta.ts";
+import { CONFIRMED_KEY, currentNotDrafted, currentSemantics, DB, filesRead, type MetricsOutput, meta, setMeta } from "./jobmeta.ts";
 import { type Logger, silentLogger } from "./log.ts";
 import { type RunResult, runPipeline, type StageContext, type StageDef, StagePause } from "./pipeline.ts";
 import { ENGINE_VERSION } from "./version.ts";
@@ -166,13 +172,13 @@ interface PriorRun {
 async function priorRun(path: string): Promise<PriorRun> {
   const ws = await Workspace.open(path);
   try {
-    const r = await ws.one<{ n: number }>(sql`SELECT count(*) AS n FROM job_stages WHERE stage = 'PROFILE' AND status = 'completed'`);
+    const profiled = await filesRead(ws);
     const options = await meta<JobOptions>(ws, "options");
     const jobId = await meta<string>(ws, "job_id");
     const events = await ws.all<PriorRun["events"][number]>(
       sql`SELECT seq, job_id, occurred_at::VARCHAR AS occurred_at, type, payload::VARCHAR AS payload FROM events ORDER BY seq`,
     );
-    return { profiled: (r?.n ?? 0) > 0, ...(options ? { options } : {}), ...(jobId ? { jobId } : {}), events };
+    return { profiled, ...(options ? { options } : {}), ...(jobId ? { jobId } : {}), events };
   } finally {
     ws.close();
   }
@@ -470,7 +476,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             range: m.range,
             insights: analysis.insights,
             decompositions: analysis.decompositions,
-            model: deps.model,
+            ...(model ? { model } : {}),
             embedder: deps.embedder,
             ...(deps.reranker ? { reranker: deps.reranker } : {}),
             ...(opts.web && deps.web

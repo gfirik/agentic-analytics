@@ -2,6 +2,7 @@
 // run the implausibility rules and entity matching, and return the profile summary (`profile.json`) that
 // metric drafting reads in M4.
 import type { IngestResult, TableCheck } from "@agentic-analytics/ingest";
+import type { NotAddedReason, SameColumnsChoice } from "@agentic-analytics/schema";
 import {
   type IssueRow,
   insertIssues,
@@ -23,7 +24,7 @@ import type { SemanticsSummary } from "./roles/report.ts";
 import { modelTables } from "./roles/revise.ts";
 import { saveRoles, saveTableKind } from "./roles/store.ts";
 import { runRules } from "./rules.ts";
-import { type Candidate, canAdd, type NotAddedReason, type SameColumnsChoice, sameColumnGroups, unionColumns } from "./same-columns.ts";
+import { type Candidate, canAdd, sameColumnGroups, unionColumns } from "./same-columns.ts";
 import { profileTable, type TableProfile } from "./stats.ts";
 
 export interface ProfileOptions {
@@ -48,6 +49,8 @@ export interface FileGroup {
   readonly decision: "added" | "asked";
   readonly table?: string;
   readonly reason?: NotAddedReason;
+  /** Asked: whether a person's "add" can be carried out. */
+  readonly can_add?: boolean;
 }
 
 export interface ProfileSummary {
@@ -264,14 +267,14 @@ async function joinSameColumns(
   if (options.sameColumns === "separate") return out;
   const candidates = tables.map((t, i): Candidate => {
     const order = issues.find((x) => x.source_id === t.table_id && x.kind === "date_format_ambiguity" && x.column_name === t.date_column)
-      ?.details as { order: string; assumed: boolean } | undefined;
+      ?.details as { order: string } | undefined;
     return {
       table: (normalized[i] as (typeof normalized)[number]).table,
       profile: t,
       roles: roles[i] as TableRoles,
       kind: kinds[i] as KindResult,
       names: [t.file, t.sheet ?? ""],
-      ...(order ? { dateOrder: { order: order.order, assumed: order.assumed } } : {}),
+      ...(order ? { dateOrder: order.order } : {}),
     };
   });
   for (const { members, reason } of sameColumnGroups(candidates)) {
@@ -288,7 +291,7 @@ async function joinSameColumns(
     out.tables = out.tables.filter((t) => !ids.includes(t.table_id));
     if (reason && !(options.sameColumns === "add" && canAdd(members))) {
       out.held = [...out.held, ...parts];
-      out.groups.push({ files, decision: "asked", reason });
+      out.groups.push({ files, decision: "asked", reason, can_add: canAdd(members) });
       continue;
     }
     const id = `U${out.groups.filter((g) => g.table).length + 1}`;

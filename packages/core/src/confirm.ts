@@ -6,6 +6,7 @@ import { quarantinedSources } from "@agentic-analytics/agent";
 import {
   describeMetric,
   type Grain,
+  heldBack,
   loadCatalog,
   metricsYaml,
   parseConfirmYaml,
@@ -22,10 +23,20 @@ import {
   type SemanticsSummary,
 } from "@agentic-analytics/profile";
 import { ConfirmView, type MetricDef, type RoleEntry, screen } from "@agentic-analytics/schema";
-import { loadUnions, sql, Workspace } from "@agentic-analytics/store";
+import { sql, Workspace, withUnionsOf } from "@agentic-analytics/store";
 import { checkView } from "./check-view.ts";
 import { JobError, type JobOptions } from "./job.ts";
-import { CONFIRMED_KEY, currentSemantics, DB, type MetricsOutput, meta, REDRAFT_KEY, setMeta, stageOutput } from "./jobmeta.ts";
+import {
+  CONFIRMED_KEY,
+  currentSemantics,
+  DB,
+  type MetricsOutput,
+  meta,
+  REDRAFT_KEY,
+  restartFromFiles,
+  setMeta,
+  stageOutput,
+} from "./jobmeta.ts";
 
 /** The definitions the screen shows: the ones drafted again from edited roles, else the first draft. */
 async function shownDefs(ws: Workspace, drafted: MetricsOutput): Promise<MetricDef[]> {
@@ -55,8 +66,7 @@ export async function buildConfirmView(ws: Workspace): Promise<ConfirmView> {
   const semantics = await currentSemantics(ws);
   const defs = await shownDefs(ws, drafted);
   const grain = (drafted.range?.grain ?? "month") as Grain;
-  const quarantined = new Set(await quarantinedSources(ws));
-  for (const [id, ids] of await loadUnions(ws)) if (ids.some((x) => quarantined.has(x))) quarantined.add(id);
+  const quarantined = await withUnionsOf(ws, await quarantinedSources(ws));
   const names = new Map(profile.tables.map((t) => [t.table_id, t.name]));
   const stored = new Map(
     (
@@ -153,10 +163,11 @@ export async function confirmJob(dir: string, yaml: string): Promise<ConfirmOutc
     }
     let options = (await meta<Partial<JobOptions>>(ws, "options")) ?? {};
     if (file.same_columns) {
-      // The files are read again with the answer: a job whose PROFILE is not complete starts its workspace over and
-      // keeps its options, its id and its events.
-      await setMeta(ws, "options", { ...options, sameColumns: file.same_columns });
-      await ws.run(sql`UPDATE job_stages SET status = 'running' WHERE stage = 'PROFILE'`);
+      const asked = heldBack((await stageOutput<ProfileSummary>(ws, "PROFILE")) as ProfileSummary);
+      if (!asked) throw new JobError("BAD_METRICS", "no files wait for this answer");
+      if (file.same_columns === "add" && !asked.can_add)
+        throw new JobError("BAD_METRICS", "these files can't be added: a column holds numbers in one and words or dates in another");
+      await restartFromFiles(ws, { ...options, sameColumns: file.same_columns });
       return { resume: true, confirmed: 0, roles_changed: 0, redrafted: false };
     }
     const currency = file.currency?.toUpperCase();

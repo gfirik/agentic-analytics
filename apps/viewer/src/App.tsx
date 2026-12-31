@@ -104,7 +104,7 @@ export function UploadPage({ api }: { api: Api }) {
   useEffect(() => {
     api.jobs().then(setJobs, setListError);
     // Without an answer the page says nothing about where data goes, sooner than something wrong.
-    api.about().then(setAbout, () => setAbout(undefined));
+    api.about().then(setAbout, () => {});
   }, [api]);
   const start = async (numbersOnly: boolean, chosen: readonly File[] = files) => {
     if (busy) return;

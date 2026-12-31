@@ -2,7 +2,7 @@
 // bought what. An answer that changes something is sent at once and the calculations are drafted again from it. Files
 // with the same columns that may not add up are asked about first, on their own.
 import type { CheckChoice, CheckView, ConfirmView } from "@agentic-analytics/schema";
-import { WHY_NOT_ADDED } from "@agentic-analytics/schema/stages";
+import { type SameColumnsChoice, WHY_NOT_ADDED } from "@agentic-analytics/schema/stages";
 import { useCallback, useEffect, useState } from "react";
 import { type Api, errorText } from "./api.ts";
 
@@ -114,22 +114,24 @@ export function CheckForm({
   if (!check) return <>{advanced}</>;
 
   if (check.may_not_add) {
-    const answer = (same_columns: "add" | "separate") =>
+    const answer = (same_columns: SameColumnsChoice) =>
       attempt(async () => {
         await send({ same_columns });
         onConfirmed();
       }, true);
     return (
       <section className="check-form">
-        <h2>Should these files be added together?</h2>
-        <p>They have the same columns, but {WHY_NOT_ADDED[check.may_not_add] ?? "they may not be parts of one whole"}.</p>
+        <h2>{check.can_add ? "Should these files be added together?" : "These files can't be added together"}</h2>
+        <p>They have the same columns, but {WHY_NOT_ADDED[check.may_not_add]}.</p>
         <Files files={check.files} />
         <div className="actions">
-          <button type="button" disabled={busy} onClick={() => answer("add")}>
-            Yes, add them together
-          </button>
+          {check.can_add ? (
+            <button type="button" disabled={busy} onClick={() => answer("add")}>
+              Yes, add them together
+            </button>
+          ) : null}
           <button type="button" className="quiet" disabled={busy} onClick={() => answer("separate")}>
-            No, use only one of them
+            {check.can_add ? "No, use only one of them" : "Use only one of them"}
           </button>
         </div>
         <p className="muted">If you are not sure, start again with only the file you trust.</p>

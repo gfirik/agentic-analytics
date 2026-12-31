@@ -286,7 +286,7 @@ describe("CheckForm: three plain questions", () => {
   });
 
   it("files that may not add up are asked about alone, and the answer moves the job on", async () => {
-    const { page, posted, onConfirmed } = await open(plain({ may_not_add: "same_period" }));
+    const { page, posted, onConfirmed } = await open(plain({ may_not_add: "same_period", can_add: true }));
     expect(page.textContent).toContain("the same month is in several of them");
     expect(page.textContent).not.toContain("currency");
     await press(page, "Yes, add them together");

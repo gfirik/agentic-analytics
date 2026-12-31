@@ -55,7 +55,7 @@ export function ago(at: string, now: number): string {
 }
 
 /** Why files with the same columns may not be one table (ingestion spec §7a), to follow “they have the same columns, but”. */
-export const WHY_NOT_ADDED: Readonly<Record<string, string>> = {
+export const WHY_NOT_ADDED = {
   same_period: "the same month is in several of them, and adding them could count the same sales again",
   different_columns: "their columns are not all the same",
   different_types: "a column holds numbers in some of them and words or dates in others",
@@ -64,4 +64,10 @@ export const WHY_NOT_ADDED: Readonly<Record<string, string>> = {
   scale: "the amounts in some are of another size, as if they were in another unit",
   date_order: "their dates are written in different orders",
   running_totals: "the amounts grow from file to file like running totals, and adding those would count sales many times",
-};
+} as const;
+export type NotAddedReason = keyof typeof WHY_NOT_ADDED;
+export const NOT_ADDED_REASONS = Object.keys(WHY_NOT_ADDED) as [NotAddedReason, ...NotAddedReason[]];
+
+/** A person's answer about such files: one table, or only one of them. */
+export const SAME_COLUMNS = ["add", "separate"] as const;
+export type SameColumnsChoice = (typeof SAME_COLUMNS)[number];

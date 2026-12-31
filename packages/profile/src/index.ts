@@ -38,5 +38,5 @@ export {
 export { COMPLETE_SHARE, cutoffPeriod, partialLastMonth, previousMonth } from "./periods.ts";
 export * from "./roles/index.ts";
 export { type RuleIssue, type RuleOptions, runRules } from "./rules.ts";
-export { type FileRole, fileRole, type NotAddedReason, type SameColumnsChoice } from "./same-columns.ts";
+export { type FileRole, fileRole } from "./same-columns.ts";
 export { type ColumnProfile, profileTable, type TableProfile } from "./stats.ts";

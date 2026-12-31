@@ -4,7 +4,7 @@ import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize } from "node:path";
 import { ENGINE_VERSION, type JobManager, ManagerError } from "@agentic-analytics/core";
-import { ConfirmView, CURRENCY_CODE, isCalendarDate, MAX_OBJECTIVE } from "@agentic-analytics/schema";
+import { ConfirmView, CURRENCY_CODE, isCalendarDate, MAX_OBJECTIVE, SAME_COLUMNS } from "@agentic-analytics/schema";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -39,6 +39,12 @@ export interface ServerOptions {
   readonly onError?: (err: unknown) => void;
 }
 
+/** Reads the viewer's files from its build folder; a folder or a missing file is undefined. */
+const fromDir = (dir: string) => (name: string) => {
+  const file = join(dir, name);
+  return existsSync(file) && statSync(file).isFile() ? readFileSync(file) : undefined;
+};
+
 const JobId = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$/)
@@ -65,7 +71,7 @@ export const JobOptionsBody = z
     objective: z.string().max(MAX_OBJECTIVE).optional(),
     auto_confirm: z.boolean().optional(),
     small_model: z.boolean().optional(),
-    same_columns: z.enum(["add", "separate"]).optional().openapi({
+    same_columns: z.enum(SAME_COLUMNS).optional().openapi({
       description:
         "Files with the same columns: `add` reads them as one table, `separate` measures one and says so. Left out: added when nothing speaks against it, else the report asks",
     }),
@@ -471,14 +477,14 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
     // Its buttons delete and start jobs, so no other page may show it in a frame and borrow a click.
     c.header("content-security-policy", "frame-ancestors 'none'");
     c.header("x-frame-options", "DENY");
-    const inside = o.viewerFiles;
-    const dir = o.viewerDir;
-    if (!dir && !inside)
+    const read = o.viewerFiles ? (name: string) => o.viewerFiles?.get(name) : o.viewerDir ? fromDir(o.viewerDir) : undefined;
+    if (!read)
       return c.html(
         '<!doctype html><title>agentic-analytics</title><p>The API is running. This build has no viewer: a job\'s report is at <code>/v1/jobs/{id}/report?format=html</code>. API spec: <a href="/openapi.json">/openapi.json</a>.</p>',
         200,
       );
-    if (dir && !existsSync(join(dir, "index.html")))
+    const page = read("index.html");
+    if (!page)
       return c.html(
         '<!doctype html><title>agentic-analytics</title><p>The API is running. The viewer is not built: run <code>bun run --filter @agentic-analytics/viewer build</code>. API spec: <a href="/openapi.json">/openapi.json</a>.</p>',
         200,
@@ -489,20 +495,11 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
     } catch {
       return c.json({ error: { code: "BAD_REQUEST", message: "malformed path" } }, 400);
     }
-    const rel = normalize(path).replace(/^([/\\])+/, "");
-    if (inside) {
-      const name = rel.replaceAll("\\", "/");
-      const found = inside.get(name);
-      const page = found ?? inside.get("index.html");
-      return c.body(new Uint8Array(page ?? []), 200, {
-        "content-type": found ? (TYPES[extname(name)] ?? "application/octet-stream") : "text/html; charset=utf-8",
-      });
-    }
-    if (!dir) return unknown(c);
-    const file = join(dir, rel);
-    if (rel && !rel.startsWith("..") && existsSync(file) && statSync(file).isFile())
-      return c.body(readFileSync(file), 200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
-    return c.html(readFileSync(join(dir, "index.html"), "utf8"), 200);
+    const name = normalize(path).replaceAll("\\", "/").replace(/^\/+/, "");
+    const file = name && !name.startsWith("..") ? read(name) : undefined;
+    return c.body(new Uint8Array(file ?? page), 200, {
+      "content-type": file ? (TYPES[extname(name)] ?? "application/octet-stream") : "text/html; charset=UTF-8",
+    });
   });
   return app;
 }

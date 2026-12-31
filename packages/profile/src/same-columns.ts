@@ -1,25 +1,13 @@
 // Files (or sheets) with the same columns: twelve monthly exports are one table cut in twelve, but a plan next to the
 // actuals, two branches or month-end running totals are not (ingestion spec §7a). Added together only when nothing says
 // otherwise: a wrong sum looks as sure of itself as a right one.
+import type { NotAddedReason } from "@agentic-analytics/schema";
 import type { NormalizedColumn, NormalizedTable, NormalizedValue } from "@agentic-analytics/store";
 import { categoryLike } from "./normalize.ts";
 import type { TableRoles } from "./roles/detect.ts";
-import { columnsWith, type KindResult, type TableKind } from "./roles/kinds.ts";
+import { columnsWith, type KindResult, PLAN_WORD, type TableKind } from "./roles/kinds.ts";
 import { CUMULATIVE_NAME } from "./rules.ts";
 import type { TableProfile } from "./stats.ts";
-
-/** Why files with the same columns were not added together. */
-export type NotAddedReason =
-  | "same_period" // a month is in two of them
-  | "different_columns"
-  | "different_types"
-  | "different_kind"
-  | "currency"
-  | "scale" // one is about a hundred times the others or more
-  | "date_order"
-  | "running_totals";
-
-export type SameColumnsChoice = "add" | "separate";
 
 export interface Candidate {
   readonly table: NormalizedTable;
@@ -29,7 +17,7 @@ export interface Candidate {
   /** File and sheet names. */
   readonly names: readonly string[];
   /** How the period column's dates were read, when some could be read two ways. */
-  readonly dateOrder?: { readonly order: string; readonly assumed: boolean };
+  readonly dateOrder?: string;
 }
 
 export interface Group {
@@ -44,7 +32,7 @@ const ADDABLE: ReadonlySet<TableKind> = new Set(["sales_lines", "period_summary"
 const LINES: ReadonlySet<TableKind> = new Set(["sales_lines", "period_summary", "other"]);
 
 const ROLE_WORDS = {
-  plan: /(?<!\p{L})(?:plan|plans|planned|budget|forecast|target)(?!\p{L})|план|бюджет|прогноз|(?<!\p{L})reja/iu,
+  plan: PLAN_WORD,
   returns: /(?<!\p{L})(?:refunds?|returns?|returned)(?!\p{L})|возврат|qaytar/iu,
   purchases: /(?<!\p{L})(?:purchases?|purchasing|bought|suppliers?|expenses?|costs?)(?!\p{L})|закуп|поставщик|расход|(?<!\p{L})xarid/iu,
 } as const;
@@ -127,9 +115,10 @@ function runningTotals(members: readonly Candidate[]): boolean {
       dates.add(d < 0 ? r.period : r.values[d]);
       const who = k < 0 ? "" : String(r.values[k] ?? "");
       sums.set(who, (sums.get(who) ?? 0) + v);
+      // Lines, not one figure per customer: neither can turn false again.
+      if (dates.size > 1 && sums.size < rows) return false;
     }
-    if (dates.size > 1 && sums.size < rows) return false;
-    files.push({ year: periodsOf(m)[0]?.slice(0, 4) ?? "", sums });
+    files.push({ year: m.profile.date_first?.slice(0, 4) ?? "", sums });
   }
   let [up, down, same] = [0, 0, 0];
   for (const [i, f] of files.entries()) {
@@ -153,9 +142,9 @@ function whyNot(members: readonly Candidate[]): NotAddedReason | undefined {
   if (members.some((m) => likeness(names, columnSet(m)) < 1)) return "different_columns";
   const kinds = new Set(members.map((m) => (LINES.has(m.kind.kind) ? "lines" : m.kind.kind)));
   if (kinds.size > 1) return "different_kind";
-  if (first.table.columns.some((c) => new Set(typesOf(members, c.name).map((x) => FAMILY[x.type])).size > 1)) return "different_types";
+  if (!canAdd(members)) return "different_types";
   if (first.table.columns.some((c) => new Set(typesOf(members, c.name).map((x) => x.currency ?? "")).size > 1)) return "currency";
-  const orders = members.flatMap((m) => (m.dateOrder ? [m.dateOrder.order] : []));
+  const orders = members.flatMap((m) => (m.dateOrder ? [m.dateOrder] : []));
   if (new Set(orders).size > 1) return "date_order";
   if (overlap(members)) return "same_period";
   const amount = amountOf(first);
@@ -212,12 +201,12 @@ function unionColumn(members: readonly Candidate[], name: string): NormalizedCol
   return { ...first, type: categoryLike(first.label, values) ? "category" : "text" };
 }
 
+const columnNames = (members: readonly Candidate[]) => [...new Set(members.flatMap((m) => m.table.columns.map((c) => c.name)))];
+
 export function unionColumns(members: readonly Candidate[]): NormalizedColumn[] {
-  return [...new Set(members.flatMap((m) => m.table.columns.map((c) => c.name)))].map((n) => unionColumn(members, n));
+  return columnNames(members).map((n) => unionColumn(members, n));
 }
 
 /** Whether a person's "add" can be carried out: a column that is a date here and words there has no common type. */
 export const canAdd = (members: readonly Candidate[]): boolean =>
-  [...new Set(members.flatMap((m) => m.table.columns.map((c) => c.name)))].every(
-    (n) => new Set(typesOf(members, n).map((x) => FAMILY[x.type])).size <= 1,
-  );
+  columnNames(members).every((n) => new Set(typesOf(members, n).map((x) => FAMILY[x.type])).size <= 1);

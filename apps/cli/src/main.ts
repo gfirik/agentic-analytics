@@ -1,11 +1,11 @@
-import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { acquireLock, ENGINE_VERSION, ManagerError } from "@agentic-analytics/core";
 import { mcpHttpHandler, serveStdio } from "@agentic-analytics/mcp";
 import type { ReviewChoice, ReviewIO } from "@agentic-analytics/metrics";
 import { createModelClient, dailyTokenLimit, type ModelClient, ModelError, resolveModelConfig } from "@agentic-analytics/models";
+import type { SameColumnsChoice } from "@agentic-analytics/schema";
 import { ServeError, startServer } from "@agentic-analytics/server";
 import { duckdbVersion } from "@agentic-analytics/store";
 import { defineCommand, runCommand as runCommand_, runMain } from "citty";
@@ -140,7 +140,7 @@ const analyze = defineCommand({
             ...(args.currency ? { currency: args.currency.toUpperCase() } : {}),
             ...(args.objective ? { objective: args.objective } : {}),
             ...(args["small-model"] ? { smallModel: true } : {}),
-            ...(args["same-columns"] ? { sameColumns: args["same-columns"] as "add" | "separate" } : {}),
+            ...(args["same-columns"] ? { sameColumns: args["same-columns"] as SameColumnsChoice } : {}),
             ...(args["numbers-only"] ? { numbersOnly: true } : {}),
             ...(args.web ? { web: true } : {}),
           },
@@ -150,8 +150,7 @@ const analyze = defineCommand({
       );
       process.exitCode = r.code;
       if (args.open && r.htmlPath) {
-        const opener = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
-        spawn(opener, [r.htmlPath], { detached: true, stdio: "ignore" }).unref();
+        openBrowser(pathToFileURL(r.htmlPath).href);
       }
     } finally {
       review?.close();
@@ -207,7 +206,7 @@ const startCmd = defineCommand({
         open: args.browser ? openBrowser : () => {},
         print,
       },
-      ...(args.port === undefined ? [] : [Number(args.port)]),
+      args.port === undefined ? undefined : Number(args.port),
     );
   },
 });

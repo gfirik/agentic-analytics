@@ -2,6 +2,7 @@
 // words, and the column roles with their evidence, the table kinds and the business model, on one screen. The same
 // shape serves the HTTP API, the CLI, MCP and the viewer, so no door builds its own view.
 import { z } from "zod";
+import { NOT_ADDED_REASONS } from "./stages.ts";
 
 export const RoleView = z.object({
   /** The table's name as metrics use it (`t_t1`). */
@@ -42,7 +43,9 @@ export const CheckView = z.object({
     }),
   ),
   /** Files with the same columns that may not be one table, and why (ingestion spec §7a): answered with `same_columns`. */
-  may_not_add: z.string().optional(),
+  may_not_add: z.enum(NOT_ADDED_REASONS).optional(),
+  /** False when adding them is impossible: a column holds numbers in one and words in another. */
+  can_add: z.boolean().optional(),
   date: CheckChoice.optional(),
   amount: CheckChoice.optional(),
   /** No amount column: the money is quantity × unit price. */

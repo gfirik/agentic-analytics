@@ -78,6 +78,13 @@ export async function loadUnions(ws: Workspace): Promise<Map<string, string[]>> 
   return out;
 }
 
+/** The given table ids, and every table read from one of them: what is hidden in a file is hidden there too (security §3). */
+export async function withUnionsOf(ws: Workspace, ids: Iterable<string>): Promise<Set<string>> {
+  const out = new Set(ids);
+  for (const [union, members] of await loadUnions(ws)) if (members.some((m) => out.has(m))) out.add(union);
+  return out;
+}
+
 export async function insertIssues(ws: Workspace, issues: readonly IssueRow[]): Promise<void> {
   for (const q of issues) {
     await ws.run(sql`INSERT INTO quality_issues VALUES (${q.id}, ${q.kind}, ${q.severity}, ${q.message}, ${q.file_id ?? null}, ${q.source_id ?? null},

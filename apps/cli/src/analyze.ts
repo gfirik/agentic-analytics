@@ -3,7 +3,7 @@
 // `<out>/agentic-analytics/`.
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { type JobManager, type JobOptions, ManagerError, rolesScreenLines } from "@agentic-analytics/core";
+import { filesQuestionLines, type JobManager, type JobOptions, ManagerError, rolesScreenLines } from "@agentic-analytics/core";
 import type { InputFile } from "@agentic-analytics/ingest";
 import { metricsYaml, parseMetricsYaml, type ReviewChoice, rolesYaml } from "@agentic-analytics/metrics";
 import { reportSummaryText } from "@agentic-analytics/report";
@@ -12,6 +12,7 @@ import {
   type ConfirmView,
   type MetricDef,
   type RoleEntry,
+  type SameColumnsChoice,
   STAGE_NAMES,
   WHY_NOT_ADDED,
 } from "@agentic-analytics/schema";
@@ -26,7 +27,7 @@ export interface ReviewPrompt {
   /** Returns the edited YAML of one metric (a `metrics:` file with that one entry, or the entry alone). */
   edit(yaml: string): Promise<string>;
   /** Whether files with the same columns are added together, or only one of them is measured. */
-  files(): Promise<"add" | "separate">;
+  files(): Promise<SameColumnsChoice>;
 }
 
 export interface AnalyzeInput {
@@ -151,14 +152,10 @@ async function follow(id: string, out: string, deps: AnalyzeDeps): Promise<Analy
       let view = await manager.metrics(id);
       print("");
       if (view.check?.may_not_add) {
-        print(`These files have the same columns, but ${WHY_NOT_ADDED[view.check.may_not_add] ?? "they may not be parts of one whole"}:`);
-        for (const f of view.check.files)
-          print(
-            `  ${f.sheet ? `${f.file}, sheet ${f.sheet}` : f.file}: ${f.rows} rows, ${f.first} to ${f.last}${f.total === undefined ? "" : `, total ${f.total}`}`,
-          );
-        let answer: "add" | "separate";
+        for (const l of filesQuestionLines(view.check)) print(l);
+        let answer: SameColumnsChoice;
         try {
-          answer = await deps.review.files();
+          answer = view.check.can_add ? await deps.review.files() : "separate";
         } catch (err) {
           if (!(err instanceof ReviewEndedError)) throw err;
           print("");

@@ -2,9 +2,9 @@
 // currency, and who bought what; or, before anything else, whether files with the same columns are one table.
 import { withheld } from "@agentic-analytics/agent";
 import { heldBack } from "@agentic-analytics/metrics";
-import type { ProfileSummary, Role, SemanticsSummary } from "@agentic-analytics/profile";
+import { columnsWith, type FileGroup, type ProfileSummary, type Role, type SemanticsSummary } from "@agentic-analytics/profile";
 import { type CheckChoice, type CheckView, type MetricDef, screen } from "@agentic-analytics/schema";
-import { ident, sql, type Workspace } from "@agentic-analytics/store";
+import { ident, sql, tableName, type Workspace } from "@agentic-analytics/store";
 
 type Table = ProfileSummary["tables"][number];
 
@@ -23,8 +23,9 @@ export async function checkView(
   const asked = heldBack(profile);
   if (asked)
     return {
-      files: await Promise.all(asked.files.map(async (f) => fileOf(ws, profile, f.table_id, f))),
+      files: await filesOf(ws, asked.files),
       may_not_add: asked.reason ?? "different_columns",
+      can_add: asked.can_add ?? true,
       dates: [],
       numbers: [],
       words: [],
@@ -35,113 +36,98 @@ export async function checkView(
   const measured = (defs.find((d) => d.id === "revenue") ?? defs.find((d) => d.table))?.table;
   const table = profile.tables.find((t) => t.name === measured) ?? [...profile.tables].sort((a, b) => b.detail_rows - a.detail_rows)[0];
   if (!table || options.quarantined.has(table.table_id)) return undefined;
-  const roles = semantics?.roles.find((r) => r.table_id === table.table_id)?.columns ?? [];
-  const byRole = (...wanted: Role[]) => {
-    const found = roles
-      .filter((c) => wanted.includes(c.role))
-      .sort((a, b) => wanted.indexOf(a.role) - wanted.indexOf(b.role) || b.score - a.score);
-    return found.flatMap((r) => choices.find((c) => c.column === r.column) ?? [])[0];
-  };
+  const roles = semantics?.roles.find((r) => r.table_id === table.table_id) ?? { columns: [] };
   const shown = table.columns.filter((c) => !screen(c.label) && !screen(c.name));
-  const choices: (CheckChoice & { readonly type: string })[] = [];
-  for (const c of shown) {
-    const total = NUMBERS.has(c.type) ? await totalOf(ws, table, ident(c.name).quoted) : undefined;
-    choices.push({
+  const names = new Set(shown.map((c) => c.name));
+  /** The best column of the first of these roles that has one. */
+  const byRole = (...wanted: Role[]) => wanted.flatMap((r) => columnsWith(roles, r)).find((c) => names.has(c));
+  const [amount, price, quantity] = [byRole("amount"), byRole("unit_price"), byRole("quantity")];
+  const times = !amount && price !== undefined && quantity !== undefined;
+
+  const numeric = shown.filter((c) => NUMBERS.has(c.type)).map((c) => c.name);
+  const sums = numeric.map((n) => ident(n).quoted);
+  if (times) sums.push(`${ident(quantity).quoted} * ${ident(price).quoted}`);
+  const totals = await totalsOf(ws, table.name, sums);
+  const total = new Map(numeric.map((n, i) => [n, totals[i]]));
+  const choices = shown.map((c): CheckChoice => {
+    const t = total.get(c.name);
+    return {
       column: c.name,
       label: c.label,
-      type: c.type,
-      ...(total === undefined ? {} : { total }),
-      examples: c.top_values
-        .map((v) => v.value)
-        .filter((v) => !screen(v))
-        .slice(0, MAX_EXAMPLES),
-    });
-  }
-  const of = (types: ReadonlySet<string>): CheckChoice[] => choices.filter((c) => types.has(c.type)).map(({ type: _type, ...c }) => c);
-  const plain = (c: (typeof choices)[number] | undefined) => (c ? of(new Set([c.type])).find((x) => x.column === c.column) : undefined);
-  const [amount, price, quantity] = [byRole("amount"), byRole("unit_price"), byRole("quantity")];
-  const customer = plain(byRole("customer", "customer_id"));
-  const product = plain(byRole("product", "product_id", "product_group"));
-  const date = plain(
-    byRole("transaction_date", "issue_date", "period", "snapshot_date") ?? choices.find((c) => c.column === table.date_column),
-  );
-  const times = !amount && price !== undefined && quantity !== undefined;
-  const files = table.members ?? [table.table_id];
+      ...(t === undefined ? {} : { total: t }),
+      examples: c.top_values.flatMap((v) => (screen(v.value) ? [] : [v.value])).slice(0, MAX_EXAMPLES),
+    };
+  });
+  const typeOf = new Map(shown.map((c) => [c.name, c.type]));
+  const of = (types: ReadonlySet<string>) => choices.filter((c) => types.has(typeOf.get(c.column) ?? ""));
+  const the = (key: "date" | "amount" | "customer" | "product", column: string | undefined) => {
+    const c = choices.find((x) => x.column === column);
+    return c ? { [key]: c } : {};
+  };
   const group = profile.file_groups?.find((g) => g.table === table.name);
-  const inFile = table.columns.find((c) => c.name === (amount ?? price)?.column)?.currency;
+  const inFile = table.columns.find((c) => c.name === (amount ?? price))?.currency;
   const currency = inFile ?? options.currency;
-  const product_total = times ? await totalOf(ws, table, `${ident(quantity.column).quoted} * ${ident(price.column).quoted}`) : undefined;
+  const timesTotal = times ? totals.at(-1) : undefined;
   return {
     table: table.name,
-    files: await Promise.all(
-      files.map((id) =>
-        fileOf(
-          ws,
-          profile,
-          id,
-          group?.files.find((f) => f.table_id === id),
-          amount?.column,
-        ),
-      ),
-    ),
-    ...(date ? { date } : {}),
-    ...(amount ? { amount: plain(amount) as CheckChoice } : {}),
+    files: group ? await filesOf(ws, group.files, amount) : [{ ...factsOf(table), ...(amount ? totalField(total.get(amount)) : {}) }],
+    ...the("date", byRole("transaction_date", "issue_date", "period", "snapshot_date") ?? table.date_column),
+    ...the("amount", amount),
     price_times_quantity: times,
-    ...(product_total === undefined ? {} : { price_times_quantity_total: product_total }),
+    ...(timesTotal === undefined ? {} : { price_times_quantity_total: timesTotal }),
     ...(currency ? { currency } : {}),
     currency_in_file: inFile !== undefined,
-    ...(customer ? { customer } : {}),
-    ...(product ? { product } : {}),
+    ...the("customer", byRole("customer", "customer_id")),
+    ...the("product", byRole("product", "product_id", "product_group")),
     dates: of(DATES),
     numbers: of(NUMBERS),
     words: of(WORDS),
   };
 }
 
-/** `expression` is made of checked identifiers only. */
-async function totalOf(ws: Workspace, table: Pick<Table, "name">, expression: string): Promise<number | undefined> {
-  const r = await ws.one<{ total: number | null }>({
-    text: `SELECT CAST(sum(${expression}) AS DOUBLE) AS total FROM ${ident(table.name).quoted} WHERE NOT _is_total`,
+const totalField = (total: number | undefined) => (total === undefined ? {} : { total });
+
+/** One scan for every sum. The expressions are made of checked identifiers only. */
+async function totalsOf(ws: Workspace, table: string, expressions: readonly string[]): Promise<(number | undefined)[]> {
+  if (!expressions.length) return [];
+  const r = await ws.one<Record<string, number | null>>({
+    text: `SELECT ${expressions.map((e, i) => `CAST(sum(${e}) AS DOUBLE) AS s${i}`).join(", ")} FROM ${ident(table).quoted} WHERE NOT _is_total`,
     params: [],
   });
-  return r?.total ?? undefined;
+  return expressions.map((_, i) => r?.[`s${i}`] ?? undefined);
 }
 
-type FileFacts = { readonly file: string; readonly sheet?: string; readonly rows: number; readonly first: string; readonly last: string };
+const factsOf = (t: Table) => ({
+  file: withheld(t.file),
+  ...(t.sheet ? { sheet: withheld(t.sheet) } : {}),
+  rows: t.detail_rows,
+  first: t.date_first ?? "",
+  last: t.date_last ?? "",
+});
 
-/** One file's rows, first and last date, and its total when the money column is known. */
-async function fileOf(
-  ws: Workspace,
-  profile: ProfileSummary,
-  id: string,
-  known: FileFacts | undefined,
-  amount?: string,
-): Promise<CheckView["files"][number]> {
-  const t = [...profile.tables, ...(profile.held ?? [])].find((x) => x.table_id === id);
-  const f = known ?? {
-    file: t?.file ?? id,
-    ...(t?.sheet ? { sheet: t.sheet } : {}),
-    rows: t?.detail_rows ?? 0,
-    first: t?.date_first ?? "",
-    last: t?.date_last ?? "",
-  };
-  const column =
-    amount ??
+/** Each file's rows and dates, with its total in the money column: the one named, else the file's own. */
+async function filesOf(ws: Workspace, files: FileGroup["files"], amount?: string): Promise<CheckView["files"]> {
+  const own = new Map(
     (
-      await ws.one<{ column_name: string }>(
-        sql`SELECT column_name FROM profile_roles WHERE table_id = ${id} AND role = 'amount' ORDER BY score DESC, column_name LIMIT 1`,
+      await ws.all<{ table_id: string; name: string }>(
+        amount
+          ? sql`SELECT table_id, name FROM table_columns WHERE name = ${amount}`
+          : sql`SELECT table_id, column_name AS name FROM profile_roles WHERE role = 'amount' ORDER BY score, column_name DESC`,
       )
-    )?.column_name;
-  const has =
-    column !== undefined &&
-    (await ws.one<{ n: number }>(sql`SELECT count(*)::INTEGER AS n FROM table_columns WHERE table_id = ${id} AND name = ${column}`))?.n;
-  const total = has ? await totalOf(ws, { name: `t_${id.toLowerCase()}` }, ident(column).quoted) : undefined;
-  return {
-    file: withheld(f.file),
-    ...(f.sheet ? { sheet: withheld(f.sheet) } : {}),
-    rows: f.rows,
-    first: f.first,
-    last: f.last,
-    ...(total === undefined ? {} : { total }),
-  };
+    ).map((r) => [r.table_id, r.name]),
+  );
+  const out: CheckView["files"] = [];
+  for (const f of files) {
+    const column = own.get(f.table_id);
+    const [total] = column ? await totalsOf(ws, tableName(f.table_id), [ident(column).quoted]) : [];
+    out.push({
+      file: withheld(f.file),
+      ...(f.sheet ? { sheet: withheld(f.sheet) } : {}),
+      rows: f.rows,
+      first: f.first,
+      last: f.last,
+      ...totalField(total),
+    });
+  }
+  return out;
 }

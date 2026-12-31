@@ -12,6 +12,7 @@ import {
   FILE_NOT_READ_KINDS,
   type Finding,
   type MetricDef,
+  type NotAddedReason,
   type OpenQuestion,
   placeholders,
   type QualityIssue,
@@ -23,7 +24,7 @@ import {
   type Source,
   WHY_NOT_ADDED,
 } from "@agentic-analytics/schema";
-import { loadUnions, sql, type Workspace } from "@agentic-analytics/store";
+import { loadUnions, sql, type Workspace, withUnionsOf } from "@agentic-analytics/store";
 import { caveatAssumptions } from "./caveats.ts";
 import { label, q } from "./claims.ts";
 import type { Downgraded, Dropped } from "./explain.ts";
@@ -76,7 +77,7 @@ export interface DraftInput {
 export interface FileGroupInput {
   readonly files: readonly { readonly file: string; readonly sheet?: string }[];
   readonly decision: "added" | "asked";
-  readonly reason?: string;
+  readonly reason?: NotAddedReason;
 }
 
 const fileList = (g: FileGroupInput) => {
@@ -365,11 +366,7 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
   assumptions.push(...caveatAssumptions(input.findings, input.codeClaims ?? new Map(), input.facts, assumptions.length + 1));
   // One assumption per assumed role an analysis reads (semantics §5); confirmed roles need none.
   const unions = await loadUnions(ws);
-  // A table read from several files is hidden when one of them is quarantined (security §3).
-  const quarantined = [
-    ...input.quarantined,
-    ...[...unions].flatMap(([id, ids]) => (ids.some((x) => input.quarantined.includes(x)) ? [id] : [])),
-  ];
+  const quarantined = [...(await withUnionsOf(ws, input.quarantined))];
   const roleReads = input.semantics
     ? roleAssumptions(visibleRoles(input.semantics.roles, quarantined), input.defs, input.findings, usesMetric, assumptions.length + 1)
     : undefined;
@@ -387,7 +384,7 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
   for (const g of input.fileGroups ?? [])
     if (g.decision === "asked")
       add({
-        question: `Do ${fileList(g)} add up to a single table? They were not added, and nothing was measured from them: ${WHY_NOT_ADDED[g.reason ?? ""] ?? "it is not clear that they do"}.`,
+        question: `Do ${fileList(g)} add up to a single table? They were not added, and nothing was measured from them: ${WHY_NOT_ADDED[g.reason ?? "different_columns"]}.`,
         why_it_matters: "Measuring part of the data as if it were all of it, or adding files that overlap, gives a wrong total.",
         would_change: [],
       });

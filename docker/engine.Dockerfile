@@ -12,7 +12,7 @@ RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run --filter @agentic-analytics/viewer build
 # Jobs, logs and downloaded models all live in the volume, so a rebuilt container keeps them.
-ENV AA_DATA_DIR=/data AA_JOBS_DIR=/data/jobs AA_MODELS_DIR=/data/models
+ENV AA_DATA_DIR=/data AA_MODELS_DIR=/data/models
 VOLUME ["/data"]
 ENTRYPOINT ["sh", "/app/docker/entrypoint.sh"]
 EXPOSE 8080

@@ -93,6 +93,10 @@ describe("hostedModelHosts: who receives parts of the data", () => {
     expect(hostedModelHosts(resolveModelConfig({ OLLAMA_BASE_URL: "http://ollama:11434" }))).toEqual([]);
     expect(hostedModelHosts(resolveModelConfig({ OLLAMA_BASE_URL: "http://192.168.1.20:11434" }))).toEqual([]);
     expect(hostedModelHosts(resolveModelConfig({ OLLAMA_BASE_URL: "https://models.example.com" }))).toEqual(["models.example.com"]);
+    for (const url of ["http://100.100.1.2:11434", "http://[fd00::5]:11434", "http://host.docker.internal:11434"])
+      expect(hostedModelHosts(resolveModelConfig({ OLLAMA_BASE_URL: url })), url).toEqual([]);
+    // A name that only starts like a private address is a public host.
+    expect(hostedModelHosts(resolveModelConfig({ OLLAMA_BASE_URL: "https://10.example.com" }))).toEqual(["10.example.com"]);
     const groq = "openai-compatible:groq:llama-3.3-70b-versatile";
     expect(hostedModelHosts(resolveModelConfig({ PLANNER_MODEL: groq, EXTRACTOR_MODEL: groq, JUDGE_MODEL: groq }))).toEqual([
       "api.groq.com",

@@ -87,7 +87,7 @@ describe("files with the same columns that may not add up", () => {
     const { dir, first } = await start(again);
     expect(first).toBe("waiting");
     const c = await check(dir);
-    expect(c.may_not_add).toBe("same_period");
+    expect(c).toMatchObject({ may_not_add: "same_period", can_add: true });
     expect(c.files.map((f) => [f.file, f.total])).toEqual(
       expect.arrayContaining([
         ["sales.csv", TOTAL],
@@ -113,5 +113,19 @@ describe("files with the same columns that may not add up", () => {
     const c = await check(dir);
     expect(c.may_not_add).toBeUndefined();
     expect(c.files).toHaveLength(1);
+  }, 60_000);
+
+  it("offers no “add” when a column is a number in one file and words in another, and refuses it", async () => {
+    const words = sales.replace(/,(\d+)$/gm, ",$1,note").replace("amount\n", "amount,extra\n");
+    const numbers = sales.replace(/,(\d+)$/gm, ",$1,7").replace("amount\n", "amount,extra\n");
+    const { dir, first } = await start({ "a.csv": words, "b.csv": numbers.replaceAll("2026-", "2025-") });
+    expect(first).toBe("waiting");
+    expect(await check(dir)).toMatchObject({ may_not_add: "different_types", can_add: false });
+    await expect(confirmJob(dir, "version: 1\nsame_columns: add\n")).rejects.toThrow("can't be added");
+  }, 60_000);
+
+  it("refuses the answer when no file waits for it", async () => {
+    const { dir } = await start({ "sales.csv": sales });
+    await expect(confirmJob(dir, "version: 1\nsame_columns: add\n")).rejects.toThrow("no files wait");
   }, 60_000);
 });

@@ -1,6 +1,6 @@
 // The confirm screen as plain text (semantics §5): the same lines for the CLI and for an MCP client. Roles come first,
 // because a changed role changes which metrics code drafts; the metrics follow.
-import type { ConfirmView } from "@agentic-analytics/schema";
+import { type CheckView, type ConfirmView, WHY_NOT_ADDED } from "@agentic-analytics/schema";
 
 const roleLine = (r: ConfirmView["roles"][number]): string =>
   `${r.table}.${r.label} → ${r.role} [${r.status}] (${r.evidence.length ? r.evidence.join("; ") : "no evidence"})`;
@@ -21,4 +21,21 @@ export function rolesScreenLines(v: ConfirmView): string[] {
 /** The whole screen: roles, kinds and business model, then the drafted metrics in plain words. */
 export function confirmScreenLines(v: ConfirmView): string[] {
   return [...rolesScreenLines(v), "", "Metrics:", ...v.metrics.map((m) => `  - ${m.text}`)];
+}
+
+/** The question about files that may not add up (ingestion spec §7a): why, then each file with its rows, dates and total. */
+export function filesQuestionLines(check: CheckView): string[] {
+  if (!check.may_not_add) return [];
+  return [
+    `These files have the same columns, but ${WHY_NOT_ADDED[check.may_not_add]}:`,
+    ...check.files.map((f) => {
+      const parts = [
+        `${f.rows} rows`,
+        ...(f.first && f.last ? [`${f.first} to ${f.last}`] : []),
+        ...(f.total === undefined ? [] : [`total ${f.total}`]),
+      ];
+      return `  ${f.file}${f.sheet ? `, sheet ${f.sheet}` : ""}: ${parts.join(", ")}`;
+    }),
+    ...(check.can_add ? [] : ["They can't be added: a column holds numbers in one and words or dates in another."]),
+  ];
 }

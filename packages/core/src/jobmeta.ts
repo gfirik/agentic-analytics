@@ -55,3 +55,15 @@ export async function currentNotDrafted(ws: Workspace): Promise<readonly NotDraf
   const semantics = (await meta<SemanticsSummary>(ws, SEMANTICS_KEY)) ?? profile.semantics;
   return salesKpiPack({ ...profile, ...(semantics ? { semantics } : {}) }).notDrafted;
 }
+
+/** Whether the files were read to the end: a job that never got there starts its workspace over when it runs again. */
+export async function filesRead(ws: Workspace): Promise<boolean> {
+  const r = await ws.one<{ n: number }>(sql`SELECT count(*) AS n FROM job_stages WHERE stage = 'PROFILE' AND status = 'completed'`);
+  return (r?.n ?? 0) > 0;
+}
+
+/** Makes the next run read the files again with these options (it keeps the job's id and events, see `filesRead`). */
+export async function restartFromFiles(ws: Workspace, options: unknown): Promise<void> {
+  await setMeta(ws, "options", options);
+  await ws.run(sql`UPDATE job_stages SET status = 'running' WHERE stage = 'PROFILE'`);
+}
