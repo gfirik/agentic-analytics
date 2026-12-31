@@ -170,6 +170,8 @@ export function trend(s: Series): Insight | { readonly skipped: string } {
 
 /** From this many points on, a level shift must also beat a straight line. */
 const LINE_TEST_PERIODS = 8;
+/** The share of a level shift that the break's own period should have moved. */
+const EDGE_SHARE = 0.25;
 
 /**
  * Level shift (spec §3): the single split minimizing within-segment SSE, with at least 3 points per side;
@@ -185,12 +187,16 @@ export function trendBreak(s: Series, minPct = 5): Insight | { readonly skipped:
   const splits = Array.from({ length: pts.length - 2 * side + 1 }, (_, i) => side + i).map((k) => {
     const [a, b] = [values.slice(0, k), values.slice(k)];
     const edge = (values[k] as number) - (values[k - 1] as number);
-    return { k, sse: sse(a) + sse(b), atBreak: Math.sign(edge) === Math.sign(mean(b) - mean(a)) };
+    const shift = mean(b) - mean(a);
+    const atBreak = Math.sign(edge) === Math.sign(shift);
+    return { k, sse: sse(a) + sse(b), atBreak, carried: atBreak && Math.abs(edge) >= EDGE_SHARE * Math.abs(shift) };
   });
   // The finding says what happened in the break's own period, so that change must go the way the level did: with three
   // periods needed on each side, a shift in the last two would otherwise be dated to a flat or rising month before it.
+  // A period that moved a real part of the shift is taken first: a fall of 1% is not where a level fell by a third.
   const dated = splits.filter((x) => x.atBreak);
-  const { k: best, sse: bestSse } = (dated.length ? dated : splits).reduce((a, b) => (b.sse < a.sse ? b : a));
+  const carried = dated.filter((x) => x.carried);
+  const { k: best, sse: bestSse } = (carried.length ? carried : dated.length ? dated : splits).reduce((a, b) => (b.sse < a.sse ? b : a));
   const left = pts.slice(0, best);
   const right = pts.slice(best);
   const lastBefore = left[left.length - 1] as Point;

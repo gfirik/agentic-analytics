@@ -11,8 +11,8 @@ import { Appendix, DataQualityWarning, OpenQuestionsView } from "./appendix.tsx"
 import { CLIENT_SCRIPT } from "./client-script.ts";
 import { EvidenceView } from "./evidence.tsx";
 import { FindingView } from "./finding.tsx";
-import { formatExact, formatFact, formatPeriod, grainWord, metricLine, recommendationsNote } from "./format.ts";
-import { ClaimView, type Ctx, citeData, factName, quoteKey, Text } from "./parts.tsx";
+import { formatExact, formatFact, formatPeriod, metricLine, recommendationsNote } from "./format.ts";
+import { afterTitle, ClaimView, type Ctx, citeData, factName, quoteKey, Text } from "./parts.tsx";
 import { RecommendationView } from "./recommendation.tsx";
 import { ConcentrationView, ScorecardView } from "./sections.tsx";
 import { STYLES } from "./styles.ts";
@@ -42,23 +42,48 @@ function buildCtx(r: Report): Ctx {
   };
 }
 
-/** The files the numbers come from. */
+const isPart = (a: Report["assumptions"][number]) => a.text.startsWith("The file stops before");
+
+/** The months covered, the files behind them, and a last month that is missing: what a reader checks first. */
 function Coverage({ report }: { report: Report }) {
   const files = [...new Set(report.sources.filter((s) => s.kind === "table").map((s) => s.file))];
-  if (!files.length || report.summary.no_numbers) return null;
-  return <p className="muted">From {files.length > 2 ? `${files[0]} and ${files.length - 1} more files` : files.join(" and ")}</p>;
+  const from = files.length > 2 ? `${files[0]} and ${files.length - 1} more files` : files.join(" and ");
+  const part = report.summary.no_numbers ? undefined : report.assumptions.find(isPart);
+  return (
+    <div className="covers">
+      {report.summary.no_numbers ? null : (
+        <p>
+          {reportPeriod(report)}
+          {from ? `, from ${from}` : ""}
+        </p>
+      )}
+      {part ? <p>{part.text}</p> : null}
+      {report.objective.source === "user" ? <p>You asked: {report.objective.text}</p> : null}
+    </div>
+  );
 }
+
+const Check = ({ ok }: { ok: boolean }) => (
+  <svg className="check" viewBox="0 0 16 16" aria-hidden="true">
+    <path d={ok ? "M3 8.5l3.2 3.2L13 5" : "M4 4l8 8M12 4l-8 8"} />
+  </svg>
+);
 
 function Summary({ report, ctx }: { report: Report; ctx: Ctx }) {
   // Most summary bullets repeat a finding's sentence: those become a link to it, so nothing is said twice.
   const home = new Map(report.findings.flatMap((f) => f.claims.map((c) => [c.text, f] as const)));
   const linked = new Set(report.summary.bullets.flatMap((b) => home.get(b.text)?.id ?? []));
   const own = report.summary.bullets.filter((b) => !home.has(b.text));
+  // The headline is often the first finding's title: its amounts follow it at once, and the list holds the others.
+  const top = report.findings.find((f) => linked.has(f.id) && f.title === report.summary.headline);
+  const others = report.findings.filter((f) => linked.has(f.id) && f !== top);
   return (
     <>
-      <p className="headline">
-        <Text text={report.summary.headline} ctx={ctx} />
-      </p>
+      {top?.claims[0] ? (
+        <p className="lead">
+          <Text text={afterTitle(top.title, top.claims[0].text)} ctx={ctx} />
+        </p>
+      ) : null}
       {own.length ? (
         <div className="bullets">
           {own.map((c, i) => (
@@ -66,18 +91,16 @@ function Summary({ report, ctx }: { report: Report; ctx: Ctx }) {
           ))}
         </div>
       ) : null}
-      {linked.size ? (
+      {others.length ? (
         <ul className="toc">
-          {report.findings
-            .filter((f) => linked.has(f.id))
-            .map((f) => (
-              <li key={f.id}>
-                {/* Numbers as text: a button can't sit in a link. */}
-                <a href={`#${f.id}`}>{fillPlaceholders(f.title, ctx.facts)}</a>
-                {/* How much, right away: a title has no amount in it. */}
-                {f.claims[0] ? <span className="how-much">{fillPlaceholders(f.claims[0].text, ctx.facts)}</span> : null}
-              </li>
-            ))}
+          {others.map((f) => (
+            <li key={f.id}>
+              {/* Numbers as text: a button can't sit in a link. */}
+              <a href={`#${f.id}`}>{fillPlaceholders(f.title, ctx.facts)}</a>
+              {/* How much, right away: a title has no amount in it. */}
+              {f.claims[0] ? <span className="how-much">{fillPlaceholders(afterTitle(f.title, f.claims[0].text), ctx.facts)}</span> : null}
+            </li>
+          ))}
         </ul>
       ) : null}
     </>
@@ -87,29 +110,29 @@ function Summary({ report, ctx }: { report: Report; ctx: Ctx }) {
 function ReportPage({ report, ctx }: { report: Report; ctx: Ctx }) {
   const v = report.verification;
   const recNote = recommendationsNote(report);
+  // Without a model there is nothing to say under "What to do next"; the note goes with what would add to the report.
+  const noModel = report.recommendations_note === "no_model" && !report.recommendations.length;
   const verifiedOk = v.numbers_mismatched === 0 && v.rederivation_mismatches === 0;
+  // The same sentence for every finding that compares money, so it is said once, under all of them.
+  const nominal = report.assumptions.find((a) => a.caveat === "nominal" && a.affects.length);
   return (
     <div className="wrap">
       <main>
         <header className="head">
-          <span className="eyebrow">agentic-analytics report · {grainWord(report.period.grain)}</span>
-          <h1>What changed in your business · {reportPeriod(report)}</h1>
           <Coverage report={report} />
-          <div className="meta">
-            {v.numbers_checked ? (
-              <span className={`tag ${verifiedOk ? "ok" : "warn"}`}>
-                {verifiedOk
-                  ? `✓ All ${v.numbers_checked} numbers recomputed from your files`
-                  : `✗ ${v.numbers_mismatched + v.rederivation_mismatches} of ${v.numbers_checked} numbers did not match`}
-              </span>
-            ) : null}
-            <span className="tag">objective: {report.objective.text}</span>
-            <span className="tag">generated {report.generated_at.slice(0, 10)}</span>
-          </div>
+          <h1>
+            <Text text={report.summary.headline} ctx={ctx} />
+          </h1>
           <Summary report={report} ctx={ctx} />
-          {report.facts.length ? (
-            <p className="hint hint-click">
-              Click a number or a point on a chart to see how it was computed. Click a citation to see its source.
+          {v.numbers_checked ? (
+            <p className={`checked ${verifiedOk ? "ok" : "warn"}`}>
+              <Check ok={verifiedOk} />
+              <span>
+                {verifiedOk
+                  ? `All ${v.numbers_checked} numbers recomputed from your files.`
+                  : `${v.numbers_mismatched + v.rederivation_mismatches} of ${v.numbers_checked} numbers did not match your files.`}{" "}
+                <span className="muted hint-click">Click any number to see how it was worked out.</span>
+              </span>
             </p>
           ) : null}
         </header>
@@ -119,16 +142,17 @@ function ReportPage({ report, ctx }: { report: Report; ctx: Ctx }) {
 
         {report.findings.length ? (
           <section aria-labelledby="findings">
-            <h2 id="findings">Findings</h2>
+            <h2 id="findings">What changed</h2>
             {report.findings.map((f) => (
               <FindingView key={f.id} f={f} scorecard={report.scorecard} ctx={ctx} />
             ))}
+            {nominal ? <p className="hint">{nominal.text}</p> : null}
           </section>
         ) : null}
 
-        {report.recommendations.length || recNote ? (
+        {report.recommendations.length || (recNote && !noModel) ? (
           <section aria-labelledby="recs">
-            <h2 id="recs">Recommendations</h2>
+            <h2 id="recs">What to do next</h2>
             {report.recommendations.map((r) => (
               <RecommendationView key={r.id} r={r} ctx={ctx} />
             ))}
@@ -144,15 +168,12 @@ function ReportPage({ report, ctx }: { report: Report; ctx: Ctx }) {
           />
         ) : null}
 
-        <OpenQuestionsView report={report} ctx={ctx} />
+        <OpenQuestionsView report={report} ctx={ctx} noModel={noModel} />
         <Appendix report={report} ctx={ctx} />
       </main>
 
-      <aside className="evidence panel" aria-labelledby="evidence">
-        <h2 id="evidence">Evidence</h2>
-        <p id="aa-ev-empty" className="hint">
-          Click a citation to see the cited rows, cells or passage here.
-        </p>
+      <aside id="aa-evidence" className="evidence panel" aria-labelledby="evidence" hidden>
+        <h2 id="evidence">Where this comes from</h2>
         <p id="aa-ev-note" className="hint" hidden />
         {(report.evidence ?? []).map((e) => (
           <EvidenceView key={e.source_id} e={e} ctx={ctx} />
@@ -167,7 +188,7 @@ function ReportPage({ report, ctx }: { report: Report; ctx: Ctx }) {
         className="panel fact-panel"
         role="dialog"
         aria-modal="false"
-        aria-label="How this number was computed"
+        aria-label="How this number was worked out"
         hidden
       >
         <button type="button" className="close" data-close="">
@@ -243,7 +264,7 @@ export function renderReportHtml(report: Report): string {
     `<title>${escapeHtml(title)}</title>`,
     `<style>${STYLES}</style>`,
     // Without the script no citation can open its source, so every source is shown.
-    "<noscript><style>.ev[hidden]{display:grid!important}#aa-ev-empty,.hint-click{display:none}</style></noscript>",
+    "<noscript><style>.ev[hidden],.evidence[hidden]{display:grid!important}.hint-click{display:none}</style></noscript>",
     "</head><body>",
     body,
     `<script id="aa-data" type="application/json">${scriptJson(clientData(report, ctx))}</script>`,

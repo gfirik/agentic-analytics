@@ -278,32 +278,17 @@ async function qualityIssues(ws: Workspace, quarantined: readonly string[]): Pro
   return { issues, facts };
 }
 
-/** Analysis open questions are developer strings with counts; the report states them without numerals. */
-export function reportQuestion(s: string, defs: readonly MetricDef[]): Omit<OpenQuestion, "id"> | undefined {
-  const name = (id: string) => q(defs.find((d) => d.id === id)?.label ?? id);
-  let m = /^Year-over-year for (\S+) needs/.exec(s);
-  if (m)
-    return {
-      question: `Can you add more than a year of history for ${name(m[1] ?? "")}?`,
-      why_it_matters: "Without the same period last year, seasonal swings can't be told apart from real changes.",
-      would_change: [],
-    };
-  m =
-    /^(Trend|Trend-break|Anomaly) test needs .* (?:of|periods of) (\S+?)[;.]/.exec(s) ?? /^(Trend-break) test needs .*; (\S+) has/.exec(s);
-  if (m)
-    return {
-      question: `Is a longer history of ${name(m[2] ?? "")} available?`,
-      why_it_matters: `The ${(m[1] ?? "").toLowerCase()} test needs more periods than the data covers.`,
-      would_change: [],
-    };
-  m = /^(\S+) has \d+ (\S+) members/.exec(s);
-  if (m)
-    return {
-      question: `Should the smaller ${q(m[2] ?? "")} members of ${name(m[1] ?? "")} be grouped differently?`,
-      why_it_matters: "Members beyond the largest ones are analysed together as one group.",
-      would_change: [],
-    };
-  return undefined;
+/**
+ * Analysis open questions are developer strings, one per metric and test; the report asks for what the owner can give, once.
+ * How small members were grouped is not theirs to answer.
+ */
+export function reportQuestion(s: string): Omit<OpenQuestion, "id"> | undefined {
+  if (!/^(?:Year-over-year for|Trend test needs|Trend-break test needs|Anomaly test needs)/.test(s)) return undefined;
+  return {
+    question: "Can you add more than a year of history?",
+    why_it_matters: "With the same months of last year, a usual seasonal swing can be told apart from a real change.",
+    would_change: [],
+  };
 }
 
 /** Every fact id a report part references, plus the inputs those facts were computed from. */
@@ -341,7 +326,7 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
   if (input.partialPeriod)
     assumptions.push({
       id: `A${assumptions.length + 1}`,
-      text: "The data stops early in its last month, so that part-month is left out: comparing it with whole months would read as a fall.",
+      text: "The file stops before the end of its last month, so that month is left out: a part of a month would look like a fall.",
       affects: input.findings.map((f) => f.id),
     });
   if (input.measuredAlone)
@@ -389,7 +374,7 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
         would_change: [],
       });
   for (const s of input.analysisQuestions) {
-    const oq = reportQuestion(s, input.defs);
+    const oq = reportQuestion(s);
     if (oq) add(oq);
   }
   for (const { finding, ...a } of input.askedQuestions)

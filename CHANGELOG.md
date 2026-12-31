@@ -15,6 +15,7 @@
   - Several files with the same columns (a file a month) are added together when nothing speaks against it, and each number still cites its file. When they may not add up (a month in two files, running totals, another unit), nothing is measured and the report asks; `--same-columns add` or `separate` answers.
   - More encodings, ids longer than 15 digits kept as text, bounds against files made to exhaust memory.
 - **Analysis.**
+  - A lasting change is dated to a period that carried it, not to a nearly flat one beside it.
   - A customer who used to buy and has stopped is named, with what they spent last; a slow buyer is not called lost.
   - A trend is told from its first period to its last, not as a slope; the report opens with the amounts.
   - Year-ago comparisons follow the calendar; findings state the change on last year too.
@@ -22,6 +23,8 @@
   - Large dimensions are narrowed to the members that moved most instead of skipped.
 - **Report.**
   - Tiles with a sparkline per metric, a trend chart per finding with last year behind it, driver bars and class shares.
+  - Opens with the answer and its amounts, in plain words and dates (Nov 2025, not 2025-11), one column, with the source panel shown when a number is clicked. Trend charts start at zero.
+  - The largest customers and products are named with their amount and share.
   - Findings come first. Dark mode, phone, print and keyboard use.
 - **Verifier.**
   - Number words, wrong directions, wrong periods and swapped before and after are refused.
@@ -30,6 +33,7 @@
 - **Doors.**
   - The download carries the page: open it with no command and it starts on this computer and opens in your browser (`aa start`). It keeps its jobs in one per-user folder.
   - Docker: reaches Ollama by its service name, keeps logs and downloaded models in `./data`, writes files as you instead of root, and comes back after a reboot.
+  - The viewer is redrawn: one place to drop files, a progress bar, and the finished report in the whole window. It says before the start when no AI model is connected.
   - The viewer asks three plain questions before the analysis (which column is the money, in which currency, who bought what) instead of showing roles and YAML, which move under "Advanced". It has a sample file and says where the data goes.
   - Files that may not add up are asked about in the viewer, the terminal and MCP, and the answer is used in the same job.
   - The model is checked before a job starts. A failed model step costs its own text, not the job.

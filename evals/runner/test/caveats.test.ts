@@ -11,7 +11,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { renderReportHtml, reportSummaryText } from "../../../packages/report/src/index.ts";
 import { baselineModel } from "../src/baseline.ts";
 
-const NOMINAL = "Amounts are nominal, as in the files; they are not adjusted for inflation.";
+const NOMINAL = "Amounts are as written in the files; they are not adjusted for inflation.";
 const DECEMBER = "December is often a seasonal peak; compare it with December of last year.";
 
 const dirs: string[] = [];

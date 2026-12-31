@@ -579,6 +579,7 @@
             "files_rejected",
             "no_table",
             "headers_not_recognised",
+            "no_dates",
             "all_dates_future",
             "files_not_added"
           ]
@@ -1796,6 +1797,30 @@
                 "members": {
                   "type": "string",
                   "minLength": 1
+                },
+                "largest": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "share": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "value",
+                      "share"
+                    ]
+                  }
                 },
                 "nonpositive_count": {
                   "type": "string",

@@ -19,7 +19,7 @@ The core engine is shared: every door calls `@agentic-analytics/core`.
 | DELETE | `/v1/jobs/{id}` | delete job data |
 | * | any other `/v1/...` path | 404 `NOT_FOUND` as JSON, never the viewer's page |
 | * | `/mcp` | the MCP server over streamable HTTP (§3) |
-| GET | `/v1/about` | `sends_to`: the hosts of the hosted model providers that receive parts of the data, over every role and its fallbacks; empty when the models are local. The page says it under the upload button |
+| GET | `/v1/about` | `ai`: whether a model is connected; `sends_to`: the hosts of the hosted model providers that receive parts of the data, over every role and its fallbacks; empty when the models are local. The page says it under the upload button |
 | GET | `/v1/health` | engine, DuckDB, model, search and Docling availability |
 | GET | `/openapi.json` | generated spec |
 

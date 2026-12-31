@@ -43,6 +43,7 @@ export function sectionFactIds(s: Pick<Report, "scorecard" | "concentration">): 
     for (const w of c.pareto)
       ids.push(
         w.members,
+        ...(w.largest ?? []).flatMap((m) => [m.value, m.share]),
         w.nonpositive_count,
         w.nonpositive_value,
         w.unkeyed_value,

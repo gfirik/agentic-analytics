@@ -21,6 +21,8 @@ export interface Api {
 
 /** What the page may say about where data goes (interfaces §1 `GET /v1/about`). */
 export interface About {
+  /** Whether an AI model is connected. Without one the report has the numbers and charts, and no written reasons or advice. */
+  readonly ai: boolean;
   /** The hosted model providers that receive parts of the data; empty when everything stays on the machine. */
   readonly sends_to: readonly string[];
 }
@@ -58,7 +60,7 @@ export class ApiError extends Error {
 
 /** What the page shows for a failed call: a 401 asks for the token; anything else says what failed. */
 export function errorText(err: unknown): string {
-  if (err instanceof ApiError && err.status === 401) return "This API needs a token. Paste it below.";
+  if (err instanceof ApiError && err.status === 401) return "This page needs an access token. Paste it below.";
   return err instanceof Error ? err.message : String(err);
 }
 

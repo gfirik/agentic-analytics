@@ -140,7 +140,14 @@ export const FILE_NOT_READ_KINDS: ReadonlySet<string> = new Set([
   "too_many_files",
 ]);
 /** Why a job read no numbers at all (report-schema §1, `summary.no_numbers`). */
-export const NO_NUMBERS_REASONS = ["files_rejected", "no_table", "headers_not_recognised", "all_dates_future", "files_not_added"] as const;
+export const NO_NUMBERS_REASONS = [
+  "files_rejected",
+  "no_table",
+  "headers_not_recognised",
+  "no_dates",
+  "all_dates_future",
+  "files_not_added",
+] as const;
 /** Why a report with findings has no recommendations (report-schema §1, `recommendations_note`). */
 export const RECOMMENDATIONS_NOTES = ["step_failed", "none_passed", "no_model"] as const;
 export type RecommendationsNote = (typeof RECOMMENDATIONS_NOTES)[number];
@@ -321,6 +328,8 @@ export const Concentration = z.object({
       to: z.string(),
       classes: z.array(z.object({ class: z.enum(["A", "B", "C"]), count: id, value: id, share: id })),
       members: id,
+      /** The largest members by name, largest first (at most five; the trailing year only). */
+      largest: z.array(z.object({ name: z.string(), value: id, share: id })).optional(),
       nonpositive_count: id.optional(),
       nonpositive_value: id.optional(),
       unkeyed_value: id.optional(),

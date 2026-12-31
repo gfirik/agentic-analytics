@@ -3,7 +3,7 @@
 // Pieces every report section shares: the render context and numbers as clickable facts (report-schema §6: clicking a
 // number shows its computation). Formatting rounds for reading; the exact value stays in the fact.
 import type { AssumptionCaveat, Citation, Claim, Fact, Finding, ReportMetric, Source } from "@agentic-analytics/schema";
-import { formatFact, rowLabel } from "./format.ts";
+import { formatFact, plainPeriods, rowLabel } from "./format.ts";
 import { plainLabel } from "./labels.ts";
 
 export interface Ctx {
@@ -42,7 +42,7 @@ export function Num({ id, ctx, signed }: { id: string; ctx: Ctx; signed?: boolea
 /** Model text with `{{N…}}` placeholders → text with clickable, formatted numbers. */
 export function Text({ text, ctx }: { text: string; ctx: Ctx }) {
   // A bracket or a stop goes with its number: a line may break after a button, which would leave the mark alone.
-  const parts = text.split(/(\(?\{\{N\d+\}\}[).,;:]*)/);
+  const parts = plainPeriods(text).split(/(\(?\{\{N\d+\}\}[).,;:]*)/);
   return (
     <>
       {parts.map((part, i) => {
@@ -118,19 +118,22 @@ export function Chips({ citations, ctx }: { citations: readonly Citation[]; ctx:
   );
 }
 
+/** How far a stated reason can be trusted. A measured change (`observed`) is a plain fact and needs no mark. */
 const GRADE_LABEL: Record<string, string> = {
-  observed: "observed",
-  correlated: "correlated",
-  document_supported: "document-supported",
-  intervention_supported: "intervention-supported",
+  correlated: "happened together, not proven",
+  document_supported: "from your documents",
+  intervention_supported: "after an action you took",
 };
+
+/** A sentence under its title, without the words the title just said. */
+export const afterTitle = (title: string, text: string): string => (text.startsWith(`${title}. `) ? text.slice(title.length + 2) : text);
 
 export function ClaimView({ claim, ctx }: { claim: Claim; ctx: Ctx }) {
   return (
     <div className="claim">
       <p>
         <Text text={claim.text} ctx={ctx} />
-        {claim.causal_grade ? <span className="grade">{GRADE_LABEL[claim.causal_grade]}</span> : null}
+        {claim.causal_grade && GRADE_LABEL[claim.causal_grade] ? <span className="grade">{GRADE_LABEL[claim.causal_grade]}</span> : null}
       </p>
       <Chips citations={claim.citations} ctx={ctx} />
     </div>

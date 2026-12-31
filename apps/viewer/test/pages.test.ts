@@ -47,7 +47,7 @@ const screen = (over: Partial<ConfirmView> = {}): ConfirmView => ({
   ...over,
 });
 const fakeApi = (over: Partial<Api>): Api => ({
-  about: async () => ({ sends_to: [] }),
+  about: async () => ({ ai: true, sends_to: [] }),
   createJob: async () => "j",
   follow: async () => {},
   metrics: async () => screen(),
@@ -82,7 +82,7 @@ describe("JobPage", () => {
   it("a 401 on the event stream says a token is needed and offers the token field", async () => {
     const api = fakeApi({ follow: () => Promise.reject(new ApiError(401, "UNAUTHORIZED", "missing or wrong bearer token")) });
     const page = await render(createElement(JobPage, { api, jobId: "j" }));
-    expect(page.textContent).toContain("This API needs a token. Paste it below.");
+    expect(page.textContent).toContain("This page needs an access token. Paste it below.");
     expect(page.querySelector('input[type="password"]')).not.toBeNull();
   });
 

@@ -439,19 +439,24 @@ describe("fact sheet (agent-and-verifier §2)", () => {
 
 describe("open questions in report wording", () => {
   it("maps the analysis' developer strings to questions without numerals", () => {
-    const defs = [{ id: "revenue", label: "Revenue", type: "sum" as const, unit: "currency" as const, status: "assumed" as const }];
+    const asked = new Set<string | undefined>();
     for (const s of [
       "Year-over-year for revenue needs 13+ months; only 6 available.",
       "Trend test needs 4+ periods of revenue; only 3 available.",
       "Trend-break test needs 3+ periods on each side; revenue has 5.",
       "Anomaly test needs 6+ periods of revenue; only 5 available.",
-      'revenue has 61 customer members; the top 50 are analysed and the other 11 are grouped as "(other)".',
     ]) {
-      const q = reportQuestion(s, defs);
+      const q = reportQuestion(s);
       expect(q, s).toBeDefined();
+      asked.add(q?.question);
       expect(findFreeNumerals(`${q?.question} ${q?.why_it_matters}`), s).toEqual([]);
     }
-    expect(reportQuestion("Something else entirely", defs)).toBeUndefined();
+    // One thing to give, asked once, however many metrics and tests lack it.
+    expect(asked.size).toBe(1);
+    // How the engine groups small members is not a question for the owner.
+    expect(
+      reportQuestion('revenue has 61 customer members; the top 50 are analysed and the other 11 are grouped as "(other)".'),
+    ).toBeUndefined();
   });
 });
 

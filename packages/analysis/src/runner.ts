@@ -181,6 +181,12 @@ export async function analyzeJob(
   const scorecard = card ? await scorecardFacts(book, card) : undefined;
   const byLabel = new Map(book.facts.map((f) => [f.label, f.id]));
   const dependent = new Map(stored.filter((i) => i.template === "dependence.v1").map((i) => [String(i.details.dimension), i.id]));
+  const rankedMember = new Map(
+    book.facts.flatMap((f) => {
+      const member = (f.computation.params?.stat as { member?: unknown } | undefined)?.member;
+      return typeof member === "string" ? [[f.id, member] as const] : [];
+    }),
+  );
   const sales = setup.pack ? await pvmReadiness(ws, catalog, setup.pack) : undefined;
   const insights = await recordHistory(book, stored, top, series);
   const result: AnalysisResult = {
@@ -200,7 +206,7 @@ export async function analyzeJob(
       periods: jobPeriods,
     }),
     ...(scorecard ? { scorecard } : {}),
-    concentration: concentrationSection(setup, byLabel, dependent),
+    concentration: concentrationSection(setup, byLabel, dependent, (id) => rankedMember.get(id)),
   };
   await persist(ws, result);
   return result;

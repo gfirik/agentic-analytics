@@ -6,7 +6,7 @@
 import { type Catalog, compileMetric, compileMetricRows, type Grain } from "@agentic-analytics/metrics";
 import type { Citation, MetricDef } from "@agentic-analytics/schema";
 import type { Sql, Workspace } from "@agentic-analytics/store";
-import { concentrationSql, windowStatsSql } from "./concentration.sql.ts";
+import { concentrationSql, largestSql, windowStatsSql } from "./concentration.sql.ts";
 import { AnalysisError, type FactBook, MAX_CITED_ROWS, type StatResolver } from "./factbook.ts";
 import { moneyUnits } from "./money.ts";
 import { paretoSql } from "./pareto.sql.ts";
@@ -17,6 +17,9 @@ import {
   PARETO_PARTS,
   type ParetoCuts,
   type ParetoPart,
+  RANK_PARTS,
+  type RankPart,
+  rankOf,
   type StatPart,
   TOP_NS,
 } from "./pareto.ts";
@@ -85,11 +88,14 @@ const UNITS: Record<StatPart, Unit> = Object.fromEntries([
     p.endsWith("_value") || p === "nonpositive_value" || p === "unkeyed_value" ? "currency" : p.endsWith("_share") ? "percent" : "count",
   ]),
   ...CONCENTRATION_PARTS.map((p) => [p, p === "hhi" ? "ratio" : "percent"]),
+  ...RANK_PARTS.map((p) => [p, p.endsWith("_value") ? "currency" : "percent"]),
 ]) as Record<StatPart, Unit>;
 
 interface WindowRun {
   readonly source: Sql;
   readonly values: ReadonlyMap<string, number>;
+  /** The largest members, largest first: who each rank is. */
+  readonly largest: readonly string[];
   readonly citations: Citation[];
   readonly inputRows: number;
 }
@@ -136,7 +142,8 @@ export class ConcentrationFacts implements StatResolver {
     const row = (await this.ws.all<Record<string, number | null>>(windowStatsSql(source, dimension, this.cuts)))[0] ?? {};
     const values = new Map<string, number>();
     for (const [part, v] of Object.entries(row)) if (v !== null && v !== undefined) values.set(part, Number(v));
-    return { source, values, ...(await this.windowRows(metric, from, to)) };
+    const largest = (await this.ws.all<{ key: string }>(largestSql(source, dimension, this.cuts))).map((r) => r.key);
+    return { source, values, largest, ...(await this.windowRows(metric, from, to)) };
   }
 
   /** The rows a metric's window reads. They are the same for every dimension, so they are read once. */
@@ -182,9 +189,10 @@ export class ConcentrationFacts implements StatResolver {
       throw new AnalysisError("NO_VALUE", `${ref.part} of ${ref.metric} by ${ref.dimension} is not stated for ${ref.from}…${ref.to}`);
     const query = isPareto(ref.part)
       ? paretoSql(run.source, ref.dimension, ref.part, this.cuts)
-      : concentrationSql(run.source, ref.dimension, ref.part as ConcentrationPart, this.cuts);
+      : concentrationSql(run.source, ref.dimension, ref.part as ConcentrationPart | RankPart, this.cuts);
     const def = this.defs.find((d) => d.id === ref.metric);
     const unit = UNITS[ref.part];
+    const rank = rankOf(ref.part);
     return this.book.sqlFact({
       label: statLabel(ref.part, this.labelOf(ref.metric, ref.dimension), ref.suffix),
       value,
@@ -196,7 +204,7 @@ export class ConcentrationFacts implements StatResolver {
         params: {
           ...Object.fromEntries(query.params.map((p, i) => [`$${i + 1}`, p])),
           input_rows: run.inputRows,
-          stat: { part: ref.part, a_cut: this.cuts.a, b_cut: this.cuts.b },
+          stat: { part: ref.part, a_cut: this.cuts.a, b_cut: this.cuts.b, ...(rank ? { member: run.largest[rank - 1] } : {}) },
         },
       },
       citations: run.citations,

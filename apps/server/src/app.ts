@@ -422,10 +422,10 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
     createRoute({
       method: "get",
       path: "/v1/about",
-      summary: "Where the data goes: the hosted model providers that receive parts of it",
-      responses: { 200: json(z.object({ sends_to: z.array(z.string()) }), "About this server"), ...problems },
+      summary: "Whether an AI model is connected, and the hosted providers that receive parts of the data",
+      responses: { 200: json(z.object({ ai: z.boolean(), sends_to: z.array(z.string()) }), "About this server"), ...problems },
     }),
-    (c) => c.json({ sends_to: [...(o.sendsTo ?? [])] }, 200),
+    async (c) => c.json({ ai: await manager.hasModel(), sends_to: [...(o.sendsTo ?? [])] }, 200),
   );
 
   app.openapi(

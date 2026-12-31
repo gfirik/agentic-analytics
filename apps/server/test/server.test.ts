@@ -136,7 +136,7 @@ describe("HTTP API: a review with no metrics drafted (pre-tag B3)", () => {
     expect(res.status).toBe(202);
     expect((await sse(id)).at(-1)?.event).toBe("done");
     const report = (await (await app.request(`/v1/jobs/${id}/report`)).json()) as Report;
-    expect(report.summary.no_numbers).toBe("headers_not_recognised");
+    expect(report.summary.no_numbers).toBe("no_dates");
   }, 120_000);
 });
 
@@ -298,7 +298,7 @@ describe("HTTP API", () => {
       ok: true,
       checks: { engine: { ok: true }, duckdb: { ok: true } },
     });
-    expect(await (await app.request("/v1/about")).json()).toEqual({ sends_to: [] });
+    expect(await (await app.request("/v1/about")).json()).toEqual({ ai: true, sends_to: [] });
     const spec = (await (await app.request("/openapi.json")).json()) as { paths: Record<string, unknown> };
     for (const p of [
       "/v1/jobs",

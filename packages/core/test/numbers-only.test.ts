@@ -62,6 +62,13 @@ describe("a numbers-only job", () => {
     expect(events.filter((e) => e.type === "warning")).toEqual([]);
   });
 
+  it("names who the money comes from, largest first", () => {
+    const by = out.report.concentration?.find((c) => c.pareto[0]?.largest);
+    const amounts = (by?.pareto[0]?.largest ?? []).map((m) => out.report.facts.find((f) => f.id === m.value)?.value ?? 0);
+    expect(amounts.length).toBeGreaterThan(1);
+    expect(amounts).toEqual([...amounts].sort((a, b) => b - a));
+  });
+
   it("names no model in the report, because none was called", () => {
     expect(out.report.engine.models).toEqual([]);
   });

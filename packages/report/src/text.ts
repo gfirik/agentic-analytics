@@ -1,12 +1,12 @@
 // Plain-text views of a verified report for chat-like doors (MCP, Telegram, the CLI): placeholders are filled with
 // the formatted fact values, never with recomputed numbers. Interfaces §3–§4.
 import { type Assumption, type Fact, FILE_NOT_READ_KINDS, type Report } from "@agentic-analytics/schema";
-import { formatFact, recommendationsNote } from "./format.ts";
+import { formatFact, plainPeriods, recommendationsNote } from "./format.ts";
 
 /** Replaces each `{{N…}}` with its fact's formatted value (an unknown id stays as written). */
 export function fillPlaceholders(text: string, facts: ReadonlyMap<string, Fact> | readonly Fact[]): string {
   const byId = facts instanceof Map ? facts : new Map((facts as readonly Fact[]).map((f) => [f.id, f]));
-  return text.replace(/\{\{(N\d+)\}\}/g, (m, id: string) => {
+  return plainPeriods(text).replace(/\{\{(N\d+)\}\}/g, (m, id: string) => {
     const f = byId.get(id);
     return f ? formatFact(f) : m;
   });

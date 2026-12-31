@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { type Report, validateReport } from "@agentic-analytics/schema";
 import { Window } from "happy-dom";
 import { afterEach, describe, expect, it } from "vitest";
+import { plainPeriods } from "../src/format.ts";
 import { formatValue, renderReportHtml, reportSummaryText } from "../src/index.ts";
 
 const fixture = (): Report => {
@@ -54,9 +55,26 @@ describe("renderReportHtml", () => {
     for (const shown of ["−17.9%", "108%", "1.2%", "3.4%", "44,100", "36,200", "−8,500", "814"]) expect(html).toContain(shown);
   });
 
+  it("opens with the answer, says periods as a reader does, and keeps the source column shut until a source is asked for", async () => {
+    const doc = await open(html);
+    const prose = [...doc.querySelectorAll("header p, .finding p, .finding h3")].map((e) => e.textContent).join(" ");
+    expect(prose).toMatch(/Jan–Jun 2026, from sales-2026.xlsx/);
+    expect(prose).not.toMatch(/\b2026-0\d\b/);
+    const side = doc.querySelector("#aa-evidence");
+    expect(side?.hasAttribute("hidden")).toBe(true);
+    (doc.querySelector(".finding .cite") as unknown as HTMLElement).click();
+    expect(side?.hasAttribute("hidden")).toBe(false);
+  });
+
+  it("a name in quotation marks is data and stays as written", () => {
+    expect(plainPeriods("Revenue for “Lot 2026-03” fell in 2026-04 and 2026-Q2, not in sales-2026-05.xlsx")).toBe(
+      "Revenue for “Lot 2026-03” fell in Apr 2026 and Q2 2026, not in sales-2026-05.xlsx",
+    );
+  });
+
   it('states declines as magnitudes, never "fell −…"', async () => {
     const doc = await open(html);
-    const headline = doc.querySelector(".headline")?.textContent ?? "";
+    const headline = doc.querySelector("h1")?.textContent ?? "";
     expect(headline).toContain("Revenue fell 17.9% in April");
     expect(doc.body.textContent).not.toMatch(/fell\s*[−-]/);
   });
@@ -95,7 +113,7 @@ describe("renderReportHtml", () => {
     const doc = await open(html);
     const web = [...doc.querySelectorAll(".cite")].find((b) => b.getAttribute("data-source") === "S5");
     expect(web?.querySelector(".ext")?.textContent).toBe("External");
-    expect(doc.querySelector("section.banner h2")?.textContent).toBe("Data-quality warning");
+    expect(doc.querySelector("section.banner h2")?.textContent).toBe("Check your data first");
   });
 
   it("clicking a table citation highlights the cited rows and cells; clicking again clears", async () => {

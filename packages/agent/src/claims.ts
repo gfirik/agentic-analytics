@@ -36,7 +36,7 @@ export function observedClaim(i: StoredInsight, defs: readonly MetricDef[], fact
     const p0 = periodOf(facts.get(f.before)) ?? "the baseline";
     const p1 = periodOf(facts.get(f.after)) ?? i.period;
     const pct = f.change_pct ? `, ${ph(f.change_pct)}` : "";
-    let text = `${m} went from ${ph(f.before)} in ${p0} to ${ph(f.after)} in ${p1} (a change of ${ph(f.change)}${pct}).`;
+    let text = `${m} went from ${ph(f.before)} in ${p0} to ${ph(f.after)} in ${p1} (${ph(f.change)}${pct}).`;
     const ids = [f.before, f.after, f.change, ...(f.change_pct ? [f.change_pct] : [])];
     if (f.latest && f.change_since && f.latest !== f.after) {
       text += ` It stood at ${ph(f.latest)} in ${periodOf(facts.get(f.latest)) ?? "the latest period"}.`;
@@ -92,7 +92,7 @@ export function observedClaim(i: StoredInsight, defs: readonly MetricDef[], fact
     // A first or last period out of line with the rest can hide the direction the others show.
     if (slope !== 0 && Math.sign(slope) === Math.sign(across) && p0 && p1)
       return make(
-        `${m} has been ${slope < 0 ? "falling" : "rising"}: from ${ph(f.first)} in ${p0} to ${ph(f.last)} in ${p1} (a change of ${ph(f.across)}${f.across_pct ? `, ${ph(f.across_pct)}` : ""}).`,
+        `${m} has been ${slope < 0 ? "falling" : "rising"}: from ${ph(f.first)} in ${p0} to ${ph(f.last)} in ${p1} (${ph(f.across)}${f.across_pct ? `, ${ph(f.across_pct)}` : ""}).`,
         [f.first, f.last, f.across, f.across_pct, f.slope],
       );
   }
@@ -222,10 +222,17 @@ export function decompositionClaims(ds: readonly StoredDecomposition[], facts: R
       ]
         .filter(Boolean)
         .join(", ");
+      // A sum of products leaves a rounding residue where nothing moved.
+      const size = Math.abs(facts.get(f.volume)?.value ?? 0);
+      const zero = (id: string) => Math.abs(facts.get(id)?.value ?? Number.POSITIVE_INFINITY) <= 1e-9 * Math.max(1, size);
+      // Units sold can only move by quantity: the sentence would say the same amount again.
+      if (zero(f.price) && zero(f.mix) && !extra && facts.get(f.volume)?.unit !== "currency") continue;
       out.push(
         claim(
-          `By ${label(d.dimension)}, the price effect was ${ph(f.price)}, the volume effect ${ph(f.volume)} and the mix effect ${ph(f.mix)}${extra ? `; ${extra}` : ""}.`,
-          [f.price, f.volume, f.mix, f.new, f.lost, f.unpriced],
+          zero(f.price)
+            ? `By ${label(d.dimension)}, ${ph(f.volume)} of this came from the quantity sold and ${ph(f.mix)} from which items were sold, and nothing from prices${extra ? `; ${extra}` : ""}.`
+            : `By ${label(d.dimension)}, ${ph(f.price)} of this came from prices, ${ph(f.volume)} from the quantity sold and ${ph(f.mix)} from which items were sold${extra ? `; ${extra}` : ""}.`,
+          zero(f.price) ? [f.volume, f.mix, f.price, f.new, f.lost, f.unpriced] : [f.price, f.volume, f.mix, f.new, f.lost, f.unpriced],
         ),
       );
     }
@@ -241,7 +248,7 @@ export function decompositionClaims(ds: readonly StoredDecomposition[], facts: R
         .join(", ");
       out.push(
         claim(
-          `By ${label(d.dimension)}, the change in margin split into a price effect of ${ph(f.price)}, a purchase-price effect of ${ph(f.cost)}, a volume effect of ${ph(f.volume)} and a mix effect of ${ph(f.mix)}${extra ? `; ${extra}` : ""}.`,
+          `By ${label(d.dimension)}, ${ph(f.price)} of the change in margin came from selling prices, ${ph(f.cost)} from purchase prices, ${ph(f.volume)} from the quantity sold and ${ph(f.mix)} from which items were sold${extra ? `; ${extra}` : ""}.`,
           [f.price, f.cost, f.volume, f.mix, f.new, f.lost, f.unpriced],
         ),
       );

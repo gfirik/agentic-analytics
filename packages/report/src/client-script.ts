@@ -36,8 +36,8 @@ export const CLIENT_SCRIPT = String.raw`(function () {
       e.hidden = !match;
       if (match) shown = e;
     });
-    var empty = document.getElementById("aa-ev-empty");
-    if (empty) empty.hidden = !!shown;
+    var side = document.getElementById("aa-evidence");
+    if (side) side.hidden = !shown;
     if (note) note.hidden = true;
     if (back) back.hidden = !shown;
     return shown;
@@ -85,16 +85,20 @@ export const CLIENT_SCRIPT = String.raw`(function () {
     var dl = el("dl", "kv");
     function row(k, v) { if (v == null || v === "") return; dl.appendChild(el("dt", null, k)); dl.appendChild(el("dd", null, v)); }
     row("Exact value", f.exact);
-    if (f.metric != null) row("Metric", texts[f.metric]);
+    if (f.metric != null) row("Meaning", texts[f.metric]);
+    row("Checked", f.verified ? "yes, worked out a second time from your files" : "no");
+    body.appendChild(dl);
+    var more = el("details", "tech");
+    more.appendChild(el("summary", "hint", "Technical details"));
+    dl = el("dl", "kv");
     row("Computed by", f.computation.kind === "sql" ? "SQL in DuckDB" : "function " + f.computation.fn);
     if (f.computation.params) row("Parameters", JSON.stringify(f.computation.params));
     if (f.computation.inputs && f.computation.inputs.length) {
       row("Inputs", f.computation.inputs.map(function (i) { return facts[i] ? facts[i].name + " (" + i + ") = " + facts[i].display : i + " = ?"; }).join(", "));
     }
     row("Fact", f.id + " · " + f.label);
-    row("Verified", f.verified ? "yes, re-derived by the verifier" : "no");
-    body.appendChild(dl);
-    if (f.sql != null) body.appendChild(el("pre", "sql mono", texts[f.sql]));
+    more.appendChild(dl);
+    if (f.sql != null) more.appendChild(el("pre", "sql mono", texts[f.sql]));
     if (f.cites && f.cites.length) {
       var holder = el("div", "chips");
       f.cites.forEach(function (c) {
@@ -110,6 +114,7 @@ export const CLIENT_SCRIPT = String.raw`(function () {
       });
       body.appendChild(holder);
     }
+    body.appendChild(more);
     panel.hidden = false;
     var close = panel.querySelector("[data-close]");
     if (close && close.focus) close.focus();

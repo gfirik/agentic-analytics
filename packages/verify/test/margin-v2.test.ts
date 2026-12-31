@@ -304,7 +304,7 @@ describe("wholesale-margin-v1 end to end", () => {
     expect(lexiconProblem("Cost of goods sold rose by {{N1}}.", full.defs, from)).toMatch(/names Cost of goods sold/);
     expect(lexiconProblem("Gross margin was {{N1}}.", full.defs, from)).toBeUndefined();
     const claim =
-      "By product, the change in margin split into a price effect of {{N1}}, a purchase-price effect of {{N2}}, a volume effect of {{N3}} and a mix effect of {{N4}}.";
+      "By product, {{N1}} of the change in margin came from selling prices, {{N2}} from purchase prices, {{N3}} from the quantity sold and {{N4}} from which items were sold.";
     expect(lexiconProblem(claim, full.defs, from)).toBeUndefined();
   });
 });

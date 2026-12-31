@@ -85,6 +85,7 @@ export function formatPeriod(from: string, to: string): string {
   if (from === "0000" && to === "9999") return "no period";
   const a = /^(\d{4})-(\d{2})$/.exec(from);
   const b = /^(\d{4})-(\d{2})$/.exec(to);
+  if (from === to) return formatPeriodLabel(from);
   if (a && b) {
     const ma = MONTH_NAMES[Number(a[2]) - 1];
     const mb = MONTH_NAMES[Number(b[2]) - 1];
@@ -103,8 +104,9 @@ export function formatPeriodLabel(period: string): string {
   return week ? `week ${Number(week[2])} of ${week[1]}` : period;
 }
 
-/** "monthly", "daily": how often the report's periods come. */
-export const grainWord = (grain: string): string => (grain === "day" ? "daily" : `${grain}ly`);
+/** The periods of a sentence as a reader says them: "in 2026-03" → "in Mar 2026". What stands in “…” is data and stays as written. */
+export const plainPeriods = (text: string): string =>
+  text.replace(/“[^”]*”|(?<![\w-])\d{4}-(?:\d{2}|Q[1-4]|W\d{2})(?![\w-])/g, (m) => (m.startsWith("“") ? m : formatPeriodLabel(m)));
 
 /** Spreadsheet cell values for the evidence viewer, shown as the owner typed them. */
 export function formatCell(v: string | number | null, header: string): string {

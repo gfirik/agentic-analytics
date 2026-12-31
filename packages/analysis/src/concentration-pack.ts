@@ -6,7 +6,7 @@ import type { Workspace } from "@agentic-analytics/store";
 import { type ConcentrationFacts, concentrationColumns, DIMENSION_ROLES, dimensionLabels } from "./concentration-facts.ts";
 import { type ConcentrationTrend, concentrationTrend, periodStat, trendCalcs } from "./concentration-templates.ts";
 import type { FactBook } from "./factbook.ts";
-import { CONCENTRATION_PARTS, type Member, PARETO_PARTS, type StatPart } from "./pareto.ts";
+import { CONCENTRATION_PARTS, type Member, PARETO_PARTS, RANK_PARTS, type StatPart } from "./pareto.ts";
 import { tableRoles } from "./roles.sql.ts";
 import type { Calc, StatRef } from "./types.ts";
 import { completeYears, type TrailingWindows, trailingWindows } from "./windows.ts";
@@ -85,7 +85,7 @@ export function planSection(
     suffix,
   });
   const refs: StatRef[] = [
-    ...[...PARETO_PARTS, ...CONCENTRATION_PARTS].map((p) => ref(p, windows.ttm.from, windows.ttm.to, "ttm")),
+    ...[...PARETO_PARTS, ...CONCENTRATION_PARTS, ...RANK_PARTS].map((p) => ref(p, windows.ttm.from, windows.ttm.to, "ttm")),
     ...(windows.ttmPrev ? PARETO_PARTS.map((p) => ref(p, windows.ttmPrev?.from ?? "", windows.ttmPrev?.to ?? "", "ttm_prev")) : []),
     ...CONCENTRATION_PARTS.map((p) => periodStat(metric, dimension, p, last)),
     ...completeYears(first, last, grain).flatMap(([year, w]) => CONCENTRATION_PARTS.map((p) => ref(p, w.from, w.to, String(year)))),

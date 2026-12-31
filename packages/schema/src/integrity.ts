@@ -253,9 +253,16 @@ export function checkReportIntegrity(report: Report): IntegrityIssue[] {
         w.nonpositive_count,
         w.nonpositive_value,
         w.unkeyed_value,
+        ...(w.largest ?? []).flatMap((m) => [m.value, m.share]),
         ...w.classes.flatMap((k) => [k.count, k.value, k.share]),
       ];
       for (const ref of ids) if (ref) fact(`${p}.pareto[${j}]`, ref);
+      // The name beside a number is the one its fact was worked out for (V2 checks that one against the rows).
+      for (const m of w.largest ?? [])
+        for (const ref of [m.value, m.share]) {
+          const stat = report.facts.find((f) => f.id === ref)?.computation.params?.stat as { member?: unknown } | undefined;
+          if (stat?.member !== m.name) add(`${p}.pareto[${j}].largest`, `${ref} is not about ${m.name}`);
+        }
     }
     for (const [j, s] of c.shares.entries())
       for (const ref of [s.top1, s.top3, s.top5, s.top10, s.hhi]) if (ref) fact(`${p}.shares[${j}]`, ref);

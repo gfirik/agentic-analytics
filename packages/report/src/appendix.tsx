@@ -35,7 +35,7 @@ export function DataQualityWarning({ report, ctx }: Props) {
   const high = report.data_quality.filter(isHigh);
   return high.length ? (
     <section aria-labelledby="dq" className="banner">
-      <h2 id="dq">Data-quality warning</h2>
+      <h2 id="dq">Check your data first</h2>
       <Issues issues={high} ctx={ctx} />
     </section>
   ) : null;
@@ -45,17 +45,17 @@ function DataQualityNotes({ report, ctx }: Props) {
   const notes = report.data_quality.filter((q) => !isHigh(q));
   return notes.length ? (
     <section aria-labelledby="dq-notes">
-      <h2 id="dq-notes">Data-quality notes</h2>
+      <h2 id="dq-notes">Notes on your data</h2>
       <Issues issues={notes} ctx={ctx} />
     </section>
   ) : null;
 }
 
-export function OpenQuestionsView({ report, ctx }: Props) {
-  if (!report.open_questions.length) return null;
+export function OpenQuestionsView({ report, ctx, noModel }: Props & { noModel: boolean }) {
+  if (!report.open_questions.length && !noModel) return null;
   return (
     <section aria-labelledby="oq">
-      <h2 id="oq">Open questions</h2>
+      <h2 id="oq">What would make this report better</h2>
       <div className="list">
         {report.open_questions.map((q) => (
           <div key={q.id} className="panel">
@@ -70,6 +70,16 @@ export function OpenQuestionsView({ report, ctx }: Props) {
             </p>
           </div>
         ))}
+        {noModel ? (
+          <div className="panel">
+            <p>
+              <b>Connect an AI model</b>
+            </p>
+            <p className="muted">
+              It adds likely reasons and ideas for what to do next. The numbers are worked out without one either way.
+            </p>
+          </div>
+        ) : null}
       </div>
     </section>
   );
@@ -80,13 +90,13 @@ export function Appendix({ report, ctx }: Props) {
   const v = report.verification;
   return (
     <details className="made">
-      <summary>How this report was made: data notes, assumptions, definitions, sources and checks</summary>
+      <summary>How this report was made</summary>
       <div className="made-body">
         <DataQualityNotes report={report} ctx={ctx} />
         {report.analyses_not_run?.length ? <NotRunView entries={report.analyses_not_run} /> : null}
         {report.assumptions.length ? (
           <section aria-labelledby="assumptions">
-            <h2 id="assumptions">Assumptions</h2>
+            <h2 id="assumptions">What was assumed</h2>
             <ul>
               {report.assumptions.map((a) => (
                 <li key={a.id}>
@@ -100,7 +110,7 @@ export function Appendix({ report, ctx }: Props) {
 
         {report.metrics.length ? (
           <section aria-labelledby="metrics">
-            <h2 id="metrics">Metric definitions</h2>
+            <h2 id="metrics">How each number is defined</h2>
             <div className="list">
               {report.metrics.map((m) => (
                 <div key={m.id} className="panel">
@@ -119,7 +129,7 @@ export function Appendix({ report, ctx }: Props) {
         ) : null}
         {report.roles?.length || report.table_kinds?.length ? <SemanticsView report={report} ctx={ctx} /> : null}
         <section aria-labelledby="sources">
-          <h2 id="sources">Sources</h2>
+          <h2 id="sources">Your files</h2>
           <ul>
             {report.sources.map((s) => (
               <li key={s.id}>
@@ -132,7 +142,7 @@ export function Appendix({ report, ctx }: Props) {
         </section>
 
         <section aria-labelledby="verification">
-          <h2 id="verification">Verification</h2>
+          <h2 id="verification">Checks</h2>
           <div className="verify-grid">
             <div className="stat">
               <b>

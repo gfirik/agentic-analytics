@@ -4,7 +4,7 @@
 import type { FactSeries, Finding, Report } from "@agentic-analytics/schema";
 import { assumesOrder } from "./caveats.ts";
 import { chartPoints, DriverBar, TrendChart } from "./charts/charts.tsx";
-import { ClaimView, type Ctx, factName, Text } from "./parts.tsx";
+import { afterTitle, ClaimView, type Ctx, factName, Text } from "./parts.tsx";
 
 /** The finding's own series, or its metric's from the scorecard when the finding compares points of that series. */
 function seriesOf(f: Finding, scorecard: Report["scorecard"]): FactSeries | undefined {
@@ -38,31 +38,27 @@ function Drivers({ f, ctx }: { f: Finding; ctx: Ctx }) {
   return (
     <div className="grid">
       <table className="drivers">
-        <caption>What drove the change</caption>
+        <caption>Where the change came from</caption>
         <thead>
           <tr>
-            <th scope="col">Driver</th>
+            <th scope="col">Name</th>
             <th scope="col" className="barcol">
-              Fall · rise
+              Down or up
             </th>
             <th scope="col">Change</th>
-            <th scope="col">Share of change</th>
           </tr>
         </thead>
         <tbody>
           {drivers.map((d) => (
             <tr key={d.label}>
               <th scope="row">
-                <Text text={d.label} ctx={ctx} />
+                <Text text={d.label.replace(/^“(.*)”$/, "$1")} ctx={ctx} />
               </th>
               <td className="barcol">
                 <DriverBar value={value(d.fact)} max={max} />
               </td>
               <td>
                 <Text text={`{{${d.fact}}}`} ctx={ctx} />
-              </td>
-              <td>
-                <Text text={`{{${d.share_of_change}}}`} ctx={ctx} />
               </td>
             </tr>
           ))}
@@ -72,7 +68,7 @@ function Drivers({ f, ctx }: { f: Finding; ctx: Ctx }) {
               <td className="barcol">
                 <DriverBar value={rest} max={max} />
               </td>
-              <td colSpan={2}>the rest of the total</td>
+              <td>the rest of the total</td>
             </tr>
           ) : null}
         </tbody>
@@ -84,7 +80,6 @@ function Drivers({ f, ctx }: { f: Finding; ctx: Ctx }) {
               <td>
                 <Text text={`{{${f.drivers_total}}}`} ctx={ctx} />
               </td>
-              <td />
             </tr>
           </tfoot>
         ) : null}
@@ -92,6 +87,8 @@ function Drivers({ f, ctx }: { f: Finding; ctx: Ctx }) {
     </div>
   );
 }
+
+const CONFIDENCE: Record<Finding["confidence"], string> = { high: "Very sure", medium: "Fairly sure", low: "Not very sure" };
 
 const KIND: Record<Finding["type"], string> = {
   regression: "Getting worse",
@@ -105,18 +102,19 @@ const KIND: Record<Finding["type"], string> = {
 
 export function FindingView({ f, scorecard, ctx }: { f: Finding; scorecard: Report["scorecard"]; ctx: Ctx }) {
   const assumes = assumesOrder(f.assumptions, ctx.caveats);
-  const caveats = assumes.filter((a) => ctx.caveats.has(a));
-  const others = assumes.filter((a) => !ctx.caveats.has(a));
+  // The amounts caveat stands once under all the findings.
+  const caveats = assumes.filter((a) => ctx.caveats.get(a) === "seasonal");
+  const others = assumes.filter((a) => !caveats.includes(a));
   const [lead, ...rest] = f.claims;
   return (
     <article id={f.id} className={`panel finding sev-${f.severity} ${f.type}`}>
-      <span className="kind">
-        {f.id} · {KIND[f.type]} · {f.confidence} confidence
-      </span>
-      <h3>
-        <Text text={f.title} ctx={ctx} />
-      </h3>
-      {lead ? <ClaimView claim={lead} ctx={ctx} /> : null}
+      <div className="top">
+        <h3>
+          <Text text={f.title} ctx={ctx} />
+        </h3>
+        <span className="kind">{KIND[f.type]}</span>
+      </div>
+      {lead ? <ClaimView claim={{ ...lead, text: afterTitle(f.title, lead.text) }} ctx={ctx} /> : null}
       <FindingChart f={f} scorecard={scorecard} ctx={ctx} />
       <Drivers f={f} ctx={ctx} />
       {rest.map((c, i) => (
@@ -128,11 +126,11 @@ export function FindingView({ f, scorecard, ctx }: { f: Finding; scorecard: Repo
         </p>
       ))}
       <details>
-        <summary className="hint">Why {f.confidence} confidence, and what this assumes</summary>
+        <summary className="hint">How sure is this? {CONFIDENCE[f.confidence]}</summary>
         <dl className="kv">
           {f.confidence_reasons.length ? (
             <>
-              <dt>Confidence</dt>
+              <dt>Why</dt>
               <dd>
                 <ul className="reasons">
                   {f.confidence_reasons.map((r) => (

@@ -13,7 +13,7 @@ import { type Api, initialView, reduce } from "../src/index.ts";
 const base = { job_id: "j", at: "2026-07-01T00:00:00.000Z" };
 const event = (seq: number, rest: object) => ({ ...base, seq, ...rest }) as JobEvent;
 const fakeApi = (over: Partial<Api>): Api => ({
-  about: async () => ({ sends_to: [] }),
+  about: async () => ({ ai: true, sends_to: [] }),
   createJob: async () => "j",
   follow: async () => {},
   metrics: () => new Promise(() => {}),
@@ -109,9 +109,9 @@ describe("JobPage actions", () => {
       },
     });
     const page = await render(createElement(JobPage, { api, jobId: "j" }));
-    await click(page, "Resume job");
+    await click(page, "Try again");
     await vi.waitFor(() => expect(page.querySelector('[role="status"]')?.textContent).toContain("Waiting its turn"));
-    expect(button(page, "Resume job")).toBeUndefined();
+    expect(button(page, "Try again")).toBeUndefined();
     expect(page.textContent).not.toContain("PROVIDER: no model");
     expect(page.querySelector(".stage.done")?.textContent).toContain("done");
     expect(page.querySelector(".stage.running")).toBeNull();
@@ -128,8 +128,8 @@ describe("JobPage actions", () => {
       error: { code: "INTERRUPTED", message: "the engine stopped while this job ran" },
     });
     const page = await render(createElement(JobPage, { api: fakeApi({ status, resume, remove }), jobId: "j" }));
-    await vi.waitFor(() => expect(page.textContent).toContain("INTERRUPTED: the engine stopped"));
-    await click(page, "Resume job");
+    await vi.waitFor(() => expect(page.textContent).toContain("the engine stopped while this job ran"));
+    await click(page, "Try again");
     expect(resume).toHaveBeenCalledWith("j");
     await vi.waitFor(() => expect(button(page, "Delete this report")).toBeDefined());
     await click(page, "Delete this report");
@@ -154,7 +154,7 @@ describe("JobPage actions", () => {
     await vi.waitFor(() => expect(page.querySelector("iframe.report")).not.toBeNull());
     expect(page.querySelector('[role="status"]')?.textContent).toBe("Done. The report is below.");
     expect(page.querySelector("a[download]")?.getAttribute("download")).toBe("report-j.html");
-    expect(button(page, "Open report in a new tab")).toBeDefined();
+    expect(button(page, "Open in a new tab")).toBeDefined();
     const input = page.querySelector("#question") as HTMLInputElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "why?");
@@ -163,7 +163,7 @@ describe("JobPage actions", () => {
     await act(async () => page.querySelector("form.ask")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
     expect(ask).toHaveBeenCalledWith("j", "why?");
     expect(page.textContent).toContain("Revenue fell 12%");
-    expect(page.textContent).toContain("1 statement(s) failed the checks");
+    expect(page.textContent).toContain("1 of its sentences did not pass the checks");
   });
 });
 
@@ -182,13 +182,37 @@ describe("without an AI model", () => {
     const page = await render(createElement(UploadPage, { api: fakeApi({ createJob }) }));
     await drop(page);
     await click(page, "Make my report");
-    expect(page.textContent).toContain("No AI model is connected");
+    expect(page.textContent).toContain("The AI model did not answer");
     expect(page.textContent).not.toContain("GROQ_API_KEY");
     expect(createJob).toHaveBeenCalledTimes(1);
     await click(page, "Make the report without AI");
     expect(createJob.mock.calls[1]?.[0].map((f) => f.name)).toEqual(["sales.csv"]);
     expect(createJob.mock.calls[1]?.[1]).toMatchObject({ numbers_only: true });
     expect(location.hash).toBe("#/jobs/j2");
+  });
+
+  it("a step that broke inside the program is not read out in the program's words", async () => {
+    const status = async () => ({
+      job_id: "j",
+      status: "failed" as const,
+      updated_at: "2026-12-31T00:00:00Z",
+      error: { code: "INVALID_DRAFT", message: "DECIDE failed: concentration[0] unknown fact N311" },
+    });
+    const page = await render(createElement(JobPage, { api: fakeApi({ status }), jobId: "j" }));
+    await vi.waitFor(() => expect(page.querySelector('[role="alert"]')?.textContent).toContain("Your files are fine"));
+    expect(page.querySelector('[role="alert"]')?.textContent).not.toContain("N311");
+    expect(page.querySelector("details")?.textContent).toContain("N311");
+  });
+
+  it("a page that knows there is no model says what is missing first, and one press makes the report", async () => {
+    const createJob = vi.fn(async (_files: readonly File[], _options: Record<string, unknown>) => "j4");
+    const page = await render(createElement(UploadPage, { api: fakeApi({ createJob, about: async () => ({ ai: false, sends_to: [] }) }) }));
+    expect(page.textContent).toContain("It has no written reasons or advice.");
+    // What only a model can use is not asked for.
+    expect(page.querySelector('input[type="checkbox"]')).toBeNull();
+    await click(page, "Try a sample");
+    expect(createJob.mock.calls[0]?.[1]).toMatchObject({ numbers_only: true, web: false });
+    expect(location.hash).toBe("#/jobs/j4");
   });
 
   it("a sample refused for want of a model goes on as the sample", async () => {
@@ -200,8 +224,8 @@ describe("without an AI model", () => {
     await click(page, "Try a sample");
     await click(page, "Make the report without AI");
     const [file] = createJob.mock.calls[1]?.[0] ?? [];
-    expect(file?.name).toBe("sample-shop-sales.csv");
-    expect(await file?.text()).toMatch(/^date,customer,product,quantity,amount\n2025-01-04,Lotus Shop,Coffee,/);
+    expect(file?.name).toBe("sample-sales.csv");
+    expect(await file?.text()).toMatch(/^date,customer,product,quantity,amount\n2025-01-04,Lotus Shop,Batteries,/);
   });
 
   it("its report takes no questions, so no question box is shown", async () => {
@@ -221,8 +245,8 @@ describe("UploadPage", () => {
       cleanup();
       return text;
     };
-    expect(await said(async () => ({ sends_to: [] }))).toContain("Your files stay on");
-    const hosted = await said(async () => ({ sends_to: ["api.groq.com"] }));
+    expect(await said(async () => ({ ai: true, sends_to: [] }))).toContain("Your files stay on");
+    const hosted = await said(async () => ({ ai: true, sends_to: ["api.groq.com"] }));
     expect(hosted).toContain("Names and numbers from them go to api.groq.com to write the text.");
     expect(await said(() => Promise.reject(new Error("down")))).not.toContain("Your files stay on");
   });
@@ -238,7 +262,7 @@ describe("UploadPage", () => {
     Object.defineProperty(drop, "dataTransfer", { value: { files: [new File(["a"], "sales.csv")] } });
     await act(async () => page.querySelector(".drop")?.dispatchEvent(drop));
     expect(drop.defaultPrevented).toBe(true);
-    expect(page.textContent).toContain("1 file(s): sales.csv");
+    expect(page.textContent).toContain("sales.csv 1 KB");
     const submit = () => page.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await act(async () => submit());
     await act(async () => submit());

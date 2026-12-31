@@ -82,6 +82,32 @@ describe("pareto.v1 and top-N shares on customer-shares-v1", () => {
     expect(result.facts.some((f) => f.label === "top5_share.customer_ttm")).toBe(false);
   });
 
+  it("names the largest members with their value and share: A 318 (53%), then B, C and D 94 each", () => {
+    const largest = result.concentration.find((c) => c.dimension === "customer")?.pareto[0]?.largest ?? [];
+    const read = (id: string) => result.facts.find((f) => f.id === id)?.value;
+    expect(largest.map((m) => [m.name, read(m.value)])).toEqual([
+      ["A", 318],
+      ["B", 94],
+      ["C", 94],
+      ["D", 94],
+    ]);
+    expect(read(largest[0]?.share ?? "")).toBeCloseTo(53, 9);
+  });
+
+  it("a largest member under another member's name does not pass", async () => {
+    const f = byLabel("rank1_value.customer_ttm");
+    const renamed: Fact = {
+      ...f,
+      computation: {
+        ...f.computation,
+        params: { ...f.computation.params, stat: { ...(f.computation.params?.stat as object), member: "B" } },
+      },
+    } as Fact;
+    const check = async (x: Fact) => (await recomputeFacts(ws, [x], new Map([[x.id, x]])))[0]?.ok;
+    expect(await check(f)).toBe(true);
+    expect(await check(renamed)).toBe(false);
+  });
+
   it("the latest month: A holds 108 of 120", () => {
     expect(value("top1_share.customer_2026-05")).toBeCloseTo(90, 9);
     expect(value("hhi.customer_2026-05")).toBeCloseTo(11712 / 14400, 9);

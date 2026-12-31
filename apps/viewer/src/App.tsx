@@ -5,7 +5,7 @@ import { ago, STAGE_NAMES, STATUS_WORDS } from "@agentic-analytics/schema/stages
 import { type FormEvent, useCallback, useEffect, useMemo, useReducer, useState } from "react";
 import { type About, type Api, ApiError, createApi, errorText, type JobSummary } from "./api.ts";
 import { CheckForm } from "./check-form.tsx";
-import { AskBox, JobActions, ReportView } from "./job-actions.tsx";
+import { AskBox, JobActions, ReportLinks } from "./job-actions.tsx";
 import { sampleFile } from "./sample.ts";
 import { initialView, type JobView, queuedView, reduce, STAGES, type StageState } from "./state.ts";
 
@@ -45,7 +45,7 @@ export function TokenForm() {
   return (
     <form onSubmit={save} className="token">
       <label>
-        API token
+        Access token
         <input type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="off" />
       </label>
       <button type="submit" disabled={!token.trim()}>
@@ -74,7 +74,7 @@ export function App() {
     <main>
       <header>
         <a href="#/">agentic-analytics</a>
-        <span className="muted">your files in, a checked report out</span>
+        <span className="muted">sales files in, a checked report out</span>
       </header>
       {job ? <JobPage key={job} api={api} jobId={job} /> : <UploadPage api={api} />}
     </main>
@@ -127,11 +127,12 @@ export function UploadPage({ api }: { api: Api }) {
   };
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    return start(false);
+    return start(about?.ai === false);
   };
+  const noAi = about?.ai === false;
   return (
-    <section>
-      <h1>See what changed in your sales, and why</h1>
+    <section className="upload">
+      <h1>See what changed in your sales{noAi ? "" : ", and why"}</h1>
       <form onSubmit={submit}>
         <label
           className={over ? "drop over" : "drop"}
@@ -150,48 +151,71 @@ export function UploadPage({ api }: { api: Api }) {
             if (dropped.length) setFiles(dropped);
           }}
         >
-          <span>
-            {files.length ? `${files.length} file(s): ${files.map((f) => f.name).join(", ")}` : "Drop your sales file here, or choose it"}
-          </span>
+          {files.length ? (
+            <span className="chosen">
+              {files.map((f) => (
+                <span key={f.name}>
+                  <strong>{f.name}</strong> <span className="muted">{size(f.size)}</span>
+                </span>
+              ))}
+            </span>
+          ) : (
+            <strong className="ask-file">Drop your sales files here</strong>
+          )}
+          <span className="button quiet">{files.length ? "Choose other files" : "Choose files"}</span>
           <span className="muted">
-            Excel or CSV, with a date and an amount on every row. Customer and product columns help name who and what. PDF, Word and emails
-            can add reasons.
+            Excel or CSV with a date and an amount on every row. Add customer and product columns to see who and what moved your sales.
+            {noAi ? "" : " PDF, Word and email files can add reasons."}
           </span>
-          <input type="file" multiple onChange={(e) => setFiles([...(e.target.files ?? [])])} />
-        </label>
-        <label>
-          What do you want to know? (optional)
           <input
-            value={objective}
-            onChange={(e) => setObjective(e.target.value)}
-            placeholder="Why did sales fall this autumn?"
-            maxLength={500}
+            className="unseen"
+            type="file"
+            multiple
+            onChange={(e) => {
+              // Closing the file window without a choice keeps the files chosen before.
+              if (e.target.files?.length) setFiles([...e.target.files]);
+            }}
           />
         </label>
-        <label className="check">
-          <input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> Also search the web for outside reasons
-        </label>
-        <button type="submit" disabled={!files.length || busy} aria-busy={busy}>
-          {busy ? "Uploading…" : "Make my report"}
-        </button>
-        <p>
-          No file ready?{" "}
-          <button type="button" className="quiet" disabled={busy} onClick={() => start(false, [sampleFile()])}>
+        {noAi ? (
+          <p className="notice">
+            No AI model is connected, so the report shows what changed, by how much and who moved it, with charts and every number checked.
+            It has no written reasons or advice.
+          </p>
+        ) : (
+          <>
+            <label>
+              What do you want to know? (optional)
+              <input
+                value={objective}
+                onChange={(e) => setObjective(e.target.value)}
+                placeholder="Why did sales fall this autumn?"
+                maxLength={500}
+              />
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> Also search the web for outside reasons
+            </label>
+          </>
+        )}
+        <div className="actions">
+          <button type="submit" disabled={!files.length || busy} aria-busy={busy}>
+            {busy ? "Uploading…" : "Make my report"}
+          </button>
+          <button type="button" className="quiet" disabled={busy} onClick={() => start(noAi, [sampleFile()])}>
             Try a sample
           </button>
-        </p>
-        {about ? <p className="muted">{whereDataGoes(about, web)}</p> : null}
+        </div>
+        {about ? <p className="muted">{whereDataGoes(about, web && !noAi)}</p> : null}
         {tried ? (
           <div className="notice" role="alert">
             <p>
-              <strong>No AI model is connected.</strong> You can still have the report: what changed, by how much, and which customers or
-              products moved it, with charts and every number checked. It will have no written explanations or advice, and it won't read
-              PDF, Word or email files.
+              <strong>The AI model did not answer.</strong> You can still have the report now: what changed, by how much and who moved it,
+              with charts and every number checked. It will have no written reasons or advice, and it won't read PDF, Word or email files.
             </p>
             <button type="button" onClick={() => start(true, tried)}>
               Make the report without AI
             </button>
-            <p className="muted">To connect a model, see “A model” in the quickstart guide.</p>
           </div>
         ) : null}
         {error ? (
@@ -222,6 +246,9 @@ export function UploadPage({ api }: { api: Api }) {
   );
 }
 
+/** "340 KB", "2.1 MB": enough to tell files apart. */
+const size = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
+
 const STATE_WORDS: Record<StageState, string> = {
   pending: "to do",
   running: "running",
@@ -245,10 +272,10 @@ export function Pipeline({ view }: { view: JobView }) {
 
 /** One sentence for where the job stands, announced to screen readers as it changes. */
 function standing(view: JobView, queued: boolean): string {
-  if (queued) return "Waiting its turn: another job runs first.";
+  if (queued) return "Waiting its turn: another report is being made first.";
   if (view.phase === "done") return "Done. The report is below.";
-  if (view.phase === "failed") return "The job stopped.";
-  if (view.phase === "awaiting_confirmation") return "We need three quick answers from you.";
+  if (view.phase === "failed") return "The report could not be finished.";
+  if (view.phase === "awaiting_confirmation") return "Waiting for your answers.";
   const running = STAGES.find((s) => view.stages[s] === "running");
   if (!running) return "Starting…";
   return `${STAGE_NAMES[running]}…${view.message ? ` ${view.message}` : ""}`;
@@ -338,11 +365,25 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
     dispatch({ type: "continued" });
     setRound((r) => r + 1);
   }, []);
+  const { phase } = view;
+  // The state's code is for a bug report; the sentence is for the person.
+  const [, code, said] = /^([A-Z_]+): ([\s\S]*)$/.exec(view.error ?? "") ?? [undefined, undefined, view.error];
+  const plain = said?.replace(/^[A-Z_]+ failed: /, "");
+  // These say what broke inside the program; every other message was written for the person who uploaded the files.
+  const inside = /^(STAGE_FAILED|INVALID_|UNKNOWN_|UNVERIFIABLE|CALC_|NO_VALUE|MISSING_PROMPT|EXTERNAL_FACT)/.test(code ?? "");
+  const past = STAGES.filter((s) => view.stages[s] === "done" || view.stages[s] === "skipped").length;
   return (
-    <section>
-      <h1>{files.length ? files.join(", ") : `Job ${jobId}`}</h1>
-      {view.phase === "done" ? null : <Pipeline view={view} />}
-      <p className="muted" role="status">
+    <section className={phase === "done" ? "job finished" : "job"}>
+      <div className="job-head">
+        {phase === "done" ? <a href="#/">All reports</a> : null}
+        <h1>{files.length > 2 ? `${files[0]} and ${files.length - 1} more files` : files.length ? files.join(", ") : `Job ${jobId}`}</h1>
+        {phase === "done" && html ? <ReportLinks html={html} jobId={jobId} /> : null}
+        {phase === "done" || phase === "awaiting_confirmation" ? (
+          <JobActions api={api} jobId={jobId} failed={false} onResumed={again} />
+        ) : null}
+      </div>
+      {phase === "running" ? <progress max={STAGES.length} value={past} aria-label="Progress" /> : null}
+      <p className={phase === "running" || phase === "failed" ? "standing" : "unseen"} role="status">
         {standing(view, queued)}
       </p>
       {view.warnings.map((w) => (
@@ -350,28 +391,35 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
           {w}
         </p>
       ))}
-      {view.phase === "failed" ? (
+      {phase === "failed" ? (
         <p className="error" role="alert">
-          {view.error}
+          {inside
+            ? "Something went wrong inside the program. Your files are fine and still here. Press Try again; if it stops again, send us the details below."
+            : plain}
         </p>
       ) : null}
       {failure ? <Failure error={failure} /> : null}
-      {view.phase === "awaiting_confirmation" ? (
+      {phase === "failed" ? <JobActions api={api} jobId={jobId} failed onResumed={again} /> : null}
+      {phase === "running" || phase === "failed" ? (
+        <details>
+          <summary>{phase === "failed" ? "Details" : "All steps"}</summary>
+          <Pipeline view={view} />
+          {code ? (
+            <p className="muted">
+              {code}
+              {inside ? `: ${said}` : ""}
+            </p>
+          ) : null}
+        </details>
+      ) : null}
+      {phase === "awaiting_confirmation" ? (
         <CheckForm api={api} jobId={jobId} onConfirmed={again} advanced={<MetricsForm api={api} jobId={jobId} onConfirmed={again} />} />
       ) : null}
-      {view.phase === "done" && html ? (
+      {phase === "done" && html ? (
         <>
-          <ReportView html={html} jobId={jobId} />
           {canAsk ? <AskBox api={api} jobId={jobId} /> : null}
+          <iframe title="report" className="report" srcDoc={html} sandbox="allow-scripts" />
         </>
-      ) : null}
-      {view.phase !== "running" ? <JobActions api={api} jobId={jobId} failed={view.phase === "failed"} onResumed={again} /> : null}
-      {view.phase === "done" ? (
-        <details>
-          <summary>How it was made</summary>
-          <Pipeline view={view} />
-          <p className="muted">{jobId}</p>
-        </details>
       ) : null}
     </section>
   );

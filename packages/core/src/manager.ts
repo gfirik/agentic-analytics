@@ -83,6 +83,14 @@ export class JobManager {
     }
   }
 
+  /** Whether an AI model is set up and answers, so a report can have written reasons and advice. */
+  async hasModel(): Promise<boolean> {
+    return this.check({ today: this.now().toISOString().slice(0, 10), ...this.opts.defaults, numbersOnly: false }).then(
+      () => true,
+      () => false,
+    );
+  }
+
   private settle(id: string, s: JobStatus): void {
     for (const w of this.waiters.get(id) ?? []) w(s);
   }

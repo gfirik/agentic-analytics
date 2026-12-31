@@ -21,7 +21,7 @@ export function JobActions({ api, jobId, failed, onResumed }: { api: Api; jobId:
     <div className="actions">
       {failed ? (
         <button type="button" disabled={busy} onClick={() => run(() => api.resume(jobId), onResumed)}>
-          Resume job
+          Try again
         </button>
       ) : null}
       {sure ? (
@@ -47,7 +47,7 @@ export function JobActions({ api, jobId, failed, onResumed }: { api: Api; jobId:
           </button>
         </>
       ) : (
-        <button type="button" className="quiet" onClick={() => setSure(true)}>
+        <button type="button" className="plain" onClick={() => setSure(true)}>
           Delete this report
         </button>
       )}
@@ -61,10 +61,10 @@ export function JobActions({ api, jobId, failed, onResumed }: { api: Api; jobId:
 }
 
 /**
- * The report, with a full-window view and a download. The full view is a blank page holding the same sandboxed frame:
+ * A full-window view of the report and a download. The full view is a blank page holding the same sandboxed frame:
  * the report holds text from the person's files, so it never runs on this page's origin, where the token is kept.
  */
-export function ReportView({ html, jobId }: { html: string; jobId: string }) {
+export function ReportLinks({ html, jobId }: { html: string; jobId: string }) {
   const [url, setUrl] = useState<string>();
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
@@ -86,20 +86,17 @@ export function ReportView({ html, jobId }: { html: string; jobId: string }) {
     w.document.body.append(frame);
   };
   return (
-    <>
-      <div className="actions">
-        <button type="button" className="quiet" onClick={open}>
-          Open report in a new tab
-        </button>
-        {url ? (
-          <a href={url} download={`report-${jobId}.html`}>
-            Download report
-          </a>
-        ) : null}
-        {blocked ? <p className="warning">The browser blocked the new tab. Allow pop-ups for this page, or download the report.</p> : null}
-      </div>
-      <iframe title="report" className="report" srcDoc={html} sandbox="allow-scripts" />
-    </>
+    <div className="actions">
+      <button type="button" className="quiet" onClick={open}>
+        Open in a new tab
+      </button>
+      {url ? (
+        <a href={url} download={`report-${jobId}.html`}>
+          Download
+        </a>
+      ) : null}
+      {blocked ? <p className="warning">The browser blocked the new tab. Allow pop-ups for this page, or download the report.</p> : null}
+    </div>
   );
 }
 
@@ -147,7 +144,7 @@ export function AskBox({ api, jobId }: { api: Api; jobId: string }) {
             ))}
             {answer.texts.length ? null : <p>{answer.notCovered ?? "The report does not answer this question."}</p>}
             {answer.dropped.length ? (
-              <p className="muted">{answer.dropped.length} statement(s) failed the checks and were left out.</p>
+              <p className="muted">{answer.dropped.length} of its sentences did not pass the checks and were left out.</p>
             ) : null}
           </>
         ) : null}

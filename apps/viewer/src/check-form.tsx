@@ -167,7 +167,7 @@ export function CheckForm({
   const money = check.amount !== undefined || check.price_times_quantity;
   return (
     <section className="check-form" aria-busy={busy}>
-      <h2>Check three things before we start</h2>
+      <h2>Check {check.date ? "three" : "four"} things before we start</h2>
       <Files files={check.files} />
       <ol>
         <li>
@@ -240,7 +240,10 @@ export function CheckForm({
                 onPick={pick("transaction_date", undefined, "none")}
               />
             ) : (
-              <p className="warning">No column holds dates. Without a date on every row, nothing can be compared over time.</p>
+              <p className="warning">
+                No column holds dates. Nothing can be compared over time without them. Export the list of sales instead of a totals report:
+                one row for each sale, with its date, customer, product and amount.
+              </p>
             )}
           </li>
         )}

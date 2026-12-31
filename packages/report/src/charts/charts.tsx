@@ -71,6 +71,7 @@ export function Sparkline({ points, label }: { points: readonly ChartPoint[]; la
 
 const [W, H] = [680, 200];
 /** `left` is the narrowest gutter; longer scale labels widen it. */
+const MAX_BARS = 24;
 const PLOT = { left: 64, right: W - 16, top: 26, bottom: H - 26 };
 /** Space between a scale label and the plot, and the least space between two labels. */
 const GAP = 8;
@@ -110,8 +111,14 @@ export function TrendChart({ points, label, marks, ctx }: TrendProps) {
   const high = points.find((p) => p.value === max) ?? last;
   // The gutter fits the longest scale label at its largest, the phone size.
   const left = Math.max(PLOT.left, Math.ceil(Math.max(...[low, high].map((p) => textWidth(formatShort(p.fact), PHONE_TEXT)))) + GAP);
-  const x = scale(first.at, last.at, left + 10, PLOT.right - 10);
-  const y = scale(min, max, PLOT.bottom - 8, PLOT.top + 4);
+  // One series of a few periods reads best as bars: a shorter bar is less money. Two series, or many periods, are lines.
+  const slots = last.at - first.at + 1;
+  const bars = !lastYear.length && min >= 0 && points.length > 1 && slots <= MAX_BARS;
+  const pad = bars ? (PLOT.right - left) / slots / 2 : 10;
+  const barWidth = Math.min(40, pad * 2 * 0.66);
+  const x = scale(first.at, last.at, left + pad, PLOT.right - pad);
+  // From zero, so the height of the line is the size of the amount: a scale cut at the lowest point draws a small fall as a total one.
+  const y = scale(Math.min(0, min), Math.max(0, max), PLOT.bottom - 8, PLOT.top + 4);
 
   const marked = points.filter((p) => marks?.has(p.fact.id));
   const event = marked.at(-1);
@@ -122,7 +129,7 @@ export function TrendChart({ points, label, marks, ctx }: TrendProps) {
     const above = (q: ChartPoint | undefined) => q !== undefined && q.value > p.value;
     const [before, after] = [above(points[i - 1]), above(points[i + 1])];
     const text = formatShort(p.fact);
-    const px = x(p.at) + (p === low || before === after ? 0 : before ? SIDE : -SIDE);
+    const px = x(p.at) + (bars || p === low || before === after ? 0 : before ? SIDE : -SIDE);
     if (px === x(p.at)) return { ...place(px, text, left), x: px };
     const width = textWidth(text, PHONE_TEXT);
     const fits = before ? px + width <= W : px - width >= left;
@@ -160,9 +167,10 @@ export function TrendChart({ points, label, marks, ctx }: TrendProps) {
         role="img"
         aria-label={`${label}, ${formatPeriodLabel(first.period)} to ${formatPeriodLabel(last.period)}. The numbers are in the table below.`}
       >
+        {bars || min > 0 || max < 0 ? <line className="rule zero" x1={left} x2={PLOT.right} y1={y(0)} y2={y(0)} /> : null}
         {(max > min ? [high, low] : [high]).map((p) => (
           <g key={p.fact.id}>
-            <line className="rule" x1={left} x2={PLOT.right} y1={y(p.value)} y2={y(p.value)} />
+            {bars ? null : <line className="rule" x1={left} x2={PLOT.right} y1={y(p.value)} y2={y(p.value)} />}
             {labelled.includes(p) ? null : (
               <text className="ax" x={left - GAP} y={y(p.value) + 4} textAnchor="end">
                 {formatShort(p.fact)}
@@ -182,17 +190,33 @@ export function TrendChart({ points, label, marks, ctx }: TrendProps) {
           </text>
         ))}
         <Line spots={lastYear} x={x} y={(v) => clamp(y(v))} step={usualStep(points)} ago />
-        <Line spots={points} x={x} y={y} />
-        <circle className="dot" cx={x(last.at)} cy={y(last.value)} r={4.5} />
-        {marked.map((p) => (
-          <circle key={p.period} className="dot mk" cx={x(p.at)} cy={y(p.value)} r={5} />
-        ))}
+        {bars ? (
+          points.map((p) => (
+            <rect
+              key={p.period}
+              className={p === event ? "bar mk" : marked.includes(p) ? "bar mk from" : "bar"}
+              x={x(p.at) - barWidth / 2}
+              y={y(p.value)}
+              width={barWidth}
+              height={y(0) - y(p.value)}
+              rx={3}
+            />
+          ))
+        ) : (
+          <>
+            <Line spots={points} x={x} y={y} />
+            <circle className="dot" cx={x(last.at)} cy={y(last.value)} r={4.5} />
+            {marked.map((p) => (
+              <circle key={p.period} className="dot mk" cx={x(p.at)} cy={y(p.value)} r={5} />
+            ))}
+          </>
+        )}
         {labelled.map((p) => (
           <text
             key={p.period}
-            className={p === low ? "val low" : "val"}
+            className={p === low && !bars ? "val low" : "val"}
             x={at(p).x}
-            y={labelY(y(p.value), p === low)}
+            y={labelY(y(p.value), p === low && !bars)}
             textAnchor={at(p).anchor}
           >
             {formatShort(p.fact)}
