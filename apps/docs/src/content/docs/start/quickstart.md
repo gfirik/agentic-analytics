@@ -11,11 +11,11 @@ One file, nothing else to install, no account.
 
 | Your computer | Download | Open it |
 |---|---|---|
-| Windows | [aa-windows-x64.exe](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-windows-x64.exe) | Double-click it. If Windows says it protected your PC, press **More info**, then **Run anyway**. |
+| Windows | [aa-windows-x64.exe](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-windows-x64.exe) | If Edge holds the download back, press **…** beside it, then **Keep**, **Show more**, **Keep anyway**. Double-click the file. If Windows says it protected your PC, press **More info**, then **Run anyway**. |
 | Mac (Apple chip) | [aa-macos-arm64](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-macos-arm64) | In Terminal, once: `cd ~/Downloads && chmod +x aa-macos-arm64 && xattr -d com.apple.quarantine aa-macos-arm64`. Then double-click it. |
 | Linux | [aa-linux-x64](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-linux-x64) or [aa-linux-arm64](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-linux-arm64) | In a terminal: `chmod +x aa-linux-x64 && ./aa-linux-x64`. |
 
-It opens a page in your browser and runs on this computer only. Drop your sales files on the page, answer a question if it has one, and read the report. Keep its window open while you work.
+It opens a page in your browser and runs on this computer only. Drop your sales files on the page, answer a question if it has one, and read the report. Keep its window open while you work. Next month, open it again and drop all your monthly files, old and new: the same sales in two files count once.
 
 - **The warnings** come up because the file isn't signed yet. To check that you got the same file, compare it with `SHA256SUMS` beside the [release](https://github.com/gfirik/agentic-analytics/releases): `sha256sum -c SHA256SUMS --ignore-missing` on Linux, `shasum -a 256 -c SHA256SUMS --ignore-missing` on a Mac, `Get-FileHash aa-windows-x64.exe -Algorithm SHA256` on Windows.
 - **Your reports** are kept in one folder: `~/.local/share/agentic-analytics` on Linux, `~/Library/Application Support/agentic-analytics` on a Mac, `%LOCALAPPDATA%\agentic-analytics\data` on Windows. To connect an AI model, put a `.env` file with its key in that folder ([the lines to write](#2-a-model)) and open the program again; it reads no settings from the folder it was started in.

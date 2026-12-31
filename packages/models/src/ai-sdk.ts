@@ -33,6 +33,10 @@ import {
   ZERO_USAGE,
 } from "./types.ts";
 
+// The SDK's notes to developers ("responseFormat is not supported") would stand in the window of a person who only opened
+// the download; schemas are checked here anyway. A program that sets the switch itself keeps its choice.
+(globalThis as { AI_SDK_LOG_WARNINGS?: unknown }).AI_SDK_LOG_WARNINGS ??= false;
+
 export interface ProviderDeps {
   readonly env: Env;
   /** Injected for tests; defaults to the global fetch. Never the AI SDK gateway. */

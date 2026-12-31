@@ -1,6 +1,6 @@
 # agentic-analytics
 
-**Open-source, self-hosted agentic analytics. Business tables in, verified decisions out.**
+**Drop in your monthly sales files and see what changed, who moved it and whom to call. Free, open source, on your own computer.**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.svg">
@@ -13,7 +13,7 @@ One file, nothing else to install, no account. It runs on your computer and open
 
 | Your computer | Download | Open it |
 |---|---|---|
-| Windows | [aa-windows-x64.exe](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-windows-x64.exe) | Double-click it. If Windows says it protected your PC, press **More info**, then **Run anyway**. |
+| Windows | [aa-windows-x64.exe](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-windows-x64.exe) | If Edge holds the download back, press **…** beside it, then **Keep**, **Show more**, **Keep anyway**. Double-click the file. If Windows says it protected your PC, press **More info**, then **Run anyway**. |
 | Mac (Apple chip) | [aa-macos-arm64](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-macos-arm64) | In Terminal, once: `cd ~/Downloads && chmod +x aa-macos-arm64 && xattr -d com.apple.quarantine aa-macos-arm64`. Then double-click it. |
 | Linux | [aa-linux-x64](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-linux-x64) or [aa-linux-arm64](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-linux-arm64) | In a terminal: `chmod +x aa-linux-x64 && ./aa-linux-x64`. |
 
@@ -22,6 +22,7 @@ The warnings come up because the file isn't signed yet. `SHA256SUMS` beside each
 1. **Drop your sales files on the page**: Excel, CSV or a sales report from 1C, one file or one for each month.
 2. **Answer up to three questions**, only when something isn't clear: which column is the money, in which currency, and who bought what.
 3. **Read the report**: what you sold, what changed since last month, who and what moved it, and which customers to call. Click any number to see the rows it came from.
+4. **Next month**: keep your monthly files in one folder, open the program again and drop them all, old and new. The same sales in two files count once.
 
 No AI model is needed for this. With one connected, free or on your own computer, it also reads your PDF, Word and email files to find reasons and gives advice: see [running it free](https://gfirik.github.io/agentic-analytics/models/running-free/).
 
@@ -32,7 +33,7 @@ Give it a business's tidy tables (CSV or Excel), with PDFs, Word documents and e
 - **Every number** is computed by SQL in DuckDB and recomputed by a verifier before the report ships. The model never does arithmetic.
 - **Every claim** links to the exact row, cell, page or URL it came from.
 
-It runs **fully locally, at $0**: models through Ollama (or a free endpoint such as Groq), and web search through self-hosted SearXNG. There's no telemetry.
+It can run **fully locally, at $0**: models through Ollama, and web search through self-hosted SearXNG. A free online model such as Groq works too, but then names, amounts and parts of documents go to that service. There's no telemetry.
 
 <!-- status:start -->
 > **Status: v0.2, early.** What is proven so far:

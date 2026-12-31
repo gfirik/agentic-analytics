@@ -50,7 +50,7 @@ body{width:1200px;height:630px;background:#a4e0b1;color:#09352e;font-family:"OgS
 .top{display:flex;align-items:center;font-weight:600;font-size:28px;letter-spacing:-.01em}
 h1{font-weight:640;font-size:84px;line-height:1.03;letter-spacing:-.038em;max-width:900px}
 .ledger span{white-space:nowrap}
-.ledger{background:#fff;border-radius:24px;display:flex;align-items:center;gap:28px;padding:20px 32px;font-size:26px;color:#355a51}
+.ledger{background:#fff;border-radius:24px;display:flex;align-items:center;gap:22px;padding:20px 32px;font-size:23px;color:#355a51}
 .fig{font-weight:640;color:#09352e;font-size:34px}
 .chip{display:inline-flex;align-items:center;gap:6px;font-weight:500;font-size:22px;border:1.5px solid #7a968a;border-radius:99px;padding:4px 14px;color:#355a51}
 .chip svg{width:20px;height:20px}
