@@ -121,6 +121,25 @@ describe("ranking (spec §6)", () => {
     ]);
   });
 
+  it("puts a new customer behind the falls in a month that fell, and leaves the order alone in one that rose", () => {
+    const mk = (template: string, series: string, period: string, direction: string, score: number) => ({
+      insight: { template, series, metric: series.split("|")[0], period, direction, calcs: [], roles: {} } as unknown as Insight,
+      impactShare: score,
+      score,
+    });
+    const rows = [
+      mk("new_lost.v1", "revenue", "2026-12", "up", 0.041),
+      mk("period_change.v1", "revenue|customer=Hamkor", "2026-12", "down", 0.03),
+      mk("period_change.v1", "revenue|product=Cloth", "2026-12", "down", 0.02),
+      mk("trend_break.v1", "customers", "2026-07", "down", 0),
+      // The same new customer counted in units: said once.
+      mk("new_lost.v1", "units", "2026-12", "up", 0),
+    ];
+    const order = (fell: boolean) => topForExplain(rows, 7, { objective: "revenue", fell }).map((r) => r.insight.series);
+    expect(order(true)).toEqual(["revenue|customer=Hamkor", "revenue|product=Cloth", "revenue", "customers"]);
+    expect(order(false)[0]).toBe("revenue");
+  });
+
   it("gives each metric family one slot before any family gets a second (a channel slice is in its parent's family)", () => {
     const mk = (metric: string, period: string, score: number, member?: string) => ({
       insight: {

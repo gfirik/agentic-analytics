@@ -19,6 +19,8 @@ Every series has a point for each job period (a period where any metric has data
 
 ## 2. Baselines, noise and materiality
 
+**Counts move by chance.** A count's change is material only from the square root of the value it is measured against (a Poisson count's standard deviation; `countWobble`): 12 customers to 10 is no news, 12 to 8 is. Applied by `period_change.v1`, `trend_break.v1` and `anomaly.v1`.
+
 **Percent change.** Δ% = (value ÷ base − 1) × 100 is stated (as a `change_pct` fact) only when the base is positive. From 0 it is undefined, and from a negative base it flips the sign (a loss going −10 → −5 would read −50%), so the change is stated alone. The materiality test still uses the relative size against |base|.
 
 **Baselines.** Use the first one that applies:
@@ -60,7 +62,7 @@ The newest period has no next neighbour, so it is never judged seasonal: a drop 
 |---|---|---|
 | `period_change.v1` | Latest period vs baseline per metric and per dimension member | Δ, Δ%, materiality test |
 | `trend.v1` | Sustained direction | Theil–Sen slope + Mann–Kendall test (p < 0.05) |
-| `trend_break.v1` | Level shift | Best single split minimizing within-segment SSE; ≥ 3 points per side; mean difference > noise band; only splits whose first period after moved the same way as the level, first those where it moved at least a quarter of the shift; with 8+ points the split must also fit better than one straight line; the medians of the two sides must differ by more than the band too, so one spike is not a shift |
+| `trend_break.v1` | Level shift | Best single split minimizing within-segment SSE; ≥ 3 points per side; mean difference > noise band; only splits whose first period after moved the same way as the level, first those where it moved at least a quarter of the shift; with 8+ points the split must also fit better than one straight line; the medians of the two sides must differ by more than the band too, so one spike is not a shift; at most a quarter of the later periods may be back at the earlier median, so a level that keeps coming back has not shifted |
 | `anomaly.v1` | Unusual period | Robust z of the change vs the series' other changes > 3.5, with the change also ≥ 5% and ≥ 1% of the mean |
 | `top_contributors.v1` | Which members drove a material change | Additive contribution (§4.1) |
 | `concentration.v1` | Dependence on few customers or products | Top-1 share ≥ 30% or HHI ≥ 0.25 |
@@ -173,6 +175,10 @@ Then the lead order (M14a). Small-model mode explains only 3 findings. With a re
 3. **The member story.**
 4. **The other family firsts.** Those with no measured change (score 0: counts, trends, the pack's average order value) come after every material change, including the non-first changes of step 5 (M15 PR 7: with the KPI pack's counts ahead of them they took the slots 4–7 and pushed a planted member story out of the top 5).
 5. Everything else, by score.
+
+A new or lost member counted in another measure (its units) is left out when the objective's own line for that period tells it.
+
+When the objective's total fell in the latest period, a new customer or product (`new_lost.v1`, up) that would open the list goes behind the falls of that period: the owner test of 2026-12-31 opened a month that lost 5.3 million with a new customer who brought 738 thousand.
 
 In 2, 3 and 4, a change in another period than the lead's comes before one in the lead's period. A change in the lead's period, in any metric and either direction, is usually the lead event seen through another measure, while a change in another period is another event.
 
@@ -444,7 +450,7 @@ For the revenue metric (else the first money metric), over the job's own periods
 
 - **Total:** the metric over every period.
 - **Movers:** for the customer and the product dimension, the members whose value moved the most between the last period and the one before it. With a single period, the members that brought the most.
-- **To call:** customers who bought nothing for longer than ever before (the `gone_quiet` rule), then those under half of their usual amount.
+- **To call:** customers who bought nothing for longer than ever before (the `gone_quiet` rule), then those under 60% of their usual amount.
 - **Files:** with several files in one table, the metric over each file's counted rows. The files' totals add up to the total. Example: files of 100 and 250, with a day of 30 that is in both, read once from the first: 100 + 220 = 320.
 - **Gaps:** periods between the first and the last without a row. They are named, not filled with zero.
 

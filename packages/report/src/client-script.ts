@@ -87,6 +87,9 @@ export const CLIENT_SCRIPT = String.raw`(function () {
     row("Exact value", f.exact);
     if (f.metric != null) row("Meaning", texts[f.metric]);
     row("Checked", f.verified ? "yes, worked out a second time from your files" : "no");
+    // A change says what it is between, right away; a total of many numbers keeps its list in the details.
+    var from = (f.computation.inputs || []).filter(function (i) { return facts[i]; });
+    if (from.length && from.length <= 3) row("From", from.map(function (i) { return facts[i].name + ": " + facts[i].display; }).join("; "));
     body.appendChild(dl);
     var more = el("details", "tech");
     more.appendChild(el("summary", "hint", "Technical details"));
@@ -113,6 +116,10 @@ export const CLIENT_SCRIPT = String.raw`(function () {
         holder.appendChild(b);
       });
       body.appendChild(holder);
+      // A long citation is cut; the number itself is worked out from every row.
+      var used = f.computation.params && f.computation.params.input_rows;
+      var listed = f.cites.reduce(function (n, c) { return n + (c.rows ? String(c.rows).split(",").length : 0); }, 0);
+      if (listed && used > listed) body.appendChild(el("p", "hint", "Worked out from " + used + " rows. The first " + listed + " are listed here."));
     }
     body.appendChild(more);
     panel.hidden = false;

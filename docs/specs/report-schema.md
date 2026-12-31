@@ -247,6 +247,8 @@ Overview.files?: { source_id, total, first?, last? }[]   // what each file adds 
 
 `checkReportIntegrity` resolves every id, and holds a file's `source_id` to a source of the report.
 
+Said from it by code, in the owner's words (owner test of 2026-12-31): under "What changed", the largest fall of a customer and of a product when no finding names it; in the opening, that the files name no currency when the metric's is unknown, and which files were sent twice and counted once.
+
 ## 6. HTML report requirements
 
 - **One self-contained file.** Inline CSS and JS, no external requests, works offline. Its content security policy allows only its own script, by hash, and loads nothing.

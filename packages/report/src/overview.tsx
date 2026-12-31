@@ -71,6 +71,7 @@ export function Hero({ lead, report, ctx, children }: { lead: Lead; report: Repo
           ? "highest"
           : undefined;
   const falls = (before?.change.value ?? 0) < 0;
+  const copies = copiedFiles(report);
   const yoy = "na" in row.yoy || !row.yoy.change_pct ? undefined : { period: row.yoy.period, id: row.yoy.change_pct };
   return (
     <>
@@ -128,11 +129,52 @@ export function Hero({ lead, report, ctx, children }: { lead: Lead; report: Repo
               . The columns are not the same as in the other files.
             </p>
           ) : null}
+          {lead.now.currency === "XXX" ? <p>Your files do not say which currency this is, so none is shown.</p> : null}
+          {copies.length ? (
+            <p>
+              {listed(copies)} {copies.length > 1 ? "were" : "was"} sent twice and counted once.
+            </p>
+          ) : null}
           {children}
         </div>
       </div>
       {points ? <HeroChart points={points} label={name} base={before?.period} /> : null}
     </>
+  );
+}
+
+/** The files that came twice, by the names the engine wrote in its note. */
+export const copiedFiles = (report: Report): string[] => [
+  ...new Set(
+    report.data_quality
+      .filter((q) => q.kind === "duplicate_file")
+      .flatMap((q) => [...q.description.matchAll(/“([^”]+)”/g)].map((m) => m[1] as string)),
+  ),
+];
+
+/**
+ * Under "What changed": the largest fall of a customer and of a product when no finding names it. A finding is a move
+ * beyond the usual ups and downs, and an owner who has just read of a larger one above asks where it went.
+ */
+export function LargestFalls({ overview, findings, ctx }: { overview: Overview; findings: Report["findings"]; ctx: Ctx }) {
+  const value = (id: string | undefined) => (id && ctx.facts.get(id)?.value) || 0;
+  const told = (name: string) => findings.some((f) => f.title.includes(`“${name}”`));
+  const falls = overview.by.flatMap((d) => {
+    const [most] = d.members.filter((m) => value(m.change) < 0).sort((a, b) => value(a.change) - value(b.change));
+    return most?.change && !told(most.name) ? [{ name: most.name, change: most.change }] : [];
+  });
+  if (!falls.length) return null;
+  return (
+    <p>
+      The largest {falls.length > 1 ? "falls" : "fall"} in money, in {formatPeriodLabel(overview.period)}:{" "}
+      {falls.map((f, i) => (
+        <span key={f.name}>
+          {i ? " and " : ""}
+          {f.name} (<Num id={f.change} ctx={ctx} signed />)
+        </span>
+      ))}
+      . The list below keeps to moves beyond the usual ups and downs.
+    </p>
   );
 }
 

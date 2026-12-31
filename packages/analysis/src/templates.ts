@@ -1,7 +1,16 @@
 // Insight templates (docs/specs/analysis-library.md §3). Each is a pure function over series that returns an
 // `Insight`: every number as a `Calc` (or a reference to a measured point), a materiality verdict, a
 // confidence, and notes for tests skipped for lack of data (each becomes an open question).
-import { type Baseline, chooseBaseline, type Grain, MIN_PERIODS, materiality, noiseBand, relativeChangePct } from "./baselines.ts";
+import {
+  type Baseline,
+  chooseBaseline,
+  countWobble,
+  type Grain,
+  MIN_PERIODS,
+  materiality,
+  noiseBand,
+  relativeChangePct,
+} from "./baselines.ts";
 import { type Contribution, contribution, contributionCalcs, type MemberChange } from "./decompose.ts";
 import { MIN_SPIKE } from "./seasonal.ts";
 import { lineSse, mannKendall, mean, median, outlierZ, sse, theilSen } from "./stats.ts";
@@ -95,7 +104,10 @@ export function periodChange(s: Series, grain: Grain = "month", minPct = 5, agai
   // change with 6+ periods). For YoY there are rarely 6 year-over-year changes to measure, so the
   // period-over-period band stands in; recorded in STATE.md.
   const band = noiseBand(s.points, i);
-  const m = materiality(delta.value, relativeChangePct(delta.value, base.value), band, mean(valuesOf(s.points)), { minPct });
+  const m = materiality(delta.value, relativeChangePct(delta.value, base.value), band, mean(valuesOf(s.points)), {
+    minPct,
+    minAbs: countWobble(s.unit, base.value),
+  });
   return {
     template: "period_change.v1",
     series: s.id,
@@ -179,6 +191,13 @@ const EDGE_SHARE = 0.25;
  * fit better than one straight line (steady growth is not a break). Reports the change across the break (last
  * point before → first after) and from the last point before to the latest point.
  */
+/** A level that keeps coming back to where it was before has not shifted: at most this share of the later periods may. */
+const BACK_SHARE = 0.25;
+function comesBack(left: readonly Point[], right: readonly Point[], way: number): boolean {
+  const old = median(left.map((p) => p.value));
+  return right.filter((p) => (p.value - old) * way <= 0).length > BACK_SHARE * right.length;
+}
+
 export function trendBreak(s: Series, minPct = 5): Insight | { readonly skipped: string } {
   const pts = s.points.filter((p) => Number.isFinite(p.value));
   const side = MIN_PERIODS.break_side;
@@ -250,9 +269,19 @@ export function trendBreak(s: Series, minPct = 5): Insight | { readonly skipped:
   const beatsLine = pts.length < LINE_TEST_PERIODS || bestSse < lineSse(pts.map((p) => p.value));
   // One spike lifts a segment's mean but not its median: a level that shifted moves both.
   const typical = median(right.map((p) => p.value)) - median(left.map((p) => p.value));
-  const standing = Math.sign(typical) === Math.sign(shift.value) && band !== undefined && Math.abs(typical) > band;
+  const standing =
+    Math.sign(typical) === Math.sign(shift.value) &&
+    band !== undefined &&
+    Math.abs(typical) > band &&
+    !comesBack(left, right, Math.sign(shift.value));
   const material =
-    dated.length > 0 && standing && beatsLine && band !== undefined && Math.abs(shift.value) > band && Math.abs(shiftPct) >= minPct;
+    dated.length > 0 &&
+    standing &&
+    beatsLine &&
+    band !== undefined &&
+    Math.abs(shift.value) > band &&
+    Math.abs(shift.value) >= countWobble(s.unit, meanBefore.value) &&
+    Math.abs(shiftPct) >= minPct;
   return {
     template: "trend_break.v1",
     series: s.id,
@@ -299,7 +328,10 @@ export function anomalies(s: Series, threshold = 3.5, minPct = 5): Insight[] | {
     const at = pts[i + 1] as Point;
     const prev = pts[i] as Point;
     // An unusual change must also be a real one: the % and absolute thresholds apply (spec §2 materiality).
-    const real = materiality(r, relativeChangePct(r, prev.value), undefined, mean(valuesOf(pts)), { minPct });
+    const real = materiality(r, relativeChangePct(r, prev.value), undefined, mean(valuesOf(pts)), {
+      minPct,
+      minAbs: countWobble(s.unit, prev.value),
+    });
     const center = median(others);
     const differs = Math.abs(r - center) > 1e-9 * Math.max(1, Math.abs(r), Math.abs(center));
     const unusual = Number.isFinite(z) ? Math.abs(z) > threshold : differs;

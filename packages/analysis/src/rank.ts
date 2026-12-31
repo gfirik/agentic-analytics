@@ -112,6 +112,8 @@ export interface TopOptions {
   readonly objective?: string;
   /** Slice id to the id of the metric it slices, by definition (metrics' `sliceParents`); ids it does not name fall back to the id-suffix rule. */
   readonly slices?: ReadonlyMap<string, string>;
+  /** The objective's total fell in the latest period: a new customer or product then doesn't open the list. */
+  readonly fell?: boolean;
 }
 
 export function topForExplain(ranked: readonly Ranked[], max = 7, o: TopOptions = {}): Ranked[] {
@@ -226,7 +228,18 @@ export function topForExplain(ranked: readonly Ranked[], max = 7, o: TopOptions 
   // A customer who stopped buying is always told, however small next to the rest: it is the one an owner can still call.
   const quiet = reps.find((r) => r.insight.template === "gone_quiet.v1" && r !== member);
   const lead = [...(primary ? [primary] : []), ...(rate ? [rate] : []), ...(member ? [member] : []), ...(quiet ? [quiet] : []), ...others];
-  return [...lead, ...reps.filter((r) => !lead.includes(r))].slice(0, max);
+  // The units a new or lost customer brought say again what the objective's own line says.
+  const comesAndGoes = new Set(
+    reps.flatMap((r) => (r.insight.template === "new_lost.v1" && r.insight.metric === o.objective ? [r.insight.period] : [])),
+  );
+  const again = (r: Ranked) =>
+    r.insight.template === "new_lost.v1" && r.insight.metric !== o.objective && r.score === 0 && comesAndGoes.has(r.insight.period);
+  const top = [...lead, ...reps.filter((r) => !lead.includes(r) && !again(r))].slice(0, max);
+  // In a month that fell, "a new customer came" is the least of what happened: it goes behind the falls that are told.
+  const [first] = top;
+  const lastFall = top.findLastIndex((r) => r.insight.period === first?.insight.period && r.insight.direction === "down" && r.score > 0);
+  if (!o.fell || first?.insight.template !== "new_lost.v1" || first.insight.direction !== "up" || lastFall < 1) return top;
+  return [...top.slice(1, lastFall + 1), first, ...top.slice(lastFall + 1)];
 }
 
 /**

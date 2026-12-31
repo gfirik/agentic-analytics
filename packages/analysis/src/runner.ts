@@ -173,7 +173,9 @@ export async function analyzeJob(
   const { stored, idOf } = await recordInsights(book, found, scoreOf);
   const storedDecomp = await recordSplits(book, decompositions, idOf);
   const drivers = splitDrivers(decompositions);
-  const explain = topForExplain(ranked, 7, { drivers, objective, slices: sliceParents(defs) }).flatMap((r) => {
+  const [before, latest] = (totals.find((t) => t.id === objective)?.points ?? []).filter((p) => Number.isFinite(p.value)).slice(-2);
+  const fell = before !== undefined && latest !== undefined && latest.value < before.value;
+  const explain = topForExplain(ranked, 7, { drivers, objective, slices: sliceParents(defs), fell }).flatMap((r) => {
     const id = idOf.get(r.insight);
     return id ? [{ id, score: r.score }] : [];
   });

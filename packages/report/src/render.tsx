@@ -13,7 +13,7 @@ import { EvidenceView } from "./evidence.tsx";
 import { FindingView } from "./finding.tsx";
 import { FONT_CSS } from "./font.gen.ts";
 import { formatExact, formatFact, formatPeriod, metricLine, recommendationsNote } from "./format.ts";
-import { Files, Hero, leadOf, Movers } from "./overview.tsx";
+import { Files, Hero, LargestFalls, leadOf, Movers } from "./overview.tsx";
 import { afterTitle, ClaimView, type Ctx, citeData, factName, quoteKey, Text } from "./parts.tsx";
 import { RecommendationView } from "./recommendation.tsx";
 import { ConcentrationView, ScorecardView } from "./sections.tsx";
@@ -28,7 +28,7 @@ function allCitations(r: Report): Citation[] {
   return [...claims.flatMap((c) => c.citations), ...r.facts.flatMap((f) => f.citations), ...r.data_quality.flatMap((q) => q.citations)];
 }
 
-function buildCtx(r: Report): Ctx {
+export function buildCtx(r: Report): Ctx {
   const quoteIds = new Map<string, string>();
   for (const c of allCitations(r)) {
     if (c.quote && !quoteIds.has(quoteKey(c.source_id, c.quote))) quoteIds.set(quoteKey(c.source_id, c.quote), `q${quoteIds.size + 1}`);
@@ -168,6 +168,7 @@ function ReportPage({ report, ctx }: { report: Report; ctx: Ctx }) {
           {report.findings.length ? (
             <section aria-labelledby="findings">
               <h2 id="findings">What changed</h2>
+              {lead ? <LargestFalls overview={lead.overview} findings={report.findings} ctx={ctx} /> : null}
               {report.findings.map((f) => (
                 <FindingView key={f.id} f={f} scorecard={report.scorecard} ctx={ctx} />
               ))}

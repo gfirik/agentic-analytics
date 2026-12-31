@@ -85,7 +85,7 @@ describe("period_change.v1 baselines all get a noise band", () => {
     Array.from({ length: n }, (_, k) => `${start + Math.floor((k + 4) / 12)}-${String(((k + 4) % 12) + 1).padStart(2, "0")}`);
   const mk = (values: number[]): Series => {
     const ps = months(values.length);
-    return { id: "m", metric: "m", unit: "count", points: values.map((value, k) => ({ period: ps[k] as string, value })) };
+    return { id: "m", metric: "m", unit: "currency", points: values.map((value, k) => ({ period: ps[k] as string, value })) };
   };
 
   it("14 months: year-over-year baseline, band from period-over-period changes", () => {
@@ -178,6 +178,25 @@ describe("trend_break.v1 — coffee-roaster golden numbers", () => {
     expect(calc(i, "shift")).toBeCloseTo(1.433333, 5);
     expect(i.details.noise_band).toBeCloseTo(0.88956, 4);
     expect(i.material).toBe(true);
+  });
+
+  it("does not report a count that moved by no more than chance", () => {
+    // √12 = 3.46: 12 customers to 10 is chance, 12 to 8 (−4) is not.
+    const steady = [12, 12, 12, 12, 12, 12, 12, 12, 12];
+    const found = (last: number, unit: Series["unit"]) => {
+      const i = periodChange(series("customers", [...steady, last], unit), "month");
+      return i?.material;
+    };
+    expect(found(10, "count")).toBe(false);
+    expect(found(8, "count")).toBe(true);
+    expect(found(10, "currency")).toBe(true);
+    expect(anomalies(series("customers", [...steady, 10], "count"))).toEqual([]);
+  });
+
+  it("does not call a level that keeps coming back a lasting change", () => {
+    // 12 customers a month, then 11 in most months but 12 again in September and October: 2 of the 6 later months.
+    const i = trendBreak(series("returning", [12, 12, 12, 12, 12, 11, 11, 12, 12, 11, 11], "count"));
+    expect("skipped" in i ? undefined : i.material).toBe(false);
   });
 
   it("needs three points on each side", () => {

@@ -34,11 +34,12 @@ describe("overview movers (analysis-library §12a)", () => {
 });
 
 describe("customers to call (analysis-library §12a)", () => {
-  it("puts those who stopped first, then those under half of their usual amount, the most money first", () => {
+  it("puts those who stopped first, then those under 60% of their usual amount, the most money first", () => {
     const got = calls(
       [
         series("Steady", [100, 100, 100, 100, 100, 100, 100, 90]),
-        series("Less", [100, 100, 100, 100, 100, 100, 100, 40]),
+        series("Less", [100, 100, 100, 100, 100, 100, 100, 55]),
+        series("A little less", [100, 100, 100, 100, 100, 100, 100, 60]),
         series("Much less", [300, 300, 300, 300, 300, 300, 300, 100]),
         series("Stopped", [50, 60, 70, 80, 50, 60, 0, 0]),
       ],

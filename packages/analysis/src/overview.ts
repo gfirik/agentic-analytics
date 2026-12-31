@@ -22,7 +22,7 @@ const MIN_SHARE = 0.01;
 const USUAL_PERIODS = 6;
 const USUAL_MIN_ACTIVE = 3;
 /** A customer who bought less than this share of the usual amount is one to call. */
-const LESS_SHARE = 0.5;
+const LESS_SHARE = 0.6;
 /** The total is stated over at most this many periods: each is a fact the total cites. */
 const TOTAL_PERIODS = 36;
 

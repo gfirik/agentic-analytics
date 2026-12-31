@@ -152,21 +152,25 @@ export function Appendix({ report, ctx }: Props) {
               </b>
               numbers re-checked against their SQL
             </div>
-            <div className="stat">
-              <b>
-                {v.rederived_metrics - v.rederivation_mismatches}/{v.rederived_metrics}
-              </b>
-              metrics re-derived independently
-            </div>
+            {v.rederived_metrics ? (
+              <div className="stat">
+                <b>
+                  {v.rederived_metrics - v.rederivation_mismatches}/{v.rederived_metrics}
+                </b>
+                metrics re-derived independently
+              </div>
+            ) : null}
             <div className="stat">
               <b>{v.definition_violations}</b>definition violations
             </div>
-            <div className="stat">
-              <b>
-                {v.citations_checked - v.citations_unsupported}/{v.citations_checked}
-              </b>
-              citations supported
-            </div>
+            {v.citations_checked ? (
+              <div className="stat">
+                <b>
+                  {v.citations_checked - v.citations_unsupported}/{v.citations_checked}
+                </b>
+                citations supported
+              </div>
+            ) : null}
           </div>
           {v.claims_dropped.length || v.claims_downgraded.length ? (
             <ul className="reasons">
