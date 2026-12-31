@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { reportName, together } from "../src/App.tsx";
+import { reportName } from "../src/names.ts";
+import { together } from "../src/upload-page.tsx";
 
 const file = (name: string, body = "x") => new File([body], name);
 

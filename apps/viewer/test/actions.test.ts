@@ -4,9 +4,10 @@ import type { JobEvent } from "@agentic-analytics/schema";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { JobPage, UploadPage } from "../src/App.tsx";
 import { ApiError } from "../src/api.ts";
 import { type Api, initialView, reduce } from "../src/index.ts";
+import { JobPage } from "../src/job-page.tsx";
+import { UploadPage } from "../src/upload-page.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -269,5 +270,36 @@ describe("UploadPage", () => {
     await act(async () => submit());
     expect(calls).toBe(1);
     expect(button(page, "Uploading…")?.disabled).toBe(true);
+  });
+});
+
+describe("changing what was counted", () => {
+  it("is asked before anything happens, and the earlier report stays within reach while the questions wait", async () => {
+    let again = false;
+    const reopen = vi.fn(async () => {
+      again = true;
+    });
+    const api = fakeApi({ reopen, follow: async (_, on) => on(event(again ? 1 : 0, { type: again ? "awaiting_confirmation" : "done" })) });
+    const page = await render(createElement(JobPage, { api, jobId: "j" }));
+    await vi.waitFor(() => expect(button(page, "Change what was counted")).toBeDefined());
+    await click(page, "Change what was counted");
+    expect(reopen).not.toHaveBeenCalled();
+    await click(page, "Keep this report");
+    await click(page, "Change what was counted");
+    await click(page, "Ask me again");
+    expect(reopen).toHaveBeenCalledWith("j");
+    await vi.waitFor(() => expect(page.textContent).toContain("Your earlier report is still here"));
+    expect(page.querySelector("a[download]")).not.toBeNull();
+  });
+
+  it("a first run has no earlier report, and says nothing about one", async () => {
+    const api = fakeApi({
+      follow: async (_, on) => on(event(0, { type: "awaiting_confirmation" })),
+      reportHtml: () => Promise.reject(new ApiError(409, "NOT_READY", "job j has no report yet")),
+    });
+    const page = await render(createElement(JobPage, { api, jobId: "j" }));
+    await vi.waitFor(() => expect(button(page, "Delete this report")).toBeDefined());
+    expect(page.textContent).not.toContain("earlier report");
+    expect(page.querySelector(".error")).toBeNull();
   });
 });

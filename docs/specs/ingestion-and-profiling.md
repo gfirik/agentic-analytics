@@ -104,6 +104,7 @@ Each document is split into sections with page numbers and character offsets. Th
 - percentages above 100% where the name suggests a rate;
 - future dates: a date after the job's `today`. On the table's period column the rows are not history: they are left out of the date coverage (first and last date, grain, missing periods), so no measured period or analysis range ends after today's period. When such rows fall inside today's own period at the job grain, that period is dropped whole (history ends the day before it starts, `date_cutoff`; the analysis range ends at the period before, like a part-period that stops early), since it can't be measured whole. A table dated by a year and a month column leaves months after today's month out of its coverage and raises the same issue on the year column. When no date is on or before today the report's `no_numbers` reason is `all_dates_future`. The issue says "those rows were left out of the analysis" (`details.left_out`). On any other date column the rows stay and the issue only flags them;
 - negative sales amounts (`negative_amount`, medium): a column whose proposed role is `amount` that is negative in some rows, cited. It runs only on tables of kind `sales_lines` or `period_summary` (a bank or cash ledger is signed by design), and not on a column already reported as `negative_quantity`. Refunds are legitimately negative, so the rule is silent when the table marks them: a column whose header names a refund, return, credit, cancellation or chargeback (also in Russian and Uzbek), or a category or text column in which any value does (counted by SQL over every row). The count is a fact whose SQL counts the rows;
+- sales with a quantity and an amount of zero (`zero_amount`, low): a gift, or a price nobody filled in. The total is right as it stands, so it does not make the check step ask (interfaces §5);
 - falling cumulative columns (`non_monotone_cumulative`, medium): a number column whose header names a running total (cumulative, cum, YTD, year to date, to date, accumulated, `нарастающим`, `с начала года`) with a value below the previous period's within the same calendar year and the same member of every category, id, text or flag column of the table (a column that is nearly unique is not a member). A cumulative series should not fall within a year (likely a revision or a negative month). Rows are cited; nothing is de-cumulated (v0.2);
 - sudden ×10 or ×1000 jumps, which suggest a unit or decimal error;
 - mixed currencies in one column;
@@ -141,7 +142,7 @@ Twelve monthly exports are one table cut in twelve. A plan next to the actuals, 
 
 **A group** is two or more dated tables with an amount or a quantity whose columns are the same (in any order), or at least 60% the same when they cover different months. Balances, bills and budgets are never in one. A file whose name says plan, returns or purchases is grouped only with others of its kind, and is not measured as sales while a sales table exists.
 
-**Added** when all of these hold; otherwise **asked**, with the first reason that fails:
+**Added** when all of these hold; otherwise **asked**, with every reason that fails, so that one answer never accepts something that was not shown:
 
 | Reason | Holds when |
 |---|---|
@@ -158,9 +159,9 @@ Twelve monthly exports are one table cut in twelve. A plan next to the actuals, 
 - **Asked:** the tables go to `held`. When the report would have been built on one of them, nothing is measured: `summary.no_numbers` is `files_not_added` and an open question names the files and the reason. One file is never measured as if it were all of them.
 - **The same days in two files** (`overlaps.ts`). The rows decide:
   - the same sales (a copy, or two exports that overlap) are counted once, and the report says so;
-  - mostly the same sales, with some that differ, are two versions of one file: a person is asked which is right (`versions`), and only that one is read for those days;
+  - mostly the same sales, with some that differ, are two versions of one file: a person is asked which is right (`versions`), and only that one is read for those days. That answer settles only this: what else speaks against adding the files is asked next, and `add` alone is refused while it is open;
   - little in common (two branches) is `same_period`, as before.
-- **The person's answer** (`JobOptions.sameColumns`, HTTP and MCP `same_columns`, CLI `--same-columns`): `add` reads them as one table (unless a column has no common type), `separate` measures one and the report says which.
+- **The person's answer** (`JobOptions.sameColumns`, HTTP and MCP `same_columns`, CLI `--same-columns`): `add` reads them as one table and the report says the person chose it, `separate` measures one and the report says which. `add` is refused when a column has no common type or its files name different currencies: v0.1 converts nothing.
 
 ## 7b. Small differences between the files
 

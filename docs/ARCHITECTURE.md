@@ -74,10 +74,12 @@ stateDiagram-v2
 ```
 <!-- diagram:pipeline:end -->
 
+With `auto_confirm: "when_plain"`, METRICS_DRAFT goes on to MEASURE only when the files can be read in one way (interfaces §5), and waits at AWAIT_CONFIRM otherwise. Two answers go back to PROFILE: one about files with the same columns (ingestion §7a), and “Change what was counted” on a finished report (`/reopen`).
+
 | Stage | Package | Deterministic? | Model use |
 |---|---|---|---|
 | INGEST | ingest | yes | none (Docling optional) |
-| PROFILE | profile | yes | none |
+| PROFILE | profile | yes; a model's guess is validated by code and shown to a person | small model may name columns whose headers say nothing, from headers and value shapes (semantics §2.6); never when nobody will be asked |
 | METRICS_DRAFT | metrics | proposal by model, validated by code | small model proposes YAML; code validates every column and expression |
 | MEASURE | analysis | yes | none |
 | DETECT | analysis | yes | none |
@@ -89,7 +91,7 @@ stateDiagram-v2
 | VERIFY | verify | yes, plus entailment checks | small judge model for entailment |
 | RENDER | report | yes | none |
 
-The facts-only boundary: after DECOMPOSE, the model only receives a **fact sheet**. That's a structured list of computed facts, each with an ID, a value, a computation record and provenance. Every number the model writes must reference a fact ID. The verifier rejects any number that doesn't.
+The facts-only boundary: after DECOMPOSE, the model only receives a **fact sheet**. That's a structured list of computed facts, each with an ID, a value, a computation record and provenance. Before that it sees headers and shapes (PROFILE) and catalog samples (METRICS_DRAFT), never results. Every number the model writes must reference a fact ID. The verifier rejects any number that doesn't.
 
 ## 3. Data model inside a job workspace (DuckDB file)
 
@@ -98,6 +100,8 @@ The facts-only boundary: after DECOMPOSE, the model only receives a **fact sheet
 | `files` | id, name, sha256, mime, size, status |
 | `sources` | every detected table or document section, with provenance (file, sheet, A1 range, page, char span); `section` is a document section's heading path (`VARCHAR[]`, the same list `chunks.heading_path` holds), not one name; `meta` holds email headers |
 | `t_<id>` | one physical table per detected source table, with normalized columns plus `_row` (original row number) |
+| `table_unions`, `t_u1`… | files read as one table: its members in order, and a view over their `t_<id>` tables; `_member` keeps which file a row came from |
+| `cell_written` | a cell's own text where the engine reads it as another spelling of the same name |
 | `profile_columns`, `profile_tables` | profiling results |
 | `quality_issues` | data-quality findings with provenance |
 | `entities`, `entity_links` | matched entities across files |

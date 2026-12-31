@@ -5,9 +5,10 @@ import type { ConfirmView, JobEvent } from "@agentic-analytics/schema";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { JobPage, MetricsForm } from "../src/App.tsx";
 import { CheckForm } from "../src/check-form.tsx";
 import { type Api, ApiError } from "../src/index.ts";
+import { JobPage } from "../src/job-page.tsx";
+import { MetricsForm } from "../src/metrics-form.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

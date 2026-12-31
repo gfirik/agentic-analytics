@@ -11,8 +11,9 @@ import { createApp } from "@agentic-analytics/server";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, describe, expect, it } from "vitest";
-import { Pipeline, UploadPage } from "../src/App.tsx";
 import { createApi, initialView, reduce } from "../src/index.ts";
+import { Pipeline } from "../src/job-page.tsx";
+import { UploadPage } from "../src/upload-page.tsx";
 
 const root = mkdtempSync(join(tmpdir(), "aa-viewer-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));

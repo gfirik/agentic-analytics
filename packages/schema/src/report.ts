@@ -319,7 +319,7 @@ export const ScorecardRow = z.object({
 });
 export const Scorecard = z.object({ period: z.string(), rows: z.array(ScorecardRow) });
 
-// §5b Overview (analysis-library §12a): the total, the largest movers and the customers to call; every number is a fact id.
+// §5d Overview (analysis-library §12a): the total, the largest movers and the customers to call; every number is a fact id.
 export const Overview = z.object({
   metric_id: id,
   period: z.string(),

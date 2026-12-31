@@ -161,7 +161,7 @@ function periodRange(first: string, last: string, grain: Grain): string[] {
   return out;
 }
 
-/** Records the overview's facts and returns the report section (report-schema §5b). */
+/** Records the overview's facts and returns the report section (report-schema §5d). */
 export async function overviewFacts(book: FactBook, o: OverviewInput): Promise<Overview> {
   const { def, total, period, base } = o;
   const record = async (name: string, calc: Omit<Calc, "name" | "label">): Promise<string> => {

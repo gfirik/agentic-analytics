@@ -16,7 +16,8 @@ export function JobActions({
   onResumed: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [sure, setSure] = useState(false);
+  /** What was clicked and waits for a yes. */
+  const [ask, setAsk] = useState<"delete" | "change">();
   const [error, setError] = useState<string>();
   const run = async (f: () => Promise<void>, then: () => void) => {
     setBusy(true);
@@ -36,12 +37,23 @@ export function JobActions({
           Try again
         </button>
       ) : null}
-      {done && !sure ? (
-        <button type="button" className="plain" disabled={busy} onClick={() => run(() => api.reopen(jobId), onResumed)}>
+      {done && !ask ? (
+        <button type="button" className="plain" onClick={() => setAsk("change")}>
           Change what was counted
         </button>
       ) : null}
-      {sure ? (
+      {ask === "change" ? (
+        <>
+          <span>You will be asked about your files again, and a new report will take this one's place.</span>
+          <button type="button" disabled={busy} onClick={() => run(() => api.reopen(jobId), onResumed)}>
+            Ask me again
+          </button>
+          <button type="button" className="quiet" onClick={() => setAsk(undefined)}>
+            Keep this report
+          </button>
+        </>
+      ) : null}
+      {ask === "delete" ? (
         <>
           <span>Delete this report and its files for good?</span>
           <button
@@ -59,12 +71,13 @@ export function JobActions({
           >
             Delete for good
           </button>
-          <button type="button" className="quiet" onClick={() => setSure(false)}>
+          <button type="button" className="quiet" onClick={() => setAsk(undefined)}>
             Keep it
           </button>
         </>
-      ) : (
-        <button type="button" className="plain" onClick={() => setSure(true)}>
+      ) : null}
+      {ask ? null : (
+        <button type="button" className="plain" onClick={() => setAsk("delete")}>
           Delete this report
         </button>
       )}

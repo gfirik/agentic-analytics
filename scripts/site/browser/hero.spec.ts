@@ -427,7 +427,7 @@ test("hero proof chips: every figure is the generated data's, cross-checked agai
   const expected: Record<string, { figure: string; href: string; source: RegExp }> = {
     real: { figure: `${checks.filter((c) => c.pass).length}/${checks.length}`, href: "#results", source: new RegExp(evals.real.file) },
     numbers: { figure: String(mismatches), href: "#results", source: new RegExp(evals.smoke.file) },
-    verifier: { figure: `V1–V${pipeline.checks.length}`, href: `${BASE}/how-it-works/verifier/`, source: /checks on every report/ },
+    verifier: { figure: String(pipeline.checks.length), href: `${BASE}/how-it-works/verifier/`, source: /checks on every report/ },
     local: { figure: "", href: `${BASE}/models/running-free/`, source: /ollama:.*transformers:/ },
   };
   expect(evals.proof.map((c) => c.id)).toEqual(["real", "numbers", "verifier", "local"]);
