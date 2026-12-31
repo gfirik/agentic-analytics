@@ -4,13 +4,14 @@
 // and concentration facts a finding is about, so EXPLAIN can cite them, and the not-run entries, so the planner says
 // "margin can't be computed: no cost column" instead of guessing.
 import type { ConcentrationEntry, StoredInsight } from "@agentic-analytics/analysis";
-import type { Fact, NotRun, Report, Scorecard } from "@agentic-analytics/schema";
+import type { Fact, NotRun, Overview, Report, Scorecard } from "@agentic-analytics/schema";
 import { type SheetFact, sheetFact } from "./factsheet.ts";
 import { withheld } from "./withhold.ts";
 
 /** What MEASURE stored of the analysis's sections. */
 export interface AnalysisSections {
   readonly scorecard?: Scorecard;
+  readonly overview?: Overview;
   readonly concentration?: readonly ConcentrationEntry[];
   readonly notRun?: readonly NotRun[];
 }
@@ -19,7 +20,7 @@ export interface AnalysisSections {
 export function reportSections(
   s: AnalysisSections,
   insightOf: Readonly<Record<string, string>>,
-): Pick<Report, "scorecard" | "concentration" | "analyses_not_run"> {
+): Pick<Report, "scorecard" | "overview" | "concentration" | "analyses_not_run"> {
   const findingOf = new Map(Object.entries(insightOf).map(([finding, insight]) => [insight, finding]));
   const concentration = (s.concentration ?? []).map(({ dependence_insight, ...c }) => {
     const finding = dependence_insight ? findingOf.get(dependence_insight) : undefined;
@@ -27,17 +28,23 @@ export function reportSections(
   });
   return {
     ...(s.scorecard ? { scorecard: s.scorecard } : {}),
+    ...(s.overview ? { overview: s.overview } : {}),
     ...(concentration.length ? { concentration } : {}),
     ...(s.notRun ? { analyses_not_run: [...s.notRun] } : {}),
   };
 }
 
 /** Every fact id the sections name (the report carries each, with the facts they are computed from). */
-export function sectionFactIds(s: Pick<Report, "scorecard" | "concentration">): string[] {
+export function sectionFactIds(s: Pick<Report, "scorecard" | "overview" | "concentration">): string[] {
   const ids: (string | undefined)[] = [];
   for (const r of s.scorecard?.rows ?? []) {
     ids.push(r.value, r.materiality_inputs?.band, r.materiality_inputs?.mean, ...(r.series ?? []).map((p) => p.fact));
     for (const part of [r.vs_base, r.yoy]) if (!("na" in part)) ids.push(part.change, part.change_pct);
+  }
+  if (s.overview) {
+    ids.push(s.overview.total);
+    for (const d of s.overview.by) for (const m of d.members) ids.push(m.before, m.after, m.change);
+    for (const c of s.overview.call) ids.push(c.now, c.usual);
   }
   for (const c of s.concentration ?? []) {
     for (const w of c.pareto)

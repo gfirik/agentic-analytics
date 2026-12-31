@@ -70,7 +70,7 @@ export interface DraftInput {
   /** Roles, table kinds and the business model from PROFILE (M15; report-schema §5b). Absent: the report carries none. */
   readonly semantics?: SemanticsInput;
   /** The scorecard, concentration and "Analyses not run" sections the analysis built (M15; `reportSections`). */
-  readonly sections?: Pick<Report, "scorecard" | "concentration" | "analyses_not_run">;
+  readonly sections?: Pick<Report, "scorecard" | "overview" | "concentration" | "analyses_not_run">;
 }
 
 /** The shape of PROFILE's `file_groups`; declared here so the agent needs no profile dependency. */

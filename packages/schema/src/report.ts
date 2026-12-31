@@ -316,6 +316,33 @@ export const ScorecardRow = z.object({
 });
 export const Scorecard = z.object({ period: z.string(), rows: z.array(ScorecardRow) });
 
+// §5b Overview (analysis-library §12a): the total, the largest movers and the customers to call; every number is a fact id.
+export const Overview = z.object({
+  metric_id: id,
+  period: z.string(),
+  /** The period the movers are compared with; absent when there is none, and then `by` is empty. */
+  base: z.string().optional(),
+  /** The metric over every period of the report. */
+  total: id.optional(),
+  by: z.array(
+    z.object({
+      dimension: z.string(),
+      column: z.string(),
+      members: z.array(z.object({ name: z.string(), before: id, after: id, change: id })),
+    }),
+  ),
+  call: z.array(
+    z.object({
+      name: z.string(),
+      /** `stopped`: nothing bought for longer than ever before; `less`: under half of the usual amount. */
+      reason: z.enum(["stopped", "less"]),
+      last: z.string(),
+      now: id,
+      usual: id,
+    }),
+  ),
+});
+
 // §5b Concentration (analysis-library §11): one entry per (metric, dimension); every number is a fact id.
 export const Concentration = z.object({
   metric_id: id,
@@ -375,6 +402,7 @@ export const Report = z.object({
   table_kinds: z.array(TableKind).optional(),
   business_model: BusinessModel.optional(),
   scorecard: Scorecard.optional(),
+  overview: Overview.optional(),
   concentration: z.array(Concentration).optional(),
   analyses_not_run: z.array(NotRun).optional(),
 });
@@ -403,4 +431,5 @@ export type NotRun = z.infer<typeof NotRun>;
 export type NotRunReason = z.infer<typeof NotRunReason>;
 export type Scorecard = z.infer<typeof Scorecard>;
 export type ScorecardRow = z.infer<typeof ScorecardRow>;
+export type Overview = z.infer<typeof Overview>;
 export type Concentration = z.infer<typeof Concentration>;

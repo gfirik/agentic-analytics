@@ -375,7 +375,12 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           // analyzeJob measures, detects and decomposes in one deterministic pass and stores the results; the
           // DETECT and DECOMPOSE stages below checkpoint and report what it stored.
           const r = await analyzeJob(ws, m.defs, await loadCatalog(ws), { ...m.range, notDrafted: await currentNotDrafted(ws) });
-          const sections = { ...(r.scorecard ? { scorecard: r.scorecard } : {}), concentration: r.concentration, notRun: r.notRun };
+          const sections = {
+            ...(r.scorecard ? { scorecard: r.scorecard } : {}),
+            ...(r.overview ? { overview: r.overview } : {}),
+            concentration: r.concentration,
+            notRun: r.notRun,
+          };
           return { top: r.top, openQuestions: r.openQuestions, sections } satisfies MeasureOutput;
         },
       },
