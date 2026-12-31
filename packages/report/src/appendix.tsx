@@ -33,17 +33,19 @@ function Issues({ issues, ctx }: { issues: Report["data_quality"]; ctx: Ctx }) {
 
 /** The issues that can change a conclusion: shown before anything else. */
 export function DataQualityWarning({ report, ctx }: Props) {
-  const high = report.data_quality.filter(isHigh);
+  // With no numbers to show, what went wrong with each file is the report.
+  const none = report.summary.no_numbers !== undefined;
+  const high = none ? report.data_quality : report.data_quality.filter(isHigh);
   return high.length ? (
     <section aria-labelledby="dq" className="banner">
-      <h2 id="dq">Check your data first</h2>
+      <h2 id="dq">{none ? "What happened with your files" : "Check your data first"}</h2>
       <Issues issues={high} ctx={ctx} />
     </section>
   ) : null;
 }
 
 function DataQualityNotes({ report, ctx }: Props) {
-  const notes = report.data_quality.filter((q) => !isHigh(q));
+  const notes = report.summary.no_numbers === undefined ? report.data_quality.filter((q) => !isHigh(q)) : [];
   return notes.length ? (
     <section aria-labelledby="dq-notes">
       <h2 id="dq-notes">Notes on your data</h2>

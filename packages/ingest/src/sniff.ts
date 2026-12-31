@@ -21,10 +21,21 @@ const MIME: Record<FileKind, string> = {
 const startsWith = (b: Uint8Array, sig: readonly number[], at = 0) => sig.every((x, i) => b[at + i] === x);
 const ext = (name: string) => /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? "";
 
+/** PNG, JPEG and GIF: an owner may photograph a table and add the photo. */
+const PICTURES = [
+  [0x89, 0x50, 0x4e, 0x47],
+  [0xff, 0xd8, 0xff],
+  [0x47, 0x49, 0x46, 0x38],
+];
+const PICTURE_EXT = /\.(png|jpe?g|gif|webp|heic|bmp|tiff?)$/i;
+
 export function sniff(bytes: Uint8Array, name: string): Sniffed {
   const e = ext(name);
   const known = (kind: FileKind): Sniffed => ({ kind, mime: MIME[kind] });
 
+  if (!bytes.length) return { kind: "unknown", mime: "application/x-empty", reason: "the file is empty", cause: "empty" };
+  if (PICTURES.some((sig) => startsWith(bytes, sig)) || PICTURE_EXT.test(name))
+    return { kind: "unknown", mime: "image/*", reason: "a picture; tables are read from spreadsheets", cause: "picture" };
   if (startsWith(bytes, [0x25, 0x50, 0x44, 0x46])) return known("pdf"); // %PDF
   if (startsWith(bytes, [0x50, 0x4b, 0x03, 0x04]) || startsWith(bytes, [0x50, 0x4b, 0x05, 0x06])) {
     const entries = readZipEntries(bytes);
@@ -77,7 +88,11 @@ export function sniff(bytes: Uint8Array, name: string): Sniffed {
   if (e === "csv") return known("csv");
   const d = delimiterOf(text);
   if (d === "\t") return known("tsv");
-  return d ? known("csv") : known("txt");
+  if (d) return known("csv");
+  // Named as a workbook, but neither one nor a table as text: said so, rather than read as a letter.
+  if (/^xls[xm]?$/.test(e))
+    return { kind: "unknown", mime: "text/plain", reason: "damaged: named as a workbook but not one", cause: "not_a_workbook" };
+  return known("txt");
 }
 
 /**

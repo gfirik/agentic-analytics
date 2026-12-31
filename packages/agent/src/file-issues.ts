@@ -15,13 +15,18 @@ export function fileIssueText(kind: string, cause: string | undefined, file: str
         ? `${f} is gzip-compressed, which this version does not read. Unzip it first (for example with gunzip) and add the file inside it.`
         : `${f} is an archive, which this version does not read. Unpack it and add the files inside it.`;
     case "unsupported_type":
+      if (cause === "empty")
+        return `${f} is empty, so there was nothing to read. Save it again from the program it came from, then add it.`;
+      if (cause === "picture") return `${f} is a picture. Add the table itself, saved as Excel or CSV.`;
       if (cause === "nul_bytes")
-        return `${f} was not read: it contains NUL bytes, so it looks like a binary file, or “UTF-16” text saved without its marker. Save it as plain “UTF-8” text and add it again.`;
+        return `${f} was not read: it is not a spreadsheet or plain text (it contains NUL bytes). Save it as Excel or CSV and add it again.`;
       if (cause === "not_utf8")
         return `${f} was not read: its text encoding is not one this version reads. Save it as plain “UTF-8” text and add it again.`;
       if (cause === "legacy_doc") return `${f} is an old .doc file, which this version does not read. Save it as .docx and add it again.`;
       return `${f} was not read: its file type is not supported. Save it as a spreadsheet (xlsx or csv), a PDF, a DOCX or plain text and add it again.`;
     case "unreadable_file":
+      if (cause === "not_a_workbook")
+        return `${f} is named like an Excel file but is not one. Open it in Excel, save it again as a workbook (xlsx), then add it.`;
       return `${f} could not be read; it may be damaged. Check that it opens in its own program, then add it again.`;
     case "password_protected":
       return `${f} is password-protected and was not read. Remove the password and add it again.`;
