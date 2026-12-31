@@ -4,6 +4,7 @@
 import type { NormalizedColumn, NormalizedTable, NormalizedValue } from "@agentic-analytics/store";
 import { type EntityKind, entityKind, LEGAL } from "./entities.ts";
 import { PLAN_WORD } from "./roles/kinds.ts";
+import { fileRole } from "./same-columns.ts";
 
 /** A header read as the one its place in the other files has. */
 export interface RenamedColumn {
@@ -55,10 +56,24 @@ function productOf(t: NormalizedTable, i: number): string | undefined {
   return undefined;
 }
 
+/** Words that make a column another figure or another day than the sale's. */
+const ANOTHER: readonly RegExp[] = [
+  PLAN_WORD,
+  /refund|return|возврат|qaytar/iu,
+  /discount|скидк|chegirma/iu,
+  /(?<!\p{L})(?:vat|tax|qqs)(?!\p{L})|ндс|налог/iu,
+  /(?<!\p{L})costs?(?!\p{L})|purchase|себестоимост|закуп|tannarx/iu,
+  /profit|margin|прибыл|марж|foyda/iu,
+  /debt|balance|долг|остат|qarz/iu,
+  /paid|payment|оплат|плат[её]ж|to.?lov/iu,
+  /due|deliver|ship|срок|достав|отгруз/iu,
+];
+const PLAIN_DATE = /^\s*(?:date|дата|sana|day|день|kun)\s*$/iu;
+
 function sameColumn(a: NormalizedTable, b: NormalizedTable, i: number): boolean {
   const [x, y] = [a.columns[i], b.columns[i]] as [NormalizedColumn, NormalizedColumn];
-  // "Plan" where the others have "Fact" is another figure, however well it multiplies.
-  if (PLAN_WORD.test(x.label) !== PLAN_WORD.test(y.label)) return false;
+  // "Plan" or "Returns" where the others have the sales is another figure, however well it multiplies.
+  if (ANOTHER.some((w) => w.test(x.label) !== w.test(y.label))) return false;
   if ((x.currency ?? y.currency) !== (y.currency ?? x.currency)) return false;
   if (NUMBER.has(x.type) && NUMBER.has(y.type)) {
     const made = productOf(a, i);
@@ -68,7 +83,8 @@ function sameColumn(a: NormalizedTable, b: NormalizedTable, i: number): boolean 
     const [known, own] = [new Set(values(a, i)), new Set(values(b, i).filter((v) => v !== null))];
     return own.size > 0 && [...own].filter((v) => known.has(v)).length >= own.size * MIN_KNOWN;
   }
-  return x.type === "date" && y.type === "date";
+  // Nothing in two dates says they are the same one: only "Date" next to "Sale date" does.
+  return x.type === "date" && y.type === "date" && [x, y].some((c) => PLAIN_DATE.test(c.label));
 }
 
 /**
@@ -82,10 +98,11 @@ export function alignHeaders(tables: readonly NormalizedTable[]): { tables: Norm
   // The header most files have; between equals, the first file's.
   const models = [...tables].sort((a, b) => (count.get(signature(b)) ?? 0) - (count.get(signature(a)) ?? 0));
   const renamed: RenamedColumn[] = [];
+  const says = (t: NormalizedTable) => fileRole([t.file_id, t.sheet ?? ""]);
   const out = tables.map((t) => {
     for (const model of models) {
       if (signature(model) === signature(t)) return t;
-      if (model.columns.length !== t.columns.length) continue;
+      if (model.columns.length !== t.columns.length || says(model) !== says(t)) continue;
       const differ = t.columns.flatMap((c, i) => (c.name === model.columns[i]?.name ? [] : [i]));
       const names = new Set(t.columns.map((c) => c.name));
       // At most a third of the columns, and never two that changed places.

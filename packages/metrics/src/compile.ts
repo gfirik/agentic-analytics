@@ -16,6 +16,8 @@ export interface MetricQuery {
   readonly groupBy?: readonly string[];
   /** Extra filter in the metric language, e.g. "channel = 'wholesale'". */
   readonly where?: string;
+  /** One file of a table made of several: its table id. */
+  readonly member?: string;
 }
 
 export type MetricCompileCode =
@@ -119,6 +121,7 @@ function tableCte(
     `${timeExpr(t, time)} IS NOT NULL`,
     ...filters.map((f) => compileFilter(parseFilter(f), ctx.b, col)),
     ...(ctx.query.where ? [compileFilter(parseFilter(ctx.query.where), ctx.b, col)] : []),
+    ...(ctx.query.member ? [`_member = ${ctx.b.param(ctx.query.member)}`] : []),
     `${periodOf(timeExpr(t, time), ctx.grain)} BETWEEN ${ctx.b.param(ctx.query.from)} AND ${ctx.b.param(ctx.query.to)}`,
     ...(cohort ? cohortConditions(ctx, cohort, time, table) : []),
   ];

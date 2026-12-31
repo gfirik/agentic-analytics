@@ -85,7 +85,8 @@ function whereDataGoes(about: About, web: boolean): string {
   const here = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? "this computer" : "the computer that runs this page";
   const files = `Your files stay on ${here}.`;
   if (!about.ai) return `${files} The report has every number checked, but no written reasons or advice: no AI model is connected.`;
-  if (about.sends_to.length) return `${files} Names and numbers from them go to ${about.sends_to.join(" and ")} to write the text.`;
+  if (about.sends_to.length)
+    return `${files} To write the text, names and amounts from them, and parts of any document you add, go to ${about.sends_to.join(" and ")}.`;
   return web ? `${files} Only search words go to the web.` : files;
 }
 
@@ -113,7 +114,7 @@ export function UploadPage({ api }: { api: Api }) {
     setTried(undefined);
     try {
       const id = await api.createJob(chosen, {
-        auto_confirm: false,
+        auto_confirm: "when_plain",
         web: web && !numbersOnly,
         ...(objective ? { objective } : {}),
         ...(numbersOnly ? { numbers_only: true } : {}),
@@ -407,7 +408,7 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
           <h1>{files.length ? filesName(files) : `Job ${jobId}`}</h1>
           {phase === "done" && html ? <ReportLinks html={html} name={reportName(html)} /> : null}
           {phase === "done" || phase === "awaiting_confirmation" ? (
-            <JobActions api={api} jobId={jobId} failed={false} onResumed={again} />
+            <JobActions api={api} jobId={jobId} done={phase === "done"} failed={false} onResumed={again} />
           ) : null}
         </div>
         {phase === "running" ? <progress max={STAGES.length} value={past} aria-label="Progress" /> : null}

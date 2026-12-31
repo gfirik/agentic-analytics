@@ -18,6 +18,33 @@ export interface AskDraft {
   readonly notCovered?: string;
 }
 
+/** Facts sent for one question at most: a report holds hundreds, and a free model takes a few thousand tokens a minute. */
+const MAX_FACTS = 90;
+
+/** The facts a question can be about: those the report's text and overview use, then those whose label shares its words. */
+export function factsFor(question: string, report: Report): Report["facts"] {
+  const used = new Set<string>([
+    ...placeholders(report.summary.headline),
+    ...report.findings.flatMap((f) => f.claims.flatMap((c) => c.facts)),
+    ...report.recommendations.flatMap((r) => r.rationale.flatMap((c) => c.facts)),
+    ...(report.scorecard?.rows ?? []).map((r) => r.value),
+    ...(report.overview?.total ? [report.overview.total] : []),
+    ...(report.overview?.by ?? []).flatMap((d) => d.members.flatMap((m) => [m.after, m.before ?? "", m.change ?? ""])),
+    ...(report.overview?.call ?? []).flatMap((c) => [c.now, c.usual]),
+  ]);
+  const words = question
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((w) => w.length > 2);
+  const score = (label: string) => words.filter((w) => label.includes(w)).length;
+  return report.facts
+    .map((f, i) => ({ f, i, rank: (used.has(f.id) ? 1 : 0) + 2 * score(f.label.toLowerCase()) }))
+    .filter((x) => x.rank > 0)
+    .sort((a, b) => b.rank - a.rank || a.i - b.i)
+    .slice(0, MAX_FACTS)
+    .map((x) => x.f);
+}
+
 /** Report claims addressable as "F1#0" / "R2#1". */
 export function reportClaims(report: Report): Map<string, Claim> {
   const m = new Map<string, Claim>();
@@ -57,7 +84,7 @@ export async function answerQuestion(model: ModelClient, question: string, repor
       report: data({
         // The report's text quotes members from the data: screened on its way to the planner (withhold.ts).
         headline: withheld(report.summary.headline),
-        facts: report.facts.map((f) => ({ id: f.id, label: withheld(f.label), value: f.value, unit: f.unit })),
+        facts: factsFor(question, report).map((f) => ({ id: f.id, label: withheld(f.label), value: f.value, unit: f.unit })),
         claims: [...claims].map(([ref, c]) => ({ ref, text: withheld(c.text), grade: c.causal_grade ?? "observed" })),
         findings: report.findings.map((f) => ({ id: f.id, title: withheld(f.title) })),
         recommendations: report.recommendations.map((r) => ({ id: r.id, action: withheld(r.action) })),

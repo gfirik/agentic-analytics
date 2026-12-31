@@ -87,7 +87,8 @@ describe("files with the same columns that may not add up", () => {
     const { dir, first } = await start(again);
     expect(first).toBe("waiting");
     const c = await check(dir);
-    expect(c).toMatchObject({ may_not_add: "same_period", can_add: true });
+    expect(c).toMatchObject({ may_not_add: "versions", can_add: true });
+    expect(c.versions?.[0]?.files.map((f) => f.total)).toEqual(expect.arrayContaining([TOTAL, TOTAL + 1]));
     expect(c.files.map((f) => [f.file, f.total])).toEqual(
       expect.arrayContaining([
         ["sales.csv", TOTAL],
@@ -96,9 +97,11 @@ describe("files with the same columns that may not add up", () => {
     );
   }, 60_000);
 
-  it("“add” reads the files again as one table and asks the three questions about it", async () => {
+  it("both files, when the person says so, are read again as one table, and the three questions are asked about it", async () => {
     const { dir, run } = await start(again);
-    expect(await confirmJob(dir, "version: 1\nsame_columns: add\n")).toMatchObject({ resume: true });
+    await expect(confirmJob(dir, "version: 1\nsame_columns: add\n")).rejects.toThrow("which to use");
+    const answer = "version: 1\nsame_columns: add\nversions: [{files: [T1, T2], use: [T1, T2]}]\n";
+    expect(await confirmJob(dir, answer)).toMatchObject({ resume: true });
     expect(await run()).toBe("waiting");
     const c = await check(dir);
     expect(c.may_not_add).toBeUndefined();

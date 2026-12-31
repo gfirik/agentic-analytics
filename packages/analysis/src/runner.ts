@@ -13,7 +13,7 @@ import { detectInsights, dropFlagged, dropSeasonal } from "./detect.ts";
 import { FactBook, type SeriesInfo } from "./factbook.ts";
 import { concentrationMembers, measureMetrics } from "./measure.ts";
 import { analysesNotRun, COST_ROLES } from "./not-run.ts";
-import { overviewFacts } from "./overview.ts";
+import { filesFacts, overviewFacts } from "./overview.ts";
 import { persist } from "./persist.sql.ts";
 import { flaggedPeriods } from "./quality-guard.ts";
 import { insightChange, type Ranked, rankInsights, topForExplain } from "./rank.ts";
@@ -192,6 +192,8 @@ export async function analyzeJob(
           def: setup.pack,
           total: packTotal,
           period: card.period,
+          grain,
+          files: await filesFacts(ws, book, defs, catalog, setup.pack, range),
           ...(packBase && "method" in packBase && packBase.method === "previous_period" ? { base: packBase.periods[0] as string } : {}),
           // One column per kind (a name before its code), as an owner thinks of it: customers, then products.
           dimensions: ["customer", "product"].flatMap((dim) => {

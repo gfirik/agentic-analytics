@@ -64,6 +64,7 @@ import { cleanFileName, MAX_NAME_BYTES } from "./file-name.ts";
 import { CONFIRMED_KEY, currentNotDrafted, currentSemantics, DB, filesRead, type MetricsOutput, meta, setMeta } from "./jobmeta.ts";
 import { type Logger, silentLogger } from "./log.ts";
 import { type RunResult, runPipeline, type StageContext, type StageDef, StagePause } from "./pipeline.ts";
+import { doubt } from "./plain.ts";
 import { ENGINE_VERSION } from "./version.ts";
 
 export class JobError extends Error {
@@ -103,7 +104,7 @@ export interface JobOptions {
    * Keep drafted metrics as assumptions and go on (default true). When false the job pauses at AWAIT_CONFIRM (unless no table was found, then there is nothing to review) until
    * `confirmJobMetrics` stores the confirmed definitions and roles (metric-layer §3, interfaces §1).
    */
-  readonly autoConfirm?: boolean;
+  readonly autoConfirm?: boolean | "when_plain";
   /**
    * Tool calls per job and per finding (default 25 and 8; halved in small-model mode), and small-model mode's input
    * budget for the DECIDE request in estimated tokens (default SMALL_MODEL_INPUT_BUDGET, 6,500; agent-and-verifier §8.1).
@@ -348,7 +349,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
       },
       {
         stage: "AWAIT_CONFIRM",
-        skip: () => (opts.autoConfirm === false ? undefined : "metrics kept as assumptions (auto-confirm)"),
+        skip: () => (opts.autoConfirm === false || opts.autoConfirm === "when_plain" ? undefined : "metrics kept as assumptions (auto-confirm)"),
         run: async (ctx) => {
           const confirmed = await meta<MetricDef[]>(ws, CONFIRMED_KEY);
           // No table at all (documents only): no roles and no metrics, so there is nothing to review and a pause would
@@ -358,13 +359,18 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             ctx.log.info("review skipped", { reason: "no table was found, so there are no roles or metrics to review" });
             return { defs: [], reviewSkipped: "no table was found" };
           }
+          const drafted = (await ctx.output<MetricsOutput>("METRICS_DRAFT")) as MetricsOutput;
+          if (!confirmed && opts.autoConfirm === "when_plain") {
+            const why = await doubt(ws, summary, await currentSemantics(ws), drafted.defs);
+            ctx.log.info(why ? "review needed" : "review skipped", { reason: why ?? "the files can be read in only one way" });
+            if (!why) return { defs: drafted.defs, reviewSkipped: "the files can be read in only one way" };
+          }
           if (!confirmed) {
             await ctx.bus.emit({ type: "awaiting_confirmation", stage: "AWAIT_CONFIRM" });
             throw new StagePause("AWAIT_CONFIRM", "waiting for the metric definitions to be confirmed");
           }
-          const m = (await ctx.output<MetricsOutput>("METRICS_DRAFT")) as MetricsOutput;
           await ws.run(sql`DELETE FROM metric_defs`);
-          await saveMetricDefs(ws, confirmed, await loadCatalog(ws), m.range);
+          await saveMetricDefs(ws, confirmed, await loadCatalog(ws), drafted.range);
           return { defs: confirmed };
         },
       },
@@ -510,6 +516,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const tools = buildTools(toolCtx, budget);
           const r = await explainFindings(toolCtx, tools, budget, model, top, analysis.decompositions, sheet, factMap, {
             small,
+            ...(!opts.web && !(await hasDocuments(ws)) ? { nothingToRead: true } : {}),
             ...(deps.strictModel ? { strict: true } : {}),
             maxFindings: small ? 3 : 5,
             log: ctx.log,

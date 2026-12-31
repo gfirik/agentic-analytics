@@ -14,6 +14,7 @@ import { cleanFileName } from "./file-name.ts";
 import { type Answer, askJob, explainFact, type FactExplanation } from "./followup.ts";
 import { type JobDeps, JobError, type JobOptions, runJob } from "./job.ts";
 import { JobClaims } from "./job-claims.ts";
+import { reopen } from "./jobmeta.ts";
 import { ManagerError } from "./manager-error.ts";
 import { about, type JobState, type JobStatus, readStatus, withoutListFields, writeStatus } from "./status-file.ts";
 
@@ -360,6 +361,15 @@ export class JobManager {
         throw err;
       }
       if (!outcome.resume) return this.status(id);
+      return this.requeue(id);
+    });
+  }
+
+  /** Puts a finished job back to its questions (what is the money, who bought what), to be answered another way. */
+  async reopen(id: string): Promise<JobStatus> {
+    return this.claims.exclusive(id, async () => {
+      if (readStatus(this.dir(id), id)?.status !== "done") throw new ManagerError("NOT_READY", `job ${id} has no report to change yet`);
+      await this.openWorkspace(id, reopen);
       return this.requeue(id);
     });
   }

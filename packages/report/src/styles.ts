@@ -96,6 +96,11 @@ section{display:grid;gap:14px}
 .finding.improvement .kind{color:var(--good)}
 .drivers{width:100%;border-collapse:collapse;font-size:.92rem}
 .drivers th,.drivers td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}
+.files{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.files th,.files td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line)}
+.files th{font-weight:500;font-size:.88rem;color:var(--muted)}
+.files .r{text-align:right;padding-right:0;white-space:nowrap}
+.files tfoot td{font-weight:640;border-bottom:0}
 .kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}
 .kv dt{color:var(--muted);font-size:.9rem}
 .kv dd{margin:0}

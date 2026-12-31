@@ -18,6 +18,7 @@ const fakeApi = (over: Partial<Api>): Api => ({
   follow: async () => {},
   metrics: () => new Promise(() => {}),
   confirm: async () => {},
+  reopen: async () => {},
   reportHtml: async () => "<!doctype html><p>report</p>",
   jobs: async () => [],
   status: async () => ({ job_id: "j", status: "done", updated_at: base.at }),
@@ -247,7 +248,7 @@ describe("UploadPage", () => {
     };
     expect(await said(async () => ({ ai: true, sends_to: [] }))).toContain("Your files stay on");
     const hosted = await said(async () => ({ ai: true, sends_to: ["api.groq.com"] }));
-    expect(hosted).toContain("Names and numbers from them go to api.groq.com to write the text.");
+    expect(hosted).toContain("To write the text, names and amounts from them, and parts of any document you add, go to api.groq.com.");
     expect(await said(() => Promise.reject(new Error("down")))).not.toContain("Your files stay on");
   });
 

@@ -149,8 +149,9 @@ function whyNot(members: readonly Candidate[], repeats: Overlaps | undefined): N
   if (first.table.columns.some((c) => new Set(typesOf(members, c.name).map((x) => x.currency ?? "")).size > 1)) return "currency";
   const orders = members.flatMap((m) => (m.dateOrder ? [m.dateOrder] : []));
   if (new Set(orders).size > 1) return "date_order";
-  if (repeats ? repeats.unlike : overlap(members)) return "same_period";
+  // Which of two versions is right comes first: "add them" would count both.
   if (repeats?.versions.length) return "versions";
+  if (repeats ? repeats.unlike : overlap(members)) return "same_period";
   const amount = amountOf(first);
   const medians = members.flatMap((m) => {
     const v = m.profile.columns.find((c) => c.name === amount)?.median;
@@ -163,23 +164,30 @@ function whyNot(members: readonly Candidate[], repeats: Overlaps | undefined): N
 
 /** The files that may be parts of one table, in date order, and why each group is not one when something speaks against it. */
 export function sameColumnGroups(tables: readonly Candidate[], choices?: readonly VersionChoice[]): Group[] {
-  const open = tables.filter((t) => ADDABLE.has(t.kind.kind) && t.profile.date_first && amountOf(t));
+  const open = tables.filter((t) => ADDABLE.has(t.kind.kind) && t.profile.date_first);
   const groups: Candidate[][] = [];
   for (const t of open) {
     const at = groups.find(([g]) => {
       const first = g as Candidate;
-      if (fileRole(first.names) !== fileRole(t.names) || amountOf(first) !== amountOf(t)) return false;
+      if (fileRole(first.names) !== fileRole(t.names)) return false;
       const alike = likeness(columnSet(first), columnSet(t));
-      if (alike === 1) return true;
-      // Nearly the same columns: a later month with a new column, unless the two cover the same months (orders and
+      const sameAmount = amountOf(first) === amountOf(t);
+      if (alike === 1) return sameAmount;
+      // Nearly the same columns: a later month with a new column, or with its amount under another name (asked about: left
+      // out without a word, its sales would be missing from the total), unless the two cover the same months (orders and
       // payments of one shop), which are two tables.
-      return alike >= NEAR && first.profile.date_column === t.profile.date_column && !overlap([first, t]);
+      return (
+        alike >= NEAR &&
+        (sameAmount || amountOf(first) !== undefined) &&
+        first.profile.date_column === t.profile.date_column &&
+        !overlap([first, t])
+      );
     });
     if (at) at.push(t);
     else groups.push([t]);
   }
   return groups
-    .filter((g) => g.length > 1)
+    .filter((g) => g.length > 1 && g.some(amountOf))
     .map((g) => {
       const members = [...g].sort((a, b) => (a.profile.date_first ?? "").localeCompare(b.profile.date_first ?? ""));
       // Rows dated only by a year and a month column are not compared: there a month in two files is asked about.
@@ -215,6 +223,8 @@ export function unionColumns(members: readonly Candidate[]): NormalizedColumn[] 
   return columnNames(members).map((n) => unionColumn(members, n));
 }
 
-/** Whether a person's "add" can be carried out: a column that is a date here and words there has no common type. */
+/** Whether a person's "add" can be carried out: every file has the amount, and a column that is a date here and words there has no common type. */
 export const canAdd = (members: readonly Candidate[]): boolean =>
+  // Without the amount column a file would be in the table and not in its total.
+  new Set(members.map(amountOf)).size <= 1 &&
   columnNames(members).every((n) => new Set(typesOf(members, n).map((x) => FAMILY[x.type])).size <= 1);

@@ -57,8 +57,9 @@ function say(l: Lead, name: string, amount: (f: Fact) => ReactNode): ReactNode[]
 /** The same sentence as text, for the doors that show no page. */
 export const leadText = (report: Report, facts: Facts): string | undefined => {
   const l = leadOf(report, facts);
-  const name = report.metrics.find((m) => m.id === l?.overview.metric_id)?.label ?? "Revenue";
-  return l ? say(l, name, formatWords).join("") : undefined;
+  if (!l) return undefined;
+  const name = report.metrics.find((m) => m.id === l.overview.metric_id)?.label ?? "Revenue";
+  return say(l, name, formatWords).join("");
 };
 
 export function Hero({ lead, report, ctx, children }: { lead: Lead; report: Report; ctx: Ctx; children?: ReactNode }) {
@@ -107,7 +108,18 @@ export function Hero({ lead, report, ctx, children }: { lead: Lead; report: Repo
           </p>
           {overview.total ? (
             <p>
-              The whole period adds up to <Num id={overview.total} ctx={ctx} />.
+              The whole period adds up to <Num id={overview.total} ctx={ctx} />
+              {overview.files?.length ? (
+                <>
+                  , from <a href="#files">{overview.files.length} files</a>
+                </>
+              ) : null}
+              .
+            </p>
+          ) : null}
+          {overview.gaps?.length ? (
+            <p className="gap">
+              There are no sales for {listed(overview.gaps.map(formatPeriodLabel))} in these files. If you did sell then, a file is missing.
             </p>
           ) : null}
           {children}
@@ -118,33 +130,96 @@ export function Hero({ lead, report, ctx, children }: { lead: Lead; report: Repo
   );
 }
 
+const listed = (names: readonly string[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(names);
+
+/** What each file adds to the total, so an owner can hold it against their own figures. */
+export function Files({ overview, report, ctx }: { overview: Overview; report: Report; ctx: Ctx }) {
+  if (!overview.files?.length) return null;
+  const source = new Map(report.sources.map((s) => [s.id, s]));
+  const name = (id: string) => source.get(id)?.file ?? id;
+  const sheetOf = (id: string) => {
+    const at = source.get(id)?.locator;
+    return at && "sheet" in at ? at.sheet : undefined;
+  };
+  const twice = new Set(overview.files.map((f) => name(f.source_id)).filter((n, i, all) => all.indexOf(n) !== i));
+  return (
+    <section aria-labelledby="files">
+      <h2 id="files">What was counted</h2>
+      <table className="files">
+        <thead>
+          <tr>
+            <th scope="col">File</th>
+            <th scope="col">Sales from</th>
+            <th scope="col" className="r">
+              {metricName(overview.metric_id, ctx)}
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {overview.files.map((f) => {
+            const sheet = twice.has(name(f.source_id)) ? sheetOf(f.source_id) : undefined;
+            return (
+              <tr key={f.source_id}>
+                <td>{sheet ? `${name(f.source_id)}, ${sheet}` : name(f.source_id)}</td>
+                <td>
+                  {f.first && f.last
+                    ? f.first === f.last
+                      ? formatPeriodLabel(f.first)
+                      : `${formatPeriodLabel(f.first)} to ${formatPeriodLabel(f.last)}`
+                    : "Nothing: its sales are in another file, or outside this report"}
+                </td>
+                <td className="r">
+                  <Num id={f.total} ctx={ctx} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+        {overview.total ? (
+          <tfoot>
+            <tr>
+              <td colSpan={2}>All files</td>
+              <td className="r">
+                <Num id={overview.total} ctx={ctx} />
+              </td>
+            </tr>
+          </tfoot>
+        ) : null}
+      </table>
+    </section>
+  );
+}
+
 const HEADING: Readonly<Record<string, string>> = { customer: "By customer", product: "By product" };
 
 /** The largest moves in money on one scale, and the customers to call. */
 export function Movers({ overview, grain, ctx }: { overview: Overview; grain: Report["period"]["grain"]; ctx: Ctx }) {
   const value = (id: string) => ctx.facts.get(id)?.value ?? 0;
-  const max = Math.max(...overview.by.flatMap((d) => d.members.map((m) => Math.abs(value(m.change)))), 0);
+  // With nothing to compare with, the bars show what each brought.
+  const shown = (m: Overview["by"][number]["members"][number]) => m.change ?? m.after;
+  const max = Math.max(...overview.by.flatMap((d) => d.members.map((m) => Math.abs(value(shown(m))))), 0);
   if (!overview.by.length && !overview.call.length) return null;
   const each = EACH[grain];
   return (
     <div className="first">
       {overview.by.map((d) => (
         <section key={d.column} aria-label={HEADING[d.dimension] ?? d.dimension}>
-          <h2>{HEADING[d.dimension] ?? `By ${d.dimension}`}</h2>
+          <h2>{overview.base ? (HEADING[d.dimension] ?? `By ${d.dimension}`) : `Largest ${d.dimension}s`}</h2>
           <p className="hint">
-            {formatPeriodLabel(overview.period)} against {formatPeriodLabel(overview.base ?? "")}
+            {formatPeriodLabel(overview.period)}
+            {overview.base ? ` against ${formatPeriodLabel(overview.base)}` : ""}
           </p>
           <ul className="moves">
             {d.members.map((m) => (
               <li key={m.name}>
                 <span className="who">{m.name}</span>
                 <span className="amount">
-                  <Num id={m.change} ctx={ctx} signed />
+                  <Num id={shown(m)} ctx={ctx} signed={m.change !== undefined} />
                 </span>
                 <span className="track" aria-hidden="true">
                   <i
-                    className={value(m.change) < 0 ? "down" : "up"}
-                    style={{ width: `${((Math.abs(value(m.change)) / max) * 100).toFixed(1)}%` }}
+                    className={value(shown(m)) < 0 ? "down" : "up"}
+                    style={{ width: `${((Math.abs(value(shown(m))) / max) * 100).toFixed(1)}%` }}
                   />
                 </span>
               </li>

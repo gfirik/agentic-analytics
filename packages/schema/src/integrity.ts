@@ -249,13 +249,15 @@ export function checkReportIntegrity(report: Report): IntegrityIssue[] {
     metric("overview.metric_id", overview.metric_id);
     if (overview.total) fact("overview.total", overview.total);
     // The name beside a number is the one its fact was measured for: every label here holds `[<name>]` or `=<name>]`.
-    const about = (path: string, name: string, ...refs: readonly string[]) => {
+    const about = (path: string, name: string, ...refs: readonly (string | undefined)[]) => {
       for (const ref of refs) {
+        if (ref === undefined) continue;
         fact(path, ref);
         const label = report.facts.find((f) => f.id === ref)?.label ?? "";
         if (!label.includes(`=${name}]_`) && !label.includes(`[${name}]_`)) add(path, `${ref} is not about ${name}`);
       }
     };
+    for (const [i, f] of (overview.files ?? []).entries()) fact(`overview.files[${i}]`, f.total);
     for (const [i, d] of overview.by.entries())
       for (const [j, m] of d.members.entries()) about(`overview.by[${i}].members[${j}]`, m.name, m.before, m.after, m.change);
     for (const [i, c] of overview.call.entries()) about(`overview.call[${i}]`, c.name, c.now, c.usual);

@@ -2,7 +2,19 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { type Api, type AskAnswer, errorText } from "./api.ts";
 
-export function JobActions({ api, jobId, failed, onResumed }: { api: Api; jobId: string; failed: boolean; onResumed: () => void }) {
+export function JobActions({
+  api,
+  jobId,
+  failed,
+  done = false,
+  onResumed,
+}: {
+  api: Api;
+  jobId: string;
+  failed: boolean;
+  done?: boolean;
+  onResumed: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
   const [error, setError] = useState<string>();
@@ -22,6 +34,11 @@ export function JobActions({ api, jobId, failed, onResumed }: { api: Api; jobId:
       {failed ? (
         <button type="button" disabled={busy} onClick={() => run(() => api.resume(jobId), onResumed)}>
           Try again
+        </button>
+      ) : null}
+      {done && !sure ? (
+        <button type="button" className="plain" disabled={busy} onClick={() => run(() => api.reopen(jobId), onResumed)}>
+          Change what was counted
         </button>
       ) : null}
       {sure ? (

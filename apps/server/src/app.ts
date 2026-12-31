@@ -69,7 +69,8 @@ export const JobOptionsBody = z
   .object({
     web: z.boolean().optional(),
     objective: z.string().max(MAX_OBJECTIVE).optional(),
-    auto_confirm: z.boolean().optional(),
+    /** `when_plain`: go on without the questions when the files can be read in only one way. */
+    auto_confirm: z.union([z.boolean(), z.literal("when_plain")]).optional(),
     small_model: z.boolean().optional(),
     same_columns: z.enum(SAME_COLUMNS).optional().openapi({
       description:
@@ -311,6 +312,17 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
       responses: { 202: json(Status, "Resumed, or still awaiting confirmation after a roles-only revision"), ...problems },
     }),
     async (c) => c.json(await manager.confirm(c.req.valid("param").id, await c.req.text()), 202),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/v1/jobs/{id}/reopen",
+      summary: "Ask a finished job's questions again: it waits at the confirm screen, and a new report takes the old one's place",
+      request: { params: z.object({ id: JobId }) },
+      responses: { 202: json(Status, "Queued; it will wait for confirmation"), ...problems },
+    }),
+    async (c) => c.json(await manager.reopen(c.req.valid("param").id), 202),
   );
 
   app.openapi(

@@ -52,6 +52,7 @@ const fakeApi = (over: Partial<Api>): Api => ({
   follow: async () => {},
   metrics: async () => screen(),
   confirm: async () => {},
+  reopen: async () => {},
   reportHtml: async () => "<!doctype html><p>report</p>",
   jobs: async () => [],
   status: async () => ({ job_id: "j", status: "running", updated_at: base.at }),

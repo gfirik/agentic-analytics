@@ -1,11 +1,17 @@
 // The overview (docs/specs/analysis-library.md §12a): what an owner asks first, stated whether or not a finding fired.
 // The sales total of the whole report, the customers and products whose sales moved the most in the latest period, and
 // the customers to call. Pure planning over measured series, then facts from the fact book.
+
+import { type Catalog, compileMetric, type Grain, type MetricQuery } from "@agentic-analytics/metrics";
 import type { MetricDef, Overview } from "@agentic-analytics/schema";
-import { type FactBook, factOf } from "./factbook.ts";
+import type { Workspace } from "@agentic-analytics/store";
+import { type FactBook, factOf, MAX_CITED_ROWS } from "./factbook.ts";
+import { fileRows, fileTotal } from "./files.sql.ts";
+import { moneyUnits } from "./money.ts";
 import { mean } from "./stats.ts";
 import { goneQuiet } from "./templates.ts";
 import { type Calc, isOther, type Point, point, type Series } from "./types.ts";
+import { shiftPeriod } from "./windows.ts";
 
 /** Members listed per dimension, and customers to call. */
 export const MOVERS = 5;
@@ -23,10 +29,13 @@ const TOTAL_PERIODS = 36;
 export interface OverviewInput {
   readonly def: MetricDef;
   readonly total: Series;
-  /** The last period and the one before it that the scorecard compares with; no `base`, no movers. */
+  /** The last period and the one before it that the scorecard compares with; without `base`, the largest of the period. */
   readonly period: string;
   readonly base?: string;
   /** The dimensions to split by, customer first, with their member series. */
+  readonly grain: Grain;
+  /** What each file adds, when the table is made of several (`filesFacts`). */
+  readonly files?: Overview["files"] | undefined;
   readonly dimensions: readonly { readonly dim: string; readonly column: string; readonly series: readonly Series[] }[];
 }
 
@@ -42,6 +51,14 @@ export function movers(series: readonly Series[], total: Series, base: string, p
   return series
     .filter((s) => named(s) && change(s) !== 0 && Math.abs(change(s)) >= floor)
     .sort((a, b) => Math.abs(change(b)) - Math.abs(change(a)) || nameOf(a).localeCompare(nameOf(b)))
+    .slice(0, MOVERS);
+}
+
+/** The members that brought the most in one period, for a report with nothing to compare it with. */
+export function largest(series: readonly Series[], period: string): Series[] {
+  return series
+    .filter((s) => named(s) && at(s, period) > 0)
+    .sort((a, b) => at(b, period) - at(a, period) || nameOf(a).localeCompare(nameOf(b)))
     .slice(0, MOVERS);
 }
 
@@ -88,6 +105,59 @@ export function calls(customers: readonly Series[], total: Series, period: strin
     .slice(0, CALLS);
 }
 
+/** Files listed one by one at most: more are months of years, and the chart tells them better. */
+const MAX_FILES = 40;
+
+/** What each file of a joined table adds to the metric in the report's periods: a fact per file. */
+export async function filesFacts(
+  ws: Workspace,
+  book: FactBook,
+  defs: readonly MetricDef[],
+  catalog: Catalog,
+  def: MetricDef,
+  range: MetricQuery,
+): Promise<Overview["files"]> {
+  const table = def.table === undefined ? undefined : catalog.get(def.table);
+  const members = (table?.members ?? []).flatMap((m) => catalog.get(m)?.id ?? []);
+  if (!table || !["sum", "count"].includes(def.type) || !members.length || members.length > MAX_FILES) return undefined;
+  const out: NonNullable<Overview["files"]> = [];
+  for (const member of members) {
+    const query = fileTotal(compileMetric(def.id, defs, catalog, { ...range, member }));
+    const got = await ws.one<{ value: number; first: string | null; last: string | null }>(query);
+    const rows = await ws.all<{ row: number; n: number }>(fileRows(table.name, member, MAX_CITED_ROWS));
+    const unit = def.type === "count" ? "count" : def.unit;
+    out.push({
+      source_id: member,
+      total: book.sqlFact({
+        label: `overview.file.${def.id}[${member}]`,
+        value: got?.value ?? 0,
+        unit,
+        ...moneyUnits(def, unit),
+        metric_id: def.id,
+        computation: {
+          kind: "sql",
+          sql: query.text,
+          params: { ...Object.fromEntries(query.params.map((p, i) => [`$${i + 1}`, p])), input_rows: rows[0]?.n ?? 0 },
+        },
+        citations: rows.length ? [{ source_id: member, rows: rows.map((r) => r.row) }] : [],
+      }),
+      ...(got?.first ? { first: got.first } : {}),
+      ...(got?.last ? { last: got.last } : {}),
+    });
+  }
+  return out;
+}
+
+/** Every period from the first to the last, both included. */
+function periodRange(first: string, last: string, grain: Grain): string[] {
+  const out = [first];
+  for (let p = first; p < last && out.length < 600; ) {
+    p = shiftPeriod(p, grain, 1);
+    out.push(p);
+  }
+  return out;
+}
+
 /** Records the overview's facts and returns the report section (report-schema §5b). */
 export async function overviewFacts(book: FactBook, o: OverviewInput): Promise<Overview> {
   const { def, total, period, base } = o;
@@ -107,23 +177,26 @@ export async function overviewFacts(book: FactBook, o: OverviewInput): Promise<O
         })
       : undefined;
   const by: Overview["by"] = [];
-  for (const d of base === undefined ? [] : o.dimensions) {
+  for (const d of o.dimensions) {
     const members: Overview["by"][number]["members"] = [];
-    for (const s of movers(d.series, total, base as string, period)) {
-      const [before, after] = [point(s.id, base as string), point(s.id, period)];
-      members.push({
-        name: nameOf(s),
-        before: await book.point(s.id, base as string),
-        after: await book.point(s.id, period),
-        change: await record("change", {
-          value: at(s, period) - at(s, base as string),
-          unit: s.unit,
-          fn: "delta",
-          inputs: [after, before],
-          factLabel: label("change", s, period),
-        }),
-      });
-    }
+    if (base === undefined)
+      for (const s of largest(d.series, period)) members.push({ name: nameOf(s), after: await book.point(s.id, period) });
+    else
+      for (const s of movers(d.series, total, base, period)) {
+        const [before, after] = [point(s.id, base), point(s.id, period)];
+        members.push({
+          name: nameOf(s),
+          before: await book.point(s.id, base),
+          after: await book.point(s.id, period),
+          change: await record("change", {
+            value: at(s, period) - at(s, base),
+            unit: s.unit,
+            fn: "delta",
+            inputs: [after, before],
+            factLabel: label("change", s, period),
+          }),
+        });
+      }
     if (members.length) by.push({ dimension: d.dim, column: d.column, members });
   }
   const customers = o.dimensions.find((d) => d.dim === "customer");
@@ -142,5 +215,18 @@ export async function overviewFacts(book: FactBook, o: OverviewInput): Promise<O
         factLabel: label("usual", c.series, period),
       }),
     });
-  return { metric_id: def.id, period, ...(base ? { base } : {}), ...(whole ? { total: whole } : {}), by, call };
+  const has = new Set(known.filter((p) => p.value !== 0).map((p) => p.period));
+  const [first, last] = [known.find((p) => p.value !== 0)?.period, known.at(-1)?.period];
+  const gaps =
+    first && last && (o.grain === "month" || o.grain === "quarter") ? periodRange(first, last, o.grain).filter((p) => !has.has(p)) : [];
+  return {
+    metric_id: def.id,
+    period,
+    ...(base ? { base } : {}),
+    ...(whole ? { total: whole } : {}),
+    ...(gaps.length ? { gaps } : {}),
+    ...(o.files?.length ? { files: o.files } : {}),
+    by,
+    call,
+  };
 }

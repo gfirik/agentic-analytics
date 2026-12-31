@@ -37,6 +37,7 @@ export function plainLabel(f: Pick<Fact, "label">, metric: (id: string) => strin
     return m[1] === "usual"
       ? `What ${m[2]} usually buys, before ${formatPeriodLabel(m[3] ?? "")}`
       : `Change for ${m[2]}, ${formatPeriodLabel(m[3] ?? "")}`;
+  if (/^overview\.file\./.test(l)) return "Added up from this file";
   m = new RegExp(`^overview\\.total\\.([a-z][a-z0-9_]*)_(${PERIOD})_(${PERIOD})$`).exec(l);
   if (m) return `${metric(m[1] ?? "")}, ${formatPeriodLabel(m[2] ?? "")} to ${formatPeriodLabel(m[3] ?? "")}`;
   m = new RegExp(`^contribution\\.v1 ([a-z][a-z0-9_]*) (${PERIOD}) by ([^:]+):(delta|share|magnitude):(.*)$`).exec(l);

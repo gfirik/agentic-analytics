@@ -43,7 +43,8 @@ export function sectionFactIds(s: Pick<Report, "scorecard" | "overview" | "conce
   }
   if (s.overview) {
     ids.push(s.overview.total);
-    for (const d of s.overview.by) for (const m of d.members) ids.push(m.before, m.after, m.change);
+    for (const d of s.overview.by) for (const m of d.members) ids.push(...[m.before, m.after, m.change].filter((x) => x !== undefined));
+    for (const f of s.overview.files ?? []) ids.push(f.total);
     for (const c of s.overview.call) ids.push(c.now, c.usual);
   }
   for (const c of s.concentration ?? []) {

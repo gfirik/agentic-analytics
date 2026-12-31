@@ -72,6 +72,11 @@ export interface ExplainResult {
 }
 
 export interface ExplainOptions {
+  /**
+   * No document was given and the web is off, so there is no cause to look for: code writes the findings and the model is
+   * not called. It could only word the same facts again, at most of a report's tokens (agent-and-verifier §2).
+   */
+  readonly nothingToRead?: boolean;
   readonly small: boolean;
   /** A model failure is thrown instead of costing only the explanation (`lostStep`). */
   readonly strict?: boolean;
@@ -127,6 +132,7 @@ const NOT_WRITTEN =
   "No explanation was written for this change because the model step failed; the numbers above are computed by code. Run the job again to try for one.";
 
 /** The same, in a job that was asked to run without a model. */
+const NOTHING_TO_READ = "There were no documents to look for a cause in, so this says what the numbers show, not why.";
 const NO_MODEL =
   "This report was made without an AI model, so no reason is suggested for this change; the numbers above are computed by code.";
 
@@ -275,7 +281,7 @@ export async function explainFindings(
     let read = 0;
     let failed = down;
     try {
-      if (model && !failed) {
+      if (model && !failed && !options.nothingToRead) {
         if (!options.small) {
           const run = await model.generateWithTools({
             role: "planner",
@@ -339,8 +345,8 @@ export async function explainFindings(
             const c = checkClaim({ ...e, causal_grade: e.causal_grade }, after, extracts, dropped, downgraded);
             if (c) claims.push(c);
           }
-          for (const a of object.alternatives_rejected) reasons.push(`Considered and rejected: ${a.explanation} (${a.reason})`);
-          reasons.push(...object.confidence_reasons);
+          // The model's own reasons and rejected explanations are not shown: they carry no fact, so nothing checks them
+          // ("a new customer with no prior history" was one who had bought for nine months).
           confidence = lower(confidence, object.confidence);
         } else {
           const { object } = await model.generateObject({
@@ -380,11 +386,12 @@ export async function explainFindings(
     const split = contributionDrivers(ds, before);
     const drivers = split?.drivers.slice(0, 3).map((d) => ({ ...d, label: q(d.label) }));
     const type = findingType(insight, def);
-    if (failed || !model) {
+    if (failed || !model || options.nothingToRead) {
       claims = [...observed];
-      reasons = [model ? NOT_WRITTEN : NO_MODEL, ...insight.notes.filter(noNumerals)];
+      reasons = [options.nothingToRead ? NOTHING_TO_READ : model ? NOT_WRITTEN : NO_MODEL, ...insight.notes.filter(noNumerals)];
       title = codeTitle({ claims: observed, type, ...(drivers ? { drivers } : {}) }, before, ctx.defs) ?? NEUTRAL_TITLE;
-      if (model) warn("EXPLAIN_FAILED", "the model could not explain some findings; their numbers are computed by code. Run the job again");
+      if (failed && model)
+        warn("EXPLAIN_FAILED", "the model could not explain some findings; their numbers are computed by code. Run the job again");
     }
     const total = split?.decomposition.facts.total;
     const series = insight.history?.slice(-SERIES_POINTS);

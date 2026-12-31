@@ -320,15 +320,19 @@ export const Scorecard = z.object({ period: z.string(), rows: z.array(ScorecardR
 export const Overview = z.object({
   metric_id: id,
   period: z.string(),
-  /** The period the movers are compared with; absent when there is none, and then `by` is empty. */
+  /** The period the movers are compared with. Without one, `by` lists the largest of the period and has no changes. */
   base: z.string().optional(),
   /** The metric over every period of the report. */
   total: id.optional(),
+  /** Periods between the first and the last with no sale in the files: a missing file, or a month without sales. */
+  gaps: z.array(z.string()).optional(),
+  /** What each file adds to the total, when the table is made of several; `first` and `last` period with a sale. */
+  files: z.array(z.object({ source_id: id, total: id, first: z.string().optional(), last: z.string().optional() })).optional(),
   by: z.array(
     z.object({
       dimension: z.string(),
       column: z.string(),
-      members: z.array(z.object({ name: z.string(), before: id, after: id, change: id })),
+      members: z.array(z.object({ name: z.string(), before: id.optional(), after: id, change: id.optional() })),
     }),
   ),
   call: z.array(

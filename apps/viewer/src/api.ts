@@ -10,6 +10,8 @@ export interface Api {
   metrics(jobId: string): Promise<ConfirmView>;
   /** Confirms (a body with metrics) or revises (a body with roles only) and resumes or keeps waiting. */
   confirm(jobId: string, yaml: string): Promise<void>;
+  /** Asks a finished job's questions again; a new report takes the old one's place. */
+  reopen(jobId: string): Promise<void>;
   reportHtml(jobId: string): Promise<string>;
   jobs(): Promise<JobSummary[]>;
   status(jobId: string): Promise<JobSummary>;
@@ -115,6 +117,9 @@ export function createApi(base = "", token?: string, f: typeof fetch = (u, i) =>
         body: yaml,
         headers: { "content-type": "application/yaml" },
       });
+    },
+    async reopen(jobId) {
+      await call(`/v1/jobs/${encodeURIComponent(jobId)}/reopen`, { method: "POST" });
     },
     async reportHtml(jobId) {
       return (await call(`/v1/jobs/${encodeURIComponent(jobId)}/report?format=html`)).text();

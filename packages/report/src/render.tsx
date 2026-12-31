@@ -13,7 +13,7 @@ import { EvidenceView } from "./evidence.tsx";
 import { FindingView } from "./finding.tsx";
 import { FONT_CSS } from "./font.gen.ts";
 import { formatExact, formatFact, formatPeriod, metricLine, recommendationsNote } from "./format.ts";
-import { Hero, leadOf, Movers } from "./overview.tsx";
+import { Files, Hero, leadOf, Movers } from "./overview.tsx";
 import { afterTitle, ClaimView, type Ctx, citeData, factName, quoteKey, Text } from "./parts.tsx";
 import { RecommendationView } from "./recommendation.tsx";
 import { ConcentrationView, ScorecardView } from "./sections.tsx";
@@ -150,6 +150,7 @@ function ReportPage({ report, ctx }: { report: Report; ctx: Ctx }) {
         <main>
           <DataQualityWarning report={report} ctx={ctx} />
           {lead ? <Movers overview={lead.overview} grain={report.period.grain} ctx={ctx} /> : null}
+          {lead ? <Files overview={lead.overview} report={report} ctx={ctx} /> : null}
           {v.numbers_checked ? (
             <p className={`checked ${verifiedOk ? "ok" : "warn"}`}>
               <Check ok={verifiedOk} />
