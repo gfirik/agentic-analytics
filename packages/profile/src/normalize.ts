@@ -12,7 +12,7 @@ import {
 } from "@agentic-analytics/ingest";
 import type { Grain } from "@agentic-analytics/schema";
 import type { ColumnType, NormalizedColumn, NormalizedRow, NormalizedTable, NormalizedValue } from "@agentic-analytics/store";
-import { dateParts } from "./date-parts.ts";
+import { dateParts, documentDate } from "./date-parts.ts";
 import { type DateOrderDecision, dateOrderEvidence, detectDateOrder, parseDate, serialToDate } from "./dates.ts";
 import { columnNames } from "./names.ts";
 import { isMoneyHeader } from "./roles/money.ts";
@@ -330,12 +330,8 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
 
   // `_period` comes from the first date column, preferring a date-named header.
   const whole = columns.some((c) => c.type === "date" || c.type === "datetime");
-  const parts = whole
-    ? undefined
-    : dateParts(
-        t.columns.map((c) => c.name),
-        byColumn,
-      );
+  const labels = t.columns.map((c) => c.name);
+  const parts = whole ? undefined : (dateParts(labels, byColumn) ?? documentDate(labels, byColumn));
   if (parts) {
     const from = parts.from.flatMap((i) => columns[i] ?? []);
     const names = new Set(columns.map((c) => c.name));

@@ -158,7 +158,7 @@ const LIST: Partial<Record<Role, readonly string[]>> = {
     "savdo summasi",
     "sotuv qiymati",
   ],
-  quantity: ["qty", "quantity", "units", "pcs", "pieces", "nights", "кол-во", "количество", "шт", "soni", "miqdori", "dona"],
+  quantity: ["qty", "quantity", "units", "pcs", "pieces", "nights", "кол-во", "количество", "шт", "soni", "miqdor", "miqdori", "dona"],
   unit_price: ["price", "unit price", "rate", "adr", "selling price", "цена", "цена за ед", "narx", "narxi", "birlik narxi"],
   unit_cost: [
     "cost",
@@ -240,7 +240,7 @@ const UZ_CYRILLIC: Partial<Record<Role, readonly string[]>> = {
   customer: ["мижоз", "харидор"],
   product: ["маҳсулот", "товар"],
   supplier: ["етказиб берувчи"],
-  quantity: ["сони", "миқдори", "дона"],
+  quantity: ["сони", "миқдор", "миқдори", "дона"],
   unit_price: ["нарх", "бирлик нархи"],
   unit_cost: ["таннарх"],
   amount: ["сумма", "тушум", "савдо", "сотув суммаси", "савдо суммаси"],

@@ -22,6 +22,8 @@ export interface NoNumbersInput {
   readonly filesNotRead: number;
   /** Some table has no date on or before today: every date it holds is in the future (a `future_date` issue says `all_future`). */
   readonly allDatesFuture?: boolean;
+  /** No table has a date column. */
+  readonly noDates?: boolean;
   /** Files with the same columns may not add up, and nobody has said yet whether they do (ingestion spec §7a). */
   readonly filesNotAdded?: boolean;
 }
@@ -30,17 +32,19 @@ export interface NoNumbersInput {
 export function noNumbersReason(i: NoNumbersInput): NoNumbersReason | undefined {
   if (i.metricFacts > 0) return undefined;
   if (i.filesNotAdded) return "files_not_added";
-  if (i.tables > 0) return i.allDatesFuture ? "all_dates_future" : "headers_not_recognised";
+  if (i.tables > 0) return i.allDatesFuture ? "all_dates_future" : i.noDates ? "no_dates" : "headers_not_recognised";
   return i.sources === 0 && i.filesNotRead > 0 ? "files_rejected" : "no_table";
 }
 
 /** The counts `noNumbersReason` needs, read from the job's workspace. */
 export async function noNumbersInput(ws: Workspace, facts: Iterable<{ readonly metric_id?: string | undefined }>): Promise<NoNumbersInput> {
-  const row = await ws.one<{ tables: number; sources: number; not_read: number; all_future: number }>(
+  const row = await ws.one<{ tables: number; sources: number; not_read: number; all_future: number; dates: number }>(
     sql`SELECT (SELECT count(*)::INTEGER FROM sources WHERE kind = 'table') AS tables,
                (SELECT count(*)::INTEGER FROM sources) AS sources,
                (SELECT count(*)::INTEGER FROM quality_issues WHERE list_contains(${JSON.stringify([...FILE_NOT_READ_KINDS])}::VARCHAR[], kind)) AS not_read,
-               (SELECT count(*)::INTEGER FROM quality_issues WHERE kind = 'future_date' AND (details->>'all_future') = 'true') AS all_future`,
+               (SELECT count(*)::INTEGER FROM quality_issues WHERE kind = 'future_date' AND (details->>'all_future') = 'true') AS all_future,
+               (SELECT count(*)::INTEGER FROM table_columns WHERE type IN ('date', 'datetime'))
+                 + (SELECT count(*)::INTEGER FROM profile_roles WHERE role = 'period') AS dates`,
   );
   return {
     metricFacts: [...facts].filter((f) => f.metric_id).length,
@@ -48,6 +52,7 @@ export async function noNumbersInput(ws: Workspace, facts: Iterable<{ readonly m
     sources: row?.sources ?? 0,
     filesNotRead: row?.not_read ?? 0,
     allDatesFuture: (row?.all_future ?? 0) > 0,
+    noDates: row?.dates === 0,
   };
 }
 
@@ -55,6 +60,8 @@ const NO_NUMBERS_TEXT: Record<NoNumbersReason, string> = {
   files_rejected: "every file was rejected (see Files not read)",
   no_table: "no table was found (add a spreadsheet or CSV with one header row)",
   headers_not_recognised: "no column was recognised as a date and an amount (name them, for example, date and amount)",
+  no_dates:
+    "they have no dates, so nothing can be compared over time. Export the list of sales instead of a totals report: one row for each sale, with its date, customer, product and amount",
   files_not_added: "several files have the same columns, and it is not clear that they add up (see Open questions)",
   all_dates_future: "no date falls in a whole period before today's date (check the date the job ran as, or the dates)",
 };

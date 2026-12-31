@@ -33,8 +33,16 @@ describe("a job that read no numbers", () => {
     expect(report.summary.headline).not.toMatch(/No material changes/);
   }, 120_000);
 
+  it("a table with no date says what to export instead", async () => {
+    const { report } = await run([{ name: "totals.csv", bytes: enc("customer,amount\nLotus,100\nCity,200\nHill,300\n") }]);
+    expect(report.summary.no_numbers).toBe("no_dates");
+    expect(report.summary.headline).toContain("one row for each sale, with its date, customer, product and amount");
+  }, 120_000);
+
   it("a CSV whose headers are not recognised: says the headers were not recognised", async () => {
-    const { report } = await run([{ name: "odd.csv", bytes: enc("foo,bar,baz\nalpha,beta,gamma\none,two,three\nx,y,z\n") }]);
+    const { report } = await run([
+      { name: "odd.csv", bytes: enc("foo,bar,baz\nalpha,beta,2023-01-05\none,two,2023-02-05\nx,y,2023-03-05\n") },
+    ]);
     expect(report.summary.headline).toBe(
       "No numbers could be read from these files: no column was recognised as a date and an amount (name them, for example, date and amount).",
     );

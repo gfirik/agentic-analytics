@@ -1,6 +1,7 @@
 // A date written across columns: "Day | Month | Year", or a month's name beside a year (docs/specs/semantics.md §2.1
 // "Period parts"). Whole-number year and month columns alone stay as they are: roles/period.ts reads those as a period.
 import { anyMonthNumber, type Cell } from "@agentic-analytics/ingest";
+import { parseDate } from "./dates.ts";
 import { headerTokens } from "./roles/header.ts";
 
 /** Year, month and day per language: a "Tag" is a day beside "Jahr" and "Monat", and a label beside "Year". */
@@ -91,6 +92,25 @@ export function dateParts(labels: readonly string[], columns: readonly (readonly
     return { from: [year, month, ...(byDay && day !== undefined ? [day] : [])], dateOf: (cells) => dateOf(cells, byDay) };
   }
   return undefined;
+}
+
+/** How 1C names a document: "Реализация товаров и услуг 00001234 от 05.01.2025 12:00:00". */
+const DOCUMENT_DATE = /\sот\s+(\d{1,2}\.\d{1,2}\.\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/iu;
+/** A contract is signed once and sold under for years: its date is not the sale's. */
+const CONTRACT = /договор|контракт|shartnoma/iu;
+
+/** The date in a document's name, when every row of a column has one; for a table with no date column. */
+export function documentDate(labels: readonly string[], columns: readonly (readonly (Cell | undefined)[])[]): DateParts | undefined {
+  const read = (c: Cell | undefined) => {
+    const text = String(c?.v ?? "").trim();
+    const day = CONTRACT.test(text) ? undefined : DOCUMENT_DATE.exec(text)?.[1];
+    return day === undefined ? undefined : parseDate(day)?.iso;
+  };
+  const at = labels.findIndex((l, i) => {
+    const cells = (columns[i] ?? []).filter(filled);
+    return !CONTRACT.test(l) && cells.length > 0 && cells.every((c) => read(c) !== undefined);
+  });
+  return at < 0 ? undefined : { from: [at], dateOf: (cells) => read(cells[at]) };
 }
 
 /** Whether a column headed as a month holds months' names: the time itself, never a group a change can come from. */

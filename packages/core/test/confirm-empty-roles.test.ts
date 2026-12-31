@@ -54,7 +54,7 @@ describe("an empty list posted with role edits", () => {
     const to = first?.role === "dimension" ? "measure" : "dimension";
     await manager.confirm("rev-none", `version: 1\nmetrics: []\n${role(col, to)}`);
     expect((await manager.wait("rev-none")).status).toBe("done");
-    expect((await manager.report("rev-none")).summary.no_numbers).toBe("headers_not_recognised");
+    expect((await manager.report("rev-none")).summary.no_numbers).toBe("no_dates");
   }, 120_000);
 });
 
