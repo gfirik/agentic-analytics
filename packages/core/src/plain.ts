@@ -30,7 +30,10 @@ export async function doubt(
   const kind = semantics?.table_kinds.find((k) => k.table_id === table.table_id)?.kind;
   if (kind !== "sales_lines") return "the table may not be a list of sales";
 
-  const issues = await ws.all<{ kind: string }>(sql`SELECT DISTINCT kind FROM quality_issues`);
+  // A day-first or month-first question that other dates of the column decided is not a doubt (severity low).
+  const issues = await ws.all<{ kind: string }>(
+    sql`SELECT DISTINCT kind FROM quality_issues WHERE NOT (kind = 'date_format_ambiguity' AND severity = 'low')`,
+  );
   const serious = issues.find((i) => !HARMLESS.has(i.kind));
   if (serious) return `the files have a problem: ${serious.kind}`;
   const held = await ws.one<{ n: number }>(sql`SELECT CAST(count(*) AS INTEGER) AS n FROM quarantine`);
@@ -48,12 +51,16 @@ export async function doubt(
   if (table.columns.some((c) => screen(c.label))) return "a column name was set aside";
   const revenue = defs.find((d) => d.id === "revenue");
   if (revenue?.table !== table.name || revenue.expression !== amount) return "the money is not one column of the table";
-  // Another column of money (with and without VAT, a cost, a debt) could be the one the person means.
+  // Another column of money (with and without VAT, a debt) could be the one the person means. A cost, a tax or a profit
+  // that its header names could not.
   const [quantity, price] = [one("quantity"), one("unit_price")];
-  const known = new Set([amount, quantity, price]);
-  if (table.columns.some((c) => c.type === "currency" && !known.has(c.name))) return "there is more than one column of money";
-  if (table.columns.some((c) => NUMBERS.has(c.type) && !known.has(c.name) && roles.find((r) => r.column === c.name)?.role === "measure"))
-    return "there is another column of numbers";
+  const rival = roles.find((r) => {
+    const type = table.columns.find((c) => c.name === r.column)?.type ?? "";
+    return (
+      ![amount, quantity, price].includes(r.column) && NUMBERS.has(type) && (type === "currency" || r.role === "measure") && !byHeader(r)
+    );
+  });
+  if (rival) return "there is another column that may be the money";
 
   const q = (name: string) => ident(name).quoted;
   const fits =

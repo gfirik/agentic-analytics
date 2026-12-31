@@ -57,6 +57,17 @@ describe("files that can be read in only one way", () => {
   }, 90_000);
 });
 
+describe("what is no doubt", () => {
+  const all = [1, 2, 3, 4, 5, 6].flatMap((m) => lines(m));
+  it("a cost and a profit named by their headers, and day-first dates that a day above twelve decides", async () => {
+    const rows = all.map((l) => {
+      const [date = "", ...rest] = l.split(",");
+      return [date.split("-").reverse().join("."), ...rest, Number(rest[4]) * 0.6, Number(rest[4]) * 0.4].join(",");
+    });
+    expect((await run({ "sales.csv": csv(rows, `${HEAD},Cost amount,Profit`) })).status).toBe("done");
+  }, 60_000);
+});
+
 describe("one doubt is enough to ask", () => {
   const all = [1, 2, 3, 4, 5, 6].flatMap((m) => lines(m));
   const cases: Record<string, Record<string, string>> = {
@@ -69,6 +80,9 @@ describe("one doubt is enough to ask", () => {
       ),
     },
     "a sale without a date": { "sales.csv": csv(all.map((l, i) => (i === 7 ? l.replace(/^[^,]+/, "") : l))) },
+    "dates that can be read two ways": {
+      "sales.csv": csv(all.filter((l) => Number(l.slice(8, 10)) <= 12).map((l) => l.replace(/^(\d+)-(\d+)-(\d+)/, "$3/$2/$1"))),
+    },
     "headers that say nothing": { "sales.csv": csv(all, "Date,F1,F2,F3,F4,F5") },
     "a total that is not quantity times price": {
       "sales.csv": csv(all.map((l, i) => (i % 4 ? l : l.replace(/\d+$/, (x) => String(Number(x) + 7))))),
