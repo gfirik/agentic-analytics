@@ -2,7 +2,7 @@
 // lane and job manager built from the environment, the same way for every door.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createLogger, ENGINE_VERSION, type JobDeps, JobManager, jsonLines, type StoredOptions } from "@agentic-analytics/core";
 import { coffeePlanner } from "@agentic-analytics/core/testing";
 import {
@@ -18,12 +18,15 @@ import {
 import { type Embedder, hashEmbedder, transformersEmbedder } from "@agentic-analytics/retrieval";
 import { searxngProvider } from "@agentic-analytics/web";
 import { parse } from "yaml";
+import { dataDir } from "./home.ts";
 import { modelProblem } from "./preflight.ts";
 import { embedderChoice } from "./standalone.ts";
 
 const CONFIG_FILE = "agentic-analytics.config.yaml";
 export const configFile = () => (existsSync(CONFIG_FILE) ? (parse(readFileSync(CONFIG_FILE, "utf8")) as unknown) : undefined);
-export const jobsRoot = () => process.env.AA_JOBS_DIR ?? join("data", "jobs");
+export const jobsRoot = () => process.env.AA_JOBS_DIR ?? join(dataDir(), "jobs");
+/** The call log `aa usage` reads. */
+export const callLog = () => join(dataDir(), "logs", "model-calls.jsonl");
 export const print = (l: string) => process.stdout.write(`${l}\n`);
 
 /**
@@ -33,8 +36,8 @@ export const print = (l: string) => process.stdout.write(`${l}\n`);
 export function logCall(c: CallRecord): void {
   const line = `${JSON.stringify({ at: new Date().toISOString(), ...c })}\n`;
   try {
-    mkdirSync(join("data", "logs"), { recursive: true });
-    appendFileSync(join("data", "logs", "model-calls.jsonl"), line);
+    mkdirSync(dirname(callLog()), { recursive: true });
+    appendFileSync(callLog(), line);
   } catch {
     // Logging must never stop a job (a read-only folder, for example).
   }

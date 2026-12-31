@@ -54,6 +54,11 @@ jobs:
           "$bin" eval --suite smoke --model baseline --results-dir "$RUNNER_TEMP/results" | tee eval.txt || true
           grep -E "^Jobs completed: 100.0%" eval.txt
           grep -E "^Number mismatches: 0 " eval.txt
+          # The page is inside: it is served with its script, and a first start needs no setting.
+          "$bin" start --no-browser --port 8090 > start.txt 2>&1 &
+          for _ in $(seq 60); do curl -sf http://127.0.0.1:8090/ > page.html && break; sleep 1; done
+          curl -sf "http://127.0.0.1:8090/$(grep -oE 'assets/[^"]+\.js' page.html | head -1)" | grep -q "Make my report"
+          kill %1
           # Without --results-dir the binary writes to ./eval-results (it has no source checkout next to it).
           "$bin" eval --suite smoke --model baseline > default.txt || true
           grep -E "^Jobs completed: 100.0%" default.txt

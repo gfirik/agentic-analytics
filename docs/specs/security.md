@@ -79,7 +79,7 @@
 
 ## 7. Retention
 
-- Job data lives in `./data/jobs/<id>/`.
+- Job data lives in `./data/jobs/<id>/`; the standalone binary keeps it in the per-user data folder instead (DECISIONS D16).
 - `DELETE /v1/jobs/{id}` and `agentic-analytics jobs rm <id>` delete the folder.
 - Not in v0.1: automatic deletion of old jobs (a `JOB_TTL_DAYS` setting). Jobs stay until they are deleted.
 

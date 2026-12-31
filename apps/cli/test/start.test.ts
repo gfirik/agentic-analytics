@@ -1,0 +1,81 @@
+// `aa start` and the binary's data folder: what a double-click does, without a server or a browser.
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { dataDir } from "../src/home.ts";
+import { openCommand, runningVersion, start } from "../src/start.ts";
+
+const taken = () => Promise.reject(Object.assign(new Error("in use"), { code: "PORT_IN_USE" }));
+const setup = (busy: Record<number, string | undefined>) => {
+  const opened: string[] = [];
+  const lines: string[] = [];
+  const deps = {
+    serve: vi.fn((port: number) => (port in busy ? taken() : Promise.resolve(`http://127.0.0.1:${port}`))),
+    running: async (port: number) => busy[port],
+    version: "1.0.0",
+    open: (u: string) => void opened.push(u),
+    print: (l: string) => void lines.push(l),
+  };
+  return { deps, opened, lines };
+};
+
+describe("start", () => {
+  it("serves on the first free port and opens it", async () => {
+    const { deps, opened, lines } = setup({ 8080: undefined });
+    expect(await start(deps)).toBe(true);
+    expect(opened).toEqual(["http://127.0.0.1:8081"]);
+    expect(lines[0]).toContain("http://127.0.0.1:8081");
+  });
+
+  it("a second start opens the page of the one already running, but not another version's", async () => {
+    const same = setup({ 8080: "1.0.0" });
+    expect(await start(same.deps)).toBe(false);
+    expect(same.opened).toEqual(["http://127.0.0.1:8080"]);
+    const other = setup({ 8080: "0.1.0" });
+    expect(await start(other.deps)).toBe(true);
+    expect(other.opened).toEqual(["http://127.0.0.1:8081"]);
+  });
+
+  it("says so when every port is taken, and passes any other failure on", async () => {
+    const all = setup(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [8080 + i, undefined])));
+    await expect(start(all.deps)).rejects.toThrow("ports 8080 to 8089 are all in use");
+    const { deps } = setup({});
+    await expect(start({ ...deps, serve: () => Promise.reject(new Error("no permission")) })).rejects.toThrow("no permission");
+  });
+
+  it("only an agentic-analytics answer counts as running", async () => {
+    const says = (body: unknown) => (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
+    expect(await runningVersion(1, says({ version: "2", checks: { engine: { ok: true } } }))).toBe("2");
+    expect(await runningVersion(1, says({ version: "2" }))).toBeUndefined();
+    expect(await runningVersion(1, (async () => new Response("<html>")) as unknown as typeof fetch)).toBeUndefined();
+  });
+
+  it("opens the browser without a shell on every system", () => {
+    for (const p of ["linux", "darwin", "win32"] as const) {
+      const [command, args] = openCommand(p, "http://127.0.0.1:8080");
+      expect(["xdg-open", "open", "rundll32"]).toContain(command);
+      expect(args.at(-1)).toBe("http://127.0.0.1:8080");
+    }
+  });
+});
+
+describe("the data folder", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "aa-home-"));
+  afterAll(() => rmSync(cwd, { recursive: true, force: true }));
+  const binary = { AA_STANDALONE: "1" };
+  const at = (platform: NodeJS.Platform) => ({ cwd, platform, home: "/home/u" });
+
+  it("is ./data in a clone and one folder per user in the binary; AA_DATA_DIR wins", () => {
+    expect(dataDir({}, at("linux"))).toBe("data");
+    expect(dataDir(binary, at("linux"))).toBe("/home/u/.local/share/agentic-analytics");
+    expect(dataDir({ ...binary, XDG_DATA_HOME: "/x" }, at("linux"))).toBe("/x/agentic-analytics");
+    expect(dataDir(binary, at("darwin"))).toBe("/home/u/Library/Application Support/agentic-analytics");
+    expect(dataDir({ ...binary, AA_DATA_DIR: "/d" }, at("linux"))).toBe("/d");
+  });
+
+  it("stays in a folder that already holds jobs from an earlier version", () => {
+    mkdirSync(join(cwd, "data", "jobs"), { recursive: true });
+    expect(dataDir(binary, at("linux"))).toBe("data");
+  });
+});

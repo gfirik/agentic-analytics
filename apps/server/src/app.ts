@@ -25,6 +25,8 @@ export interface ServerOptions {
   readonly mcp?: (req: Request) => Promise<Response>;
   /** The built viewer (apps/viewer/dist), served at `/`. */
   readonly viewerDir?: string;
+  /** The same files in memory, by path (`index.html`, `assets/…`): the standalone binary carries them inside itself. */
+  readonly viewerFiles?: ReadonlyMap<string, Uint8Array>;
   /**
    * Host names the API answers to (default: localhost, 127.0.0.1, ::1). A request whose Host or Origin names
    * another host is refused (403), so a web page rebound to 127.0.0.1 by DNS can't read jobs or call /mcp.
@@ -469,13 +471,14 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
     // Its buttons delete and start jobs, so no other page may show it in a frame and borrow a click.
     c.header("content-security-policy", "frame-ancestors 'none'");
     c.header("x-frame-options", "DENY");
+    const inside = o.viewerFiles;
     const dir = o.viewerDir;
-    if (!dir)
+    if (!dir && !inside)
       return c.html(
-        "<!doctype html><title>agentic-analytics</title><p>The API is running. This build has no viewer (the standalone binary doesn't include it): a job's report is at <code>/v1/jobs/{id}/report?format=html</code>. API spec: <a href=\"/openapi.json\">/openapi.json</a>.</p>",
+        '<!doctype html><title>agentic-analytics</title><p>The API is running. This build has no viewer: a job\'s report is at <code>/v1/jobs/{id}/report?format=html</code>. API spec: <a href="/openapi.json">/openapi.json</a>.</p>',
         200,
       );
-    if (!existsSync(join(dir, "index.html")))
+    if (dir && !existsSync(join(dir, "index.html")))
       return c.html(
         '<!doctype html><title>agentic-analytics</title><p>The API is running. The viewer is not built: run <code>bun run --filter @agentic-analytics/viewer build</code>. API spec: <a href="/openapi.json">/openapi.json</a>.</p>',
         200,
@@ -487,6 +490,15 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
       return c.json({ error: { code: "BAD_REQUEST", message: "malformed path" } }, 400);
     }
     const rel = normalize(path).replace(/^([/\\])+/, "");
+    if (inside) {
+      const name = rel.replaceAll("\\", "/");
+      const found = inside.get(name);
+      const page = found ?? inside.get("index.html");
+      return c.body(new Uint8Array(page ?? []), 200, {
+        "content-type": found ? (TYPES[extname(name)] ?? "application/octet-stream") : "text/html; charset=utf-8",
+      });
+    }
+    if (!dir) return unknown(c);
     const file = join(dir, rel);
     if (rel && !rel.startsWith("..") && existsSync(file) && statSync(file).isFile())
       return c.body(readFileSync(file), 200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });

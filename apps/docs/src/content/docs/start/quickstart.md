@@ -13,7 +13,9 @@ sidebar:
 - macOS: `shasum -a 256 -c SHA256SUMS --ignore-missing`, then `chmod +x aa-macos-arm64`. The binary isn't signed: after a browser download, clear the quarantine flag with `xattr -d com.apple.quarantine aa-macos-arm64`.
 - Windows: `Get-FileHash aa-windows-x64.exe -Algorithm SHA256` and compare with its line in `SHA256SUMS`.
 
-It bundles the engine and DuckDB. Two differences from the Node CLI: documents are indexed with the offline hash embedder (lexical, no 1 GB model download), and `aa serve` has no viewer at `/` (the API, MCP and `report.html` work). For semantic document search, use Docker or the Node CLI below.
+Then open it (double-click, or run it with no command). It starts on this computer only and opens the page in your browser; no terminal commands are needed after that. Keep its window open while you work. Your jobs are kept in one folder: `~/.local/share/agentic-analytics` on Linux, `~/Library/Application Support/agentic-analytics` on macOS, `%LOCALAPPDATA%\agentic-analytics\data` on Windows. A `.env` file with a model key can lie in that folder too.
+
+It bundles the engine, the page and DuckDB. One difference from the Node CLI: documents are indexed with the offline hash embedder (lexical, no 1 GB model download). For semantic document search, use Docker or the Node CLI below.
 
 **From source:**
 

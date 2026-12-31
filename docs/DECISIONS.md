@@ -95,7 +95,8 @@ Release tags also attach `aa` binaries built with `bun build --compile` (Linux x
 - DuckDB's addon links against its shared library (`libduckdb.so`/`.dylib`/`duckdb.dll`), which `bun build --compile` doesn't carry, so the binary embeds the library, writes it once to a per-version cache folder and loads it before the addon (`apps/cli/src/native-lib.ts`, `scripts/build-binary.ts`).
 - The same offline eval gives byte-identical results through the binary and through Node (timings aside).
 - The cache folder is named after the `@duckdb/node-api` package version plus platform and architecture (e.g. `duckdb-1.5.6-r.1-linux-x64`).
-- `aa serve` in the binary has no viewer at `/` (its page points at a job's `report.html`); the API and MCP work.
+- The binary carries the built viewer as embedded files (2026-12-31; before that it had none). Started without a command, as a double-click does, it runs `aa start`: the server on 127.0.0.1, on the first free port from 8080, and the page in the default browser. A second start of the same version opens the page of the one already running.
+- Its jobs and logs go to one per-user folder (`~/.local/share/agentic-analytics`, `~/Library/Application Support/agentic-analytics`, `%LOCALAPPDATA%\agentic-analytics\data`), because a double-click starts it in whatever folder the system picks. A folder that already holds `data/jobs` keeps being used; `AA_DATA_DIR` names another.
 - The in-process ONNX embedder doesn't load in the binary (Transformers.js needs the sharp and onnxruntime native libraries), so the binary defaults to the hash embedder and says so; Docker remains the install path for semantic document search.
 - Prompts are inlined into `packages/agent/src/prompts.gen.ts` (checked by `bun run prompts:check`) instead of read from disk next to the source.
 

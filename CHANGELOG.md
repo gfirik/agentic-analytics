@@ -28,6 +28,8 @@
   - Titles and headlines may say only what the finding measured or a quote states; otherwise code writes them.
   - A sentence nothing could judge is replaced by its quotation.
 - **Doors.**
+  - The download carries the page: open it with no command and it starts on this computer and opens in your browser (`aa start`). It keeps its jobs in one per-user folder.
+  - Docker: reaches Ollama by its service name, keeps logs and downloaded models in `./data`, writes files as you instead of root, and comes back after a reboot.
   - The viewer asks three plain questions before the analysis (which column is the money, in which currency, who bought what) instead of showing roles and YAML, which move under "Advanced". It has a sample file and says where the data goes.
   - Files that may not add up are asked about in the viewer, the terminal and MCP, and the answer is used in the same job.
   - The model is checked before a job starts. A failed model step costs its own text, not the job.

@@ -339,7 +339,21 @@ describe("HTTP API", () => {
     expect(await (await withViewer.request("/v1.2")).text()).toContain("<div id=root>");
     expect((await withViewer.request("/../../etc/passwd")).status).toBe(200);
     expect(await (await withViewer.request("/../../etc/passwd")).text()).toContain("<div id=root>");
-    // A viewer folder without a build points at the build command; no viewer folder at all (the standalone binary)
+    // The same files carried in memory (the standalone binary).
+    const text = (s: string) => new TextEncoder().encode(s);
+    const inside = createApp(manager, {
+      viewerFiles: new Map([
+        ["index.html", text("<!doctype html><div id=root></div>")],
+        ["assets/app.js", text("console.log(1)")],
+      ]),
+    });
+    expect((await inside.request("/assets/app.js")).headers.get("content-type")).toBe("text/javascript");
+    expect(await (await inside.request("/assets/app.js")).text()).toBe("console.log(1)");
+    const shell = await inside.request("/jobs/x");
+    expect(shell.headers.get("content-type")).toContain("text/html");
+    expect(shell.headers.get("x-frame-options")).toBe("DENY");
+    expect(await shell.text()).toContain("<div id=root>");
+    // A viewer folder without a build points at the build command; no viewer at all
     // points at a job's report.html instead.
     expect(await (await createApp(manager, { viewerDir: join(root, "no-build") }).request("/")).text()).toContain(
       "The viewer is not built",
