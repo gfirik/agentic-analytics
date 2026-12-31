@@ -25,6 +25,13 @@ export function observedClaim(i: StoredInsight, defs: readonly MetricDef[], fact
     causal_grade: "observed",
     verified: false,
   });
+  if (i.template === "gone_quiet.v1" && i.member && f.before && f.quiet_total) {
+    const last = String(i.details.last);
+    return make(
+      `${q(i.member.value)} has bought nothing since ${last}. It spent ${ph(f.before)} in ${last} and ${ph(f.quiet_total)} from ${i.period} on.`,
+      [f.before, f.quiet_total, f.change],
+    );
+  }
   if (f.before && f.after && f.change) {
     const p0 = periodOf(facts.get(f.before)) ?? "the baseline";
     const p1 = periodOf(facts.get(f.after)) ?? i.period;
@@ -79,6 +86,16 @@ export function observedClaim(i: StoredInsight, defs: readonly MetricDef[], fact
       `The share of ${q(String(i.details.member))} in ${m} moved by ${ph(f.share_shift_pp)} percentage points from ${String(i.details.baseline)} to ${i.period}.`,
       [f.share_shift_pp],
     );
+  if (i.template === "trend.v1" && f.slope && f.first && f.last && f.across) {
+    const [slope, across] = [facts.get(f.slope)?.value ?? 0, facts.get(f.across)?.value ?? 0];
+    const [p0, p1] = [periodOf(facts.get(f.first)), periodOf(facts.get(f.last))];
+    // A first or last period out of line with the rest can hide the direction the others show.
+    if (slope !== 0 && Math.sign(slope) === Math.sign(across) && p0 && p1)
+      return make(
+        `${m} has been ${slope < 0 ? "falling" : "rising"}: from ${ph(f.first)} in ${p0} to ${ph(f.last)} in ${p1} (a change of ${ph(f.across)}${f.across_pct ? `, ${ph(f.across_pct)}` : ""}).`,
+        [f.first, f.last, f.across, f.across_pct, f.slope],
+      );
+  }
   if (i.template === "trend.v1" && f.slope) return make(`${m} shows a sustained trend of ${ph(f.slope)} per period.`, [f.slope]);
   return undefined;
 }

@@ -13,6 +13,9 @@ const PERIOD = /(?:_| )(\d{4}(?:-\d{2}){0,2}|\d{4}-[QW]\d{1,2})(?=$|:| by )/;
 /** How a concentration claim opens (claims.ts): the member, the metric and the period; its share fact names no metric. */
 const TOP_SHARE = /“([^”]*)” made up \{\{N\d+\}\} of (.+?) in (\d{4}(?:-[\dQW-]+)?)/;
 
+/** How a stopped customer's claim opens (claims.ts). */
+const QUIET = /^(“[^”]*”) has bought nothing since (\d{4}(?:-[\dQW-]+)?)\./;
+
 /** A decomposition's fact for one member ("… by channel:delta:wholesale"). */
 const PART = / by [^:]+:delta:(.+)$/;
 const measuredMember = (label: string): string | undefined => MEMBERS.map((r) => r.exec(label)?.[1]).find((m) => m !== undefined);
@@ -41,6 +44,8 @@ export function codeTitle(
   if (!first) return undefined;
   const share = finding.type === "concentration_risk" ? TOP_SHARE.exec(first.text) : null;
   if (share) return `${share[2]} depends heavily on ${q(share[1])} in ${share[3]}`;
+  const quiet = QUIET.exec(first.text);
+  if (quiet) return `${quiet[1]} has bought nothing since ${quiet[2]}`;
   const list = first.facts.map((id) => facts.get(id)).filter((f): f is Fact => f !== undefined);
   const change = list.find((f) => f.computation.fn === "delta");
   const source = measured(change ?? list[0], facts);
@@ -50,6 +55,8 @@ export function codeTitle(
   const what = `${label(def.label)}${member ? ` for ${q(member)}` : ""}`;
   const period = labelPeriod((change ?? source).label);
   const when = period ? ` in ${period}` : "";
+  const slope = list.find((f) => f.computation.fn === "theil_sen");
+  if (slope) return `${what} has been ${slope.value < 0 ? "falling" : "rising"}`;
   if (change) {
     const direction = change.value < 0 ? "fell" : change.value > 0 ? "rose" : "did not change";
     const driver = finding.drivers?.find((d) => d.label !== "“(other)”");
@@ -57,7 +64,5 @@ export function codeTitle(
     const mostly = driver && moved !== undefined && Math.sign(moved) === Math.sign(change.value) ? `, mostly ${driver.label}` : "";
     return `${what} ${direction}${when}${mostly}`;
   }
-  const slope = list.find((f) => f.computation.fn === "theil_sen");
-  if (slope) return `${what} has been ${slope.value < 0 ? "falling" : "rising"}`;
   return `${what} changed${when}`;
 }

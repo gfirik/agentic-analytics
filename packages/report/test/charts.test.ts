@@ -357,6 +357,6 @@ describe("the page's own protection", () => {
       verification: { ...r.verification, numbers_checked: 0, numbers_mismatched: 0 },
     });
     for (const id of ["findings", "recs", "metrics"]) expect(html).not.toContain(`id="${id}"`);
-    expect(html).not.toContain("0/0 numbers verified");
+    expect(html).not.toContain("numbers recomputed");
   });
 });

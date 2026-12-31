@@ -64,6 +64,7 @@ The newest period has no next neighbour, so it is never judged seasonal: a drop 
 | `anomaly.v1` | Unusual period | Robust z of the change vs the series' other changes > 3.5, with the change also ≥ 5% and ≥ 1% of the mean |
 | `top_contributors.v1` | Which members drove a material change | Additive contribution (§4.1) |
 | `concentration.v1` | Dependence on few customers or products | Top-1 share ≥ 30% or HHI ≥ 0.25 |
+| `gone_quiet.v1` | A customer who used to buy and has stopped | 3+ buying periods, then nothing for 2 to 12 periods up to the latest one and for more than twice the longest earlier gap. Lead dimension only, when it is a customer. Material when the usual value is ≥ 1% of the metric's mean. Always given a place in the findings (§6) |
 | `new_lost.v1` | Members that appeared or disappeared | Present in baseline and absent now (and the reverse); value at risk. Material when the larger of lost and new is ≥ 1% of the series mean; ranked by that larger value |
 | `mix_shift.v1` | Share changes between members | Δ share in percentage points, material if ≥ 3 pp. Not stated when a member is negative in either period |
 | `ratio_shift.v1` | Change in a rate metric | Noise band |

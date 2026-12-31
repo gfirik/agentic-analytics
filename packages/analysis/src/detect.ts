@@ -17,6 +17,7 @@ import { seasonalMatch, touchesSeason } from "./seasonal.ts";
 import {
   anomalies,
   backToLevel,
+  goneQuiet,
   type Insight,
   mixShift,
   newLost,
@@ -137,6 +138,12 @@ export function detectInsights(input: DetectInput): Detected {
           if (dep) found.push(dep);
         }
       }
+      // Only customers buy or stop buying; a product that stopped selling may have been taken off the shelf.
+      if (input.pack.metric === metric && lead?.column === dimension && lead.dim.startsWith("customer"))
+        for (const m of list) {
+          const quiet = goneQuiet(total, m);
+          if (quiet) found.push(quiet);
+        }
       if (latest && previous) {
         const nl = newLost(metric, total, list, previous, latest, dimension);
         if (nl) found.push(nl);

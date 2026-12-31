@@ -93,6 +93,16 @@ function Drivers({ f, ctx }: { f: Finding; ctx: Ctx }) {
   );
 }
 
+const KIND: Record<Finding["type"], string> = {
+  regression: "Getting worse",
+  improvement: "Getting better",
+  trend_break: "A lasting change",
+  anomaly: "Out of the ordinary",
+  concentration_risk: "Depends on a few",
+  benchmark_gap: "Compared with others",
+  data_quality: "A problem in the data",
+};
+
 export function FindingView({ f, scorecard, ctx }: { f: Finding; scorecard: Report["scorecard"]; ctx: Ctx }) {
   const assumes = assumesOrder(f.assumptions, ctx.caveats);
   const caveats = assumes.filter((a) => ctx.caveats.has(a));
@@ -101,7 +111,7 @@ export function FindingView({ f, scorecard, ctx }: { f: Finding; scorecard: Repo
   return (
     <article id={f.id} className={`panel finding sev-${f.severity} ${f.type}`}>
       <span className="kind">
-        {f.id} · {f.type.replace(/_/g, " ")} · {f.severity} severity · {f.confidence} confidence
+        {f.id} · {KIND[f.type]} · {f.confidence} confidence
       </span>
       <h3>
         <Text text={f.title} ctx={ctx} />

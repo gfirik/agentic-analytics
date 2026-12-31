@@ -68,6 +68,7 @@ export function rankInsights(insights: readonly Insight[], ctx: RankContext): Ra
 
 /** Which template speaks for an event when several detect it (same series, same period). */
 export const TEMPLATE_PRIORITY: readonly string[] = [
+  "gone_quiet.v1",
   "trend_break.v1",
   "anomaly.v1",
   "period_change.v1",
@@ -222,7 +223,9 @@ export function topForExplain(ranked: readonly Ranked[], max = 7, o: TopOptions 
   // ahead of the material changes they took slots 4–7 and pushed the planted member story out of the top 5
   // (online_store-v3, M15 PR 7). They stay in the list, after everything that moved.
   const others = rest.filter((r) => r !== rate && r.score > 0).sort(otherEventsFirst);
-  const lead = [...(primary ? [primary] : []), ...(rate ? [rate] : []), ...(member ? [member] : []), ...others];
+  // A customer who stopped buying is always told, however small next to the rest: it is the one an owner can still call.
+  const quiet = reps.find((r) => r.insight.template === "gone_quiet.v1" && r !== member);
+  const lead = [...(primary ? [primary] : []), ...(rate ? [rate] : []), ...(member ? [member] : []), ...(quiet ? [quiet] : []), ...others];
   return [...lead, ...reps.filter((r) => !lead.includes(r))].slice(0, max);
 }
 

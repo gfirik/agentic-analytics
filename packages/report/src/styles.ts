@@ -91,7 +91,8 @@ mark.hl{background:var(--hl);color:#14201c}
 aside h2,.banner h2,.panel>h2{border-top:0;padding-top:0}
 h3 .muted{font-weight:400}
 .note{border-left:3px solid var(--hl);padding-left:10px;color:var(--muted)}
-.toc{display:grid;gap:4px}
+.toc{display:grid;gap:10px}
+.toc .how-much{display:block;color:var(--muted)}
 a{color:var(--accent)}
 .finding,.rec,section{scroll-margin-top:16px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}

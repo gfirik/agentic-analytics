@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   anomalies,
   benchmarkGap,
+  goneQuiet,
   type Insight,
   mixShift,
   newLost,
@@ -265,5 +266,41 @@ describe("ratio_shift.v1 and benchmark_gap.v1", () => {
     );
     expect(calc(i as Insight, "gap")).toBe(4); // 12 − 8
     expect(i?.details.external).toBe(true);
+  });
+});
+
+describe("gone_quiet.v1: a customer who used to buy and has stopped", () => {
+  const TOTAL = series("revenue", Array(12).fill(10_000));
+  const customer = (values: number[]) => series("revenue|customer=X", values, "currency", { dimension: "customer", value: "X" });
+
+  it("names the last purchase, what it was worth and that nothing came since", () => {
+    const i = goneQuiet(TOTAL, customer([900, 800, 1000, 900, 700, 900, 800, 900, 950, 1883, 0, 0]));
+    expect(i).toMatchObject({
+      period: "p10",
+      direction: "down",
+      material: true,
+      confidence: "high",
+      details: { last: "p9", quiet_periods: 2 },
+    });
+    expect(calc(i as Insight, "change")).toBe(-1883);
+    expect(calc(i as Insight, "quiet_total")).toBe(0);
+    expect(i?.calcs.find((c) => c.name === "quiet_total")?.inputs).toHaveLength(2);
+  });
+
+  it("does not call a slow buyer lost: quiet must last more than twice its longest gap", () => {
+    expect(goneQuiet(TOTAL, customer([900, 0, 0, 900, 0, 0, 900, 0, 0, 0, 0]))).toBeUndefined();
+    expect(goneQuiet(TOTAL, customer([900, 0, 0, 900, 0, 0, 900, 0, 0, 0, 0, 0]))).toMatchObject({ confidence: "medium" });
+  });
+
+  it("says nothing after one empty period, two purchases, or for a customer who still buys", () => {
+    expect(goneQuiet(TOTAL, customer([900, 900, 900, 900, 0]))).toBeUndefined();
+    expect(goneQuiet(TOTAL, customer([900, 900, 0, 0, 0]))).toBeUndefined();
+    expect(goneQuiet(TOTAL, customer([900, 900, 900, 0, 0, 900]))).toBeUndefined();
+  });
+
+  it("is not material for a customer worth less than 1% of the usual total, and never speaks for the rest bucket", () => {
+    expect(goneQuiet(TOTAL, customer([90, 90, 90, 90, 0, 0]))).toMatchObject({ material: false });
+    const rest = series("revenue|customer=(other)", [900, 900, 900, 0, 0], "currency", { dimension: "customer", value: "(other)" });
+    expect(goneQuiet(TOTAL, rest)).toBeUndefined();
   });
 });

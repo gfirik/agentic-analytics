@@ -17,6 +17,7 @@ export type TemplateId =
   | "concentration.v1"
   | "dependence.v1"
   | "new_lost.v1"
+  | "gone_quiet.v1"
   | "mix_shift.v1"
   | "ratio_shift.v1"
   | "benchmark_gap.v1";
@@ -129,18 +130,37 @@ export function trend(s: Series): Insight | { readonly skipped: string } {
     fn: "theil_sen",
     inputs: refs,
   };
+  const [first, last] = [pts[0] as Point, pts.at(-1) as Point];
+  const [from, to] = [refs[0] as Ref, refs.at(-1) as Ref];
+  // Where it started and where it stands: what the report says. The slope is what makes it a trend.
+  const across: Calc = {
+    name: "across",
+    label: "change from the first period to the last",
+    value: last.value - first.value,
+    unit: s.unit,
+    fn: "delta",
+    inputs: [to, from],
+  };
+  const pct = pctChange("across_pct", to, from, last.value, first.value);
   const p: Calc = { name: "p_value", label: "Mann–Kendall p-value", value: mk.p, unit: "ratio", fn: "mann_kendall", inputs: refs };
   return {
     template: "trend.v1",
     series: s.id,
     metric: s.metric,
     ...(s.member ? { member: s.member } : {}),
-    period: pts[pts.length - 1]?.period ?? "",
+    period: last.period,
     direction: dir(slope.value),
     material: mk.p < 0.05 && slope.value !== 0,
     confidence: mk.p < 0.01 ? "high" : "medium",
-    calcs: [slope, p],
-    roles: { slope: calcRef("slope"), p_value: calcRef("p_value"), first: refs[0] as Ref, last: refs[refs.length - 1] as Ref },
+    calcs: [slope, p, across, ...(pct ? [pct] : [])],
+    roles: {
+      slope: calcRef("slope"),
+      p_value: calcRef("p_value"),
+      first: from,
+      last: to,
+      across: calcRef("across"),
+      ...(pct ? { across_pct: calcRef("across_pct") } : {}),
+    },
     details: { mann_kendall_s: mk.s, z: mk.z, periods: pts.length },
     notes: [],
   };
@@ -450,6 +470,63 @@ export function newLost(
       ...(gained.length ? { new_value: calcRef("new_value") } : {}),
     },
     details: { dimension, lost: lost.map((m) => m.member?.value), new: gained.map((m) => m.member?.value), baseline: before },
+    notes: [],
+  };
+}
+
+// ── gone_quiet.v1 ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Fewer buying periods than this say nothing about how often a customer buys. */
+const QUIET_MIN_ACTIVE = 3;
+/** Silent for longer than this, a customer is history rather than news. */
+const QUIET_MAX_PERIODS = 12;
+
+/**
+ * A customer who used to buy and has stopped (spec §3): nothing for two periods or more, up to the latest one, and for
+ * more than twice the longest gap between its earlier purchases, so a customer who buys every quarter is not called lost
+ * after two quiet months. `newLost` sees only the last two periods; this one stays after that. Material when its usual
+ * value is at least 1% of the metric's mean.
+ */
+export function goneQuiet(total: Series, m: Series): Insight | undefined {
+  const pts = m.points;
+  if (isOther(m) || !m.member || m.unit !== "currency" || pts.some((p) => !Number.isFinite(p.value) || p.value < 0)) return undefined;
+  const active = pts.flatMap((p, i) => (p.value > 0 ? [i] : []));
+  const at = active.at(-1);
+  if (at === undefined || active.length < QUIET_MIN_ACTIVE) return undefined;
+  const quiet = pts.slice(at + 1);
+  const gap = Math.max(...active.slice(1).map((x, i) => x - (active[i] as number) - 1));
+  if (quiet.length < 2 || quiet.length <= 2 * gap || quiet.length > QUIET_MAX_PERIODS) return undefined;
+  const [last, first] = [pts[at] as Point, quiet[0] as Point];
+  const usual = mean(pts.slice(active[0], at + 1).map((p) => p.value));
+  const [before, after] = [point(m.id, last.period), point(m.id, first.period)];
+  const delta: Calc = { name: "change", label: "change", value: -last.value, unit: m.unit, fn: "delta", inputs: [after, before] };
+  const pct = pctChange("change_pct", after, before, 0, last.value);
+  const since: Calc = {
+    name: "quiet_total",
+    label: "value since the last purchase",
+    value: 0,
+    unit: m.unit,
+    fn: "sum",
+    inputs: quiet.map((p) => point(m.id, p.period)),
+  };
+  return {
+    template: "gone_quiet.v1",
+    series: m.id,
+    metric: m.metric,
+    member: m.member,
+    period: first.period,
+    direction: "down",
+    material: usual >= 0.01 * Math.abs(mean(valuesOf(total.points))),
+    confidence: active.length >= 6 && gap === 0 ? "high" : "medium",
+    calcs: [delta, ...(pct ? [pct] : []), since],
+    roles: {
+      before,
+      after,
+      change: calcRef("change"),
+      ...(pct ? { change_pct: calcRef("change_pct") } : {}),
+      quiet_total: calcRef("quiet_total"),
+    },
+    details: { last: last.period, quiet_periods: quiet.length, longest_gap: gap },
     notes: [],
   };
 }

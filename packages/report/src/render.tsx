@@ -42,6 +42,13 @@ function buildCtx(r: Report): Ctx {
   };
 }
 
+/** The files the numbers come from. */
+function Coverage({ report }: { report: Report }) {
+  const files = [...new Set(report.sources.filter((s) => s.kind === "table").map((s) => s.file))];
+  if (!files.length || report.summary.no_numbers) return null;
+  return <p className="muted">From {files.length > 2 ? `${files[0]} and ${files.length - 1} more files` : files.join(" and ")}</p>;
+}
+
 function Summary({ report, ctx }: { report: Report; ctx: Ctx }) {
   // Most summary bullets repeat a finding's sentence: those become a link to it, so nothing is said twice.
   const home = new Map(report.findings.flatMap((f) => f.claims.map((c) => [c.text, f] as const)));
@@ -65,10 +72,10 @@ function Summary({ report, ctx }: { report: Report; ctx: Ctx }) {
             .filter((f) => linked.has(f.id))
             .map((f) => (
               <li key={f.id}>
-                <a href={`#${f.id}`}>
-                  {/* Numbers as text: a button can't sit in a link. */}
-                  {fillPlaceholders(f.title, ctx.facts)}
-                </a>
+                {/* Numbers as text: a button can't sit in a link. */}
+                <a href={`#${f.id}`}>{fillPlaceholders(f.title, ctx.facts)}</a>
+                {/* How much, right away: a title has no amount in it. */}
+                {f.claims[0] ? <span className="how-much">{fillPlaceholders(f.claims[0].text, ctx.facts)}</span> : null}
               </li>
             ))}
         </ul>
@@ -86,11 +93,14 @@ function ReportPage({ report, ctx }: { report: Report; ctx: Ctx }) {
       <main>
         <header className="head">
           <span className="eyebrow">agentic-analytics report · {grainWord(report.period.grain)}</span>
-          <h1>Business diagnosis · {reportPeriod(report)}</h1>
+          <h1>What changed in your business · {reportPeriod(report)}</h1>
+          <Coverage report={report} />
           <div className="meta">
             {v.numbers_checked ? (
               <span className={`tag ${verifiedOk ? "ok" : "warn"}`}>
-                {verifiedOk ? "✓" : "✗"} {v.numbers_checked - v.numbers_mismatched}/{v.numbers_checked} numbers verified
+                {verifiedOk
+                  ? `✓ All ${v.numbers_checked} numbers recomputed from your files`
+                  : `✗ ${v.numbers_mismatched + v.rederivation_mismatches} of ${v.numbers_checked} numbers did not match`}
               </span>
             ) : null}
             <span className="tag">objective: {report.objective.text}</span>
@@ -222,7 +232,7 @@ function scriptJson(value: unknown): string {
 
 export function renderReportHtml(report: Report): string {
   const ctx = buildCtx(report);
-  const title = `Business diagnosis · ${reportPeriod(report)}`;
+  const title = `What changed in your business · ${reportPeriod(report)}`;
   const body = renderToStaticMarkup(<ReportPage report={report} ctx={ctx} />);
   return [
     "<!doctype html>",

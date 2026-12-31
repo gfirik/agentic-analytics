@@ -231,7 +231,7 @@ describe("a report that read no numbers", () => {
       ...r,
       summary: { ...r.summary, headline: "No numbers could be read from these files.", no_numbers: "headers_not_recognised" },
     });
-    expect(html).toContain("Business diagnosis · no period");
+    expect(html).toContain("What changed in your business · no period");
   });
 });
 
