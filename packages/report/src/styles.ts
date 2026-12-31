@@ -112,7 +112,7 @@ section{display:grid;gap:14px}
 .nw{white-space:nowrap}
 .num:hover,.num:focus-visible{background:var(--hl-soft)}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
-.cite{font-size:.8rem;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:2px 10px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.cite{font-family:inherit;font-size:.8rem;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:99px;padding:2px 10px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .cite:hover{border-color:var(--accent)}
 .cite[aria-pressed="true"]{background:var(--hl);border-color:var(--hl);color:var(--ink)}
 .ext{font-size:.74rem;color:var(--ext);border:1px solid var(--ext);border-radius:4px;padding:0 4px;margin-left:4px}
