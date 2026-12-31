@@ -51,7 +51,8 @@ export function startServer(
   const app = createApp(manager, o);
   const port = o.port ?? 8080;
   return new Promise((resolve, reject) => {
-    const server = createAdaptorServer({ fetch: app.fetch, hostname });
+    // The global Response stays the runtime's own: the document model's downloader checks what fetch returned against it.
+    const server = createAdaptorServer({ fetch: app.fetch, hostname, overrideGlobalObjects: false });
     // Listening for 'error' before listen: a taken port rejects instead of crashing the process. Removed once
     // listening, so a later server error is not silently caught here.
     const failed = (err: Error) => reject(listenError(err, hostname, port));

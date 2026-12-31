@@ -395,6 +395,19 @@ describe("HTTP API", () => {
     expect((await guarded.request("/v1/health")).status).toBe(200);
   });
 
+  it("leaves the runtime's Response alone, so a library that checks what fetch returned still works", async () => {
+    // The document model's downloader does `response instanceof Response`: with a replaced global it can't save the
+    // model, and every job with a document fails inside `aa serve`.
+    const s = await startServer(manager, { port: 0 });
+    try {
+      const res = await fetch(`${s.url}/openapi.json`);
+      await res.arrayBuffer();
+      expect(res).toBeInstanceOf(Response);
+    } finally {
+      await s.close();
+    }
+  });
+
   it("security review: health details need the token, 500s are generic, a network bind needs a token", async () => {
     let probed = 0;
     const health = async () => {
