@@ -15,7 +15,7 @@ The product's promise is that every number can be traced, so the site shows numb
 - **It is not:**
   - an AI startup page (no gradients, glow, blobs, 3D, robots or brains). The one exception is the engine machine (§6): the real pipeline as solid, lit models in an axonometric view, shaded only in the page's own greys by one hemisphere and one directional light in token colours, with hairline edges, no shadows and no glow. 3D as decoration stays banned. The other is the hero (§5, site v5, made bold in PR 1b): a visible warm-grey glow behind the statement, the net's graphite nodes and pulsing connectors, and the proof chips (no brand hue: the cobalt of PR 1b was taken out, §12). The calm, ink-only rules below hold everywhere else;
   - a BI dashboard (no chart wall);
-  - a warm "paper" site. Our sibling project pas-agent uses cream and amber; this site is neutral off-white and ink.
+  - a warm "paper" site. Our sibling project pas-agent uses cream and amber; this site is pale green, white and deep green ink, like the app and the report.
 - **Tone:** plain statements that can be checked. "Recomputed by the verifier", never "powered by AI". Caveats sit next to the number they qualify, in the margin when there is one.
 
 ## 2. Principles
@@ -23,12 +23,12 @@ The product's promise is that every number can be traced, so the site shows numb
 1. **Light only.** There is one theme: no dark tokens, no theme control, no `prefers-color-scheme` rules and no stored theme. Starlight's own theme provider and picker are overridden (`components/starlight/ThemeProvider.astro`, `ThemeSelect.astro`).
 2. **Typography leads.** A serif for statements and for reading, a neutral sans for the interface, a mono for every figure and identifier. Hierarchy comes from size and face, not from colour.
 3. **Hairlines over shadows.** Separation comes from 1px rules and two surface tones. Nothing floats, so there is no elevation and there are no cards with shadows: content blocks are cells of a frame.
-4. **One semantic accent, and it means "verified".** Green appears only on things the verifier passed:
+4. **One semantic accent, and it means "verified".** The green check mark appears only on things the verifier passed:
    - the check mark on a recomputed number;
    - V1–V8 pass states;
    - passed eval checks;
    - the "verified" badge.
-   It is never used for links, buttons, decoration or emphasis. There is no brand hue beside it (the cobalt accent of site v5 PR 1b was removed, §12): the hero's glow is a warm grey and its button, net and icons are ink.
+   It is never used for links, buttons, decoration or emphasis. The page's own colours are the app's and the report's (the new look, 2026-12-31): a pale green page, a mint glow in the hero, deep green ink for text, the button, the net and the icons. So "verified" is told by the check mark and the word beside it, never by the hue alone.
 5. **Motion that shows the work, never in the way of it (site v4).** The landing page moves where the movement says something true: the sections below the fold reveal as they scroll in, the pipeline's connector draws from stage to stage, the exhibit's figures count up to their recorded value and then verify, and hovers ease in. The rules (§7):
    - **Nothing animates under the reader's eye.** Whatever is on screen at load renders final and never re-animates; a reveal happens once, as a part first enters from below. The exhibit's replay is the one motion on the first screen that carries content, because it is the demonstration (its walkthrough then follows the reader's own scroll, site v5 PR 2); the hero field's net (§5, site v5) is ambient background behind the statement: its connectors draw in and accent pulses run along them toward the exhibit, slowly, and calmed behind the text the reader is on.
    - **Nothing blocks reading or input.** A reveal is 240ms; a jump (an anchor, the End key, keyboard focus) lands on final content.
@@ -54,32 +54,32 @@ The product's promise is that every number can be traced, so the site shows numb
 
 | Token | Value | Use |
 |---|---|---|
-| `--aa-page` | `#f8f8f6` | Page background (neutral off-white, not cream) |
-| `--aa-grid` | `#ecece8` | Graph-paper lines (decorative only) |
+| `--aa-page` | `#f0f5ee` | Page background (the app's pale green) |
+| `--aa-grid` | `#dfe9de` | Graph-paper lines (decorative only) |
 | `--aa-raised` | `#ffffff` | Exhibits, panels, code |
-| `--aa-surface` | `#f1f2f0` | Sidebars, the status strip, ledger header rows, inline code |
-| `--aa-mark` | `#e8ecef` | Highlighted cited rows, hover washes, text selection (not an accent) |
-| `--aa-glow` | `#d3ccc0` | The hero's glow, a warm grey (site v5): mixed at 34% or less onto the page, strongest where there is no text. Never a surface |
-| `--aa-glow-deep` | `#bdb4a6` | The glow's deeper light, low on the side toward the exhibit, away from text |
-| `--aa-rule` | `#dcdcd6` | Hairlines, frames |
-| `--aa-rule-strong` | `#8b8f94` | Header rules, chip boxes, corner ticks (≥ 2.7:1, decorative) |
-| `--aa-ink` | `#121417` | Primary text, focus ring |
-| `--aa-ink-2` | `#4a4f57` | Secondary text |
-| `--aa-ink-3` | `#5f646c` | Labels, captions |
-| `--aa-verified` | `#0b6b3a` | The accent: verified marks and pass states only |
-| `--aa-verified-wash` | `#e7f2ea` | Background of a verified badge only |
+| `--aa-surface` | `#e4eee2` | Sidebars, the status strip, ledger header rows, inline code |
+| `--aa-mark` | `#d3efd9` | Highlighted cited rows, hover washes, text selection (not an accent) |
+| `--aa-glow` | `#a4e0b1` | The hero's glow, the app's mint: mixed at 34% or less onto the page, strongest where there is no text. Never a surface |
+| `--aa-glow-deep` | `#7fcf92` | The glow's deeper light, low on the side toward the exhibit, away from text |
+| `--aa-rule` | `#cfddd0` | Hairlines, frames |
+| `--aa-rule-strong` | `#7a968a` | Header rules, chip boxes, corner ticks (≥ 2.7:1, decorative) |
+| `--aa-ink` | `#09352e` | Primary text, focus ring |
+| `--aa-ink-2` | `#355a51` | Secondary text |
+| `--aa-ink-3` | `#486860` | Labels, captions |
+| `--aa-verified` | `#0b6b45` | The accent: verified marks and pass states only |
+| `--aa-verified-wash` | `#e1f3e5` | Background of a verified badge only |
 
 Contrast ratios (WCAG relative luminance; axe re-checks them in CI). All text pairs pass AA (4.5:1):
 
-- `ink`: 17.4:1 on page, 18.5:1 on raised.
-- `ink-2`: 7.8:1 on page, 6.9:1 on mark.
-- `ink-3`: 5.6:1 on page, 5.3:1 on surface, 5.0:1 on mark.
-- `verified`: 6.2:1 on page, 6.6:1 on raised, 5.8:1 on its wash.
-- Over the hero field (site v5 PR 1b) the warm-grey glow behind text is light enough to keep AA; it is strongest at the field's edges, where there is no text. Measured on the darkest glow pixel behind each block (`hero.spec.ts`, "hero glow"): the lead (`ink-2`) at least 5.1:1, the headline (`ink`) at least 9:1, at 1440, 1100 and 390. Nothing in `ink-3` sits on the glow. The grid's lines and dots are hairlines and 1px dots under the text, never a fill behind it.
+- `ink`: 12.2:1 on page, 13.5:1 on raised.
+- `ink-2`: 7.0:1 on page, 6.3:1 on mark.
+- `ink-3`: 5.5:1 on page, 5.1:1 on surface, 5.0:1 on mark.
+- `verified`: 5.9:1 on page, 6.6:1 on raised, 5.7:1 on its wash.
+- Over the hero field (site v5 PR 1b) the mint glow behind text is light enough to keep AA; it is strongest at the field's edges, where there is no text. Measured on the darkest glow pixel behind each block (`hero.spec.ts`, "hero glow"): the lead (`ink-2`) at least 5.1:1, the headline (`ink`) at least 9:1, at 1440, 1100 and 390. Nothing in `ink-3` sits on the glow. The grid's lines and dots are hairlines and 1px dots under the text, never a fill behind it.
 
 Rules:
 
-- **No cream, no amber, no gradients.** The only hue is the verified green.
+- **No cream, no amber, no gradients.** The only hue is green, as in the app.
 - **Failure is never a colour.** Dropped claims are struck through and labelled "dropped". A failed check is a struck-through "fail" in ink. Negative contributions are solid ink, positive ones are outlined. Shape and text carry the meaning, so it survives greyscale and colour blindness.
 - **Links are ink with a hairline underline** that turns ink on hover. Their underline and position make them visible, not their colour.
 
@@ -141,7 +141,7 @@ The scale (rem, root 16px; mobile values apply under 640px):
   This is the "working paper" structure, and it replaces cards. Under 720px only the hairlines remain. The paper clips anything outside the screen (`overflow-x: clip`), so the ticks and the graph paper never scroll the page sideways (the graph paper is sized with `vw`, which includes a classic scrollbar's width; the clip hides that excess).
 - **Bands, and the hero's wide row (site v5).** Every numbered section (§1–§4) is a full-width band: the head across the top (label, `h2` on one line at 1440, lead), and the content full width below it, laid out in columns of its own (§2's three proofs, §4's three steps and then the binaries beside the doors). Only the hero is a wide row: from 1100px two columns, the statement on the left and the exhibit on the right. Site v4 made §1, §2 and §4 wide rows too (head left, about 2:3, sticky beside a taller visual); the maintainer's review found the head column a large empty block at every scroll position, sticky or not, so they became bands. **The rule:** at 1920×1080, 1440×900 and 1366×768, no rectangle wider than 40% and taller than 35% of the screen is empty of content inside a section at any scroll position (a browser test measures it). Below 1100px the head is centred above its content, as before.
 - **The hero field (site v5, `HeroField.astro`; bold in PR 1b).** The hero statement stands on its own field instead of the plain graph paper. Same geometry as the graph-paper field below (full-bleed; stacked it spans the screen over the statement, in the wide row it runs from the screen's left edge into the gap before the exhibit, fading out over its last 10rem), reaching up to the header's hairline. Four layers, back to front:
-  - **glow (warm grey, plainly visible):** a bloom (34% of `--aa-glow`) above and behind the headline's start, a deeper light (30% of `--aa-glow-deep`) low on the side toward the exhibit, and a soft wash (18% to 8%) joining them. Behind text it keeps the lead and headline at AA (§3); stacked, the bloom sits at the headline's top left and the deeper light below the statement;
+  - **glow (mint, plainly visible):** a bloom (34% of `--aa-glow`) above and behind the headline's start, a deeper light (30% of `--aa-glow-deep`) low on the side toward the exhibit, and a soft wash (18% to 8%) joining them. Behind text it keeps the lead and headline at AA (§3); stacked, the bloom sits at the headline's top left and the deeper light below the statement;
   - **graph paper:** 24px minor lines in `grid`, every fourth line in `rule` (96px), a 1px `rule-strong` dot on every crossing, anchored to the frame's left edge so the lines meet the frame line, faded out radially from the statement's centre (a CSS mask centred with `cqi`: the statement is an inline-size container);
   - **the net (the one motion):** a canvas of square nodes (the pipeline rail's own node, 4 or 6px, about a quarter filled in `ink-2`, the rest outlined in it) drifting at 6–16px a second, 16 to 64 of them by area, each joined to its two nearest neighbours by an elbowed `ink-2` connector (right angles, like the ledger's rules; the corner is fixed by the pair, so it never snaps). Connectors draw themselves in (900ms, eased out; at start as a sweep toward the exhibit), and ink pulses with a short tail and a small halo run along them toward the exhibit (rightward in the wide row, downward when stacked), hop on from node to node while there is a connector onward, and open a ring on each node they reach; at most six at once, a new one every 0.45–1.1s. It is masked to 40% right behind the text and full in a ring around it. See §7 for its rules;
   - **grain:** a 160px tile of SVG fractal noise in ink at 22% (an inline data URI, so no request), masked like the paper.

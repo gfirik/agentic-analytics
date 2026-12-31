@@ -48,20 +48,20 @@ const og = `<!doctype html><html><head><meta charset="utf-8"><style>
 @font-face{font-family:"OgSans";src:url(${font("@fontsource/ibm-plex-sans", "ibm-plex-sans-latin-600-normal.woff2")});font-weight:600}
 @font-face{font-family:"OgMono";src:url(${font("@fontsource/ibm-plex-mono", "ibm-plex-mono-latin-500-normal.woff2")});font-weight:500}
 *{box-sizing:border-box;margin:0}
-body{width:1200px;height:630px;background:#f8f8f6;color:#121417;font-family:"OgSans";padding:72px 88px;display:flex;flex-direction:column;justify-content:space-between}
+body{width:1200px;height:630px;background:#f0f5ee;color:#09352e;font-family:"OgSans";padding:72px 88px;display:flex;flex-direction:column;justify-content:space-between}
 .top{display:flex;align-items:center;font-weight:600;font-size:28px;letter-spacing:-.01em}
 h1{font-family:"OgSerif";font-weight:450;font-size:84px;line-height:1.02;letter-spacing:-.02em;max-width:900px}
 .ledger span{white-space:nowrap}
-.ledger{border-top:2px solid #8b8f94;border-bottom:1px solid #dcdcd6;display:flex;align-items:center;gap:28px;padding:20px 0;font-size:26px;color:#4a4f57}
-.fig{font-family:"OgMono";font-weight:500;color:#121417;font-size:34px}
-.chip{display:inline-flex;align-items:center;gap:6px;font-family:"OgMono";font-weight:500;font-size:22px;border:1.5px solid #8b8f94;border-radius:3px;padding:4px 9px;color:#4a4f57}
+.ledger{border-top:2px solid #7a968a;border-bottom:1px solid #cfddd0;display:flex;align-items:center;gap:28px;padding:20px 0;font-size:26px;color:#355a51}
+.fig{font-family:"OgMono";font-weight:500;color:#09352e;font-size:34px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-family:"OgMono";font-weight:500;font-size:22px;border:1.5px solid #7a968a;border-radius:3px;padding:4px 9px;color:#355a51}
 .chip svg{width:20px;height:20px}
-.foot{display:flex;justify-content:space-between;font-family:"OgMono";font-weight:500;font-size:20px;letter-spacing:.08em;text-transform:uppercase;color:#5f646c}
+.foot{display:flex;justify-content:space-between;font-family:"OgMono";font-weight:500;font-size:20px;letter-spacing:.08em;text-transform:uppercase;color:#486860}
 </style></head><body>
 <div class="top"><span>agentic-analytics</span></div>
 <h1>An AI analyst you can audit.</h1>
 <div>
-<div class="ledger"><span>${esc(run.change.metric)} ${esc(run.change.fromPeriod)} → ${esc(run.change.period)}</span><span class="fig">${esc(run.change.pct.text)}</span><span class="chip"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="#0b6b3a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(run.change.pct.id)}</span><span>${run.verification.numbers_checked} recomputed · ${run.verification.numbers_mismatched} mismatched</span></div>
+<div class="ledger"><span>${esc(run.change.metric)} ${esc(run.change.fromPeriod)} → ${esc(run.change.period)}</span><span class="fig">${esc(run.change.pct.text)}</span><span class="chip"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="#0b6b45" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(run.change.pct.id)}</span><span>${run.verification.numbers_checked} recomputed · ${run.verification.numbers_mismatched} mismatched</span></div>
 </div>
 <div class="foot"><span>SQL-computed · verified · cited</span><span>Open source · self-hosted</span></div>
 </body></html>`;

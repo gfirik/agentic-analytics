@@ -4,7 +4,7 @@ Why it exists: the engine has to know what a column means before it can choose t
 
 Rules that hold throughout:
 
-- **Code proposes, the model may only break a tie.** Every role candidate comes from a deterministic score (§2). A model may choose between the top candidates when their scores are close (§2.4). It may never propose a role the code didn't, and with no model, or with `--yes`, the top score wins.
+- **Code proposes, the model may only break a tie.** Every role candidate comes from a deterministic score (§2). A model may choose between the top candidates when their scores are close (§2.4). It may never propose a role the code didn't, and with no model, or with `--yes`, the top score wins. The one exception is a column whose header says nothing (§2.6): there a model may suggest, code checks, and a person is asked.
 - **Roles never produce numbers.** A role changes which metrics are drafted and which analyses run. Every number still comes from SQL or a function in `packages/analysis`, with a `computation` record and provenance (AGENTS.md §2). The cross-column identity rates that support a role are themselves SQL facts (§2.2).
 - **Graceful absence.** When an analysis needs a role or table kind that is missing, the analysis is not run, and the report lists it under "Analyses not run" with its reason (analysis-library §13). It never guesses.
 
@@ -152,6 +152,16 @@ Roles are stored in the workspace next to the profile (a migration adds them):
 - `profile_table_kinds(table_id, kind, evidence_json)`.
 
 `profile.json` gains each column's proposed role, so metric drafting reads roles, not names.
+
+### 2.6 Columns whose headers say nothing
+
+"F2", "Кому" and "Col B" name no role. Code reads such a column by its values: a date is a date, a number that is the product of two others is the amount, and of those two the one that each product has one value of is the price. It can't tell a customer from a product. When a table with dates has no customer or no product role, and a text column is left whose header matched no word, a job with a model asks it (`packages/agent/src/columns.ts`, `suggestColumns`):
+
+- **What is sent:** each column's number, header, type, share of distinct values, the role code already read, and the shape of three values: digits as 9 for numbers and dates, `text-1 (12 chars, 2 words)` for text. Never a name, an amount, a file name or a note. A header that addresses a model, or holds an email or a phone number, is left out. At most 40 columns.
+- **What comes back:** a column number or null for customer, product, quantity and unit price. Nothing else, so no text of the model's reaches the report.
+- **What code throws away:** a number that is not one of the columns, a column that already has a role from its header, a role that is already read, a column of the wrong type, and a quantity and price whose product is not the amount on 95% of the rows.
+- **How often:** one call a table, at most three tables a job, one retry for an answer that is not valid. A model that fails costs nothing but the suggestion.
+- **What it is worth:** `source: model`, `proposed`, ranked at the lowest score that proposes a role. A customer and a product can't be proved from values and models do swap them, so the job always asks (interfaces §5), and the check page says that the AI guessed.
 
 ## 3. Table kinds
 

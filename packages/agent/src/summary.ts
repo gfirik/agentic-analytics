@@ -79,10 +79,15 @@ export async function writeHeadline(
     readonly onFail?: (code: string) => void | Promise<void>;
     /** A model failure is thrown instead (`lostStep`). */
     readonly strict?: boolean;
+    /** The files hold one period: there was nothing to compare, which is not the same as no change. */
+    readonly onePeriod?: boolean;
   } = {},
 ): Promise<string> {
   const first = findings[0];
-  if (!first) return "No material changes were found in this period.";
+  if (!first)
+    return options.onePeriod
+      ? "These files cover one period, so there is nothing to compare yet. Add an earlier one to see what changed."
+      : "No material changes were found in this period.";
   if (small || !model) return first.title;
   const allowed = new Set(findings.flatMap((f) => f.claims.flatMap((c) => c.facts)));
   const Headline = z.object({

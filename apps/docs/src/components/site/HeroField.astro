@@ -43,9 +43,9 @@
     type Debug = HTMLCanvasElement & { aaFrames?: number; aaLinks?: number; aaPulses?: number; aaDrawn?: number };
     const css = getComputedStyle(document.documentElement);
     // The net is graphite: ink-2 for nodes and connectors, ink for the pulses' heads (no brand hue, DESIGN.md §3).
-    const accent = css.getPropertyValue("--aa-ink-2").trim() || "#4a4f57";
-    const deep = css.getPropertyValue("--aa-ink").trim() || "#121417";
-    const page = css.getPropertyValue("--aa-page").trim() || "#f8f8f6";
+    const accent = css.getPropertyValue("--aa-ink-2").trim() || "#355a51";
+    const deep = css.getPropertyValue("--aa-ink").trim() || "#09352e";
+    const page = css.getPropertyValue("--aa-page").trim() || "#f0f5ee";
     /** A token's hex colour at an alpha, for canvas gradients (which take plain colours). */
     const rgba = (hex: string, a: number) => {
       const n = Number.parseInt(hex.replace("#", ""), 16);

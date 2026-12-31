@@ -57,7 +57,10 @@ Real business sheets hold titles, notes, several tables, blank spacer rows, merg
 5. **Orientation: periods across columns.** A header is a period when it is a date, or names a month or quarter in EN, RU or UZ (Latin or Cyrillic, short or long), or is written `2026-01` or `01.2026`. One list serves headers and date values. `avg` is August only beside other Uzbek month names. Quarter columns are left out when there are three or more month columns. The year comes from the header, a year row above it, or a single year in the titles or sheet name when the months only rise (not the year of the day the file was printed or exported). A repeated period stops the pivot (`repeated_period`).
    - The long table keeps every text column left of the first period as a label column. Any other column is left out with a visible issue (`column_left_out`).
    - **Nested rows** (a parent followed by its children, as 1C writes them) are split into two label columns only when every parent equals the sum of the rows after it in every period, every row is covered and there are two or more groups. Parents are then total rows. If only some rows add up like that, or every row is followed by one with the same figures (parents with one child each), the table is kept as it is with `possible_subtotals`.
-6. **Store.** Each region becomes a `sources` row with its A1 range, plus a DuckDB table `t_<id>` holding the normalized columns and `_row`, the original sheet row number.
+6. **Grouped reports.** Accounting programs (1C first of all) write the customer, the document and the product under each other in one column, and every group row repeats the sum of its rows. `nested.ts` turns them into one row per lowest line with a column for each group. The levels come from the sheet's own outline, else from the figures alone, else from heading rows (a name alone on its row, more than once), and are used only when they prove themselves: every group equals the sum of its rows in every column that adds up. Groups that can't be told apart keep the table as it is with `possible_subtotals`, and nothing is read as money from it.
+   - A text column in which every cell joins the same number of names (`Notebook; Main warehouse`, or a line each) becomes a column a name.
+   - A report without dates whose title or sheet name states one month gets that month as its date column (`Month (from the title)`). A report for a longer time says that it has no dates and asks for one file for each month.
+7. **Store.** Each region becomes a `sources` row with its A1 range, plus a DuckDB table `t_<id>` holding the normalized columns and `_row`, the original sheet row number.
 
 **Acceptance:** the fixtures in `fixtures/xlsx/` (merged headers, two tables per sheet, transposed months, totals, notes above the table, hidden sheets) all parse to the expected tables in `fixtures/xlsx/expected/*.json`.
 
@@ -146,13 +149,25 @@ Twelve monthly exports are one table cut in twelve. A plan next to the actuals, 
 | `different_kind` | the table kinds agree (`sales_lines`, `period_summary` and `other` count as one) |
 | `different_types`, `currency` | each column has one type family and one currency, empty columns aside |
 | `date_order` | no two files' dates are read in different orders |
-| `same_period` | no month is in two files |
+| `same_period` | no month is in two files, unless the days they share are settled below |
+| `versions` | no two files tell different sales for the same days |
 | `scale` | the median amounts are less than 50 times apart |
 | `running_totals` | the header does not say so, and the files are not one figure per customer that hardly ever falls from file to file within a year |
 
 - **Added:** a view `t_u1` over the files' tables (`table_unions`, migration 9), profiled as one table in their place. Its rows keep `_member`, so every number still cites the file it came from. The report names the files in an assumption.
 - **Asked:** the tables go to `held`. When the report would have been built on one of them, nothing is measured: `summary.no_numbers` is `files_not_added` and an open question names the files and the reason. One file is never measured as if it were all of them.
+- **The same days in two files** (`overlaps.ts`). The rows decide:
+  - the same sales (a copy, or two exports that overlap) are counted once, and the report says so;
+  - mostly the same sales, with some that differ, are two versions of one file: a person is asked which is right (`versions`), and only that one is read for those days;
+  - little in common (two branches) is `same_period`, as before.
 - **The person's answer** (`JobOptions.sameColumns`, HTTP and MCP `same_columns`, CLI `--same-columns`): `add` reads them as one table (unless a column has no common type), `separate` measures one and the report says which.
+
+## 7b. Small differences between the files
+
+Settled in `align.ts` before anything is loaded, only where the values prove it, and always said in the report:
+
+- **A renamed column.** One header that differs between files ("Amount" in one month, "Total" in the next) is read as the same column when it stands in the same place and holds the same kind of values. Never when either header names something else: a plan, a return, a discount, a tax, a cost, a profit, a debt, what was paid or is due.
+- **One customer in several spellings** ("LOTUS LLC", "Lotus") counts as one when only case, spaces, quotes or the legal form differ, but not across two different legal forms. The cell's own text is kept (`cell_written`, migration 10), so evidence shows what the file says.
 
 ## 8. Outputs of this stage
 

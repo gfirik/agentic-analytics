@@ -216,8 +216,8 @@ table.aa-ledger {
   background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.1), transparent 60%);
   color: var(--aa-raised);
   box-shadow:
-    0 1px 2px rgb(18 20 23 / 0.12),
-    0 6px 16px -6px rgb(18 20 23 / 0.35);
+    0 1px 2px rgb(9 53 46 / 0.12),
+    0 6px 16px -6px rgb(9 53 46 / 0.35);
 }
 .aa-button-primary:hover {
   background-color: var(--aa-ink-2);

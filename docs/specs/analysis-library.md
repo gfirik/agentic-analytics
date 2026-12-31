@@ -438,6 +438,16 @@ Working for the refund rate:
 - **Labels.** `scorecard.<metric>.<vs_base|vs_base_pct|yoy|yoy_pct|band|mean>_<p>` with the metric's own id; the value is the measured fact (`revenue_2026-06`), and a trailing-mean base is `scorecard <metric> <p>:base`.
 - On coffee-roaster-v1 the engine's scorecard gives the table above exactly (`packages/analysis/test/scorecard.test.ts`).
 
+## 12a. Overview
+
+For the revenue metric (else the first money metric), over the job's own periods (`packages/analysis/src/overview.ts`, facts `overview.*`):
+
+- **Total:** the metric over every period.
+- **Movers:** for the customer and the product dimension, the members whose value moved the most between the last period and the one before it. With a single period, the members that brought the most.
+- **To call:** customers who bought nothing for longer than ever before (the `gone_quiet` rule), then those under half of their usual amount.
+- **Files:** with several files in one table, the metric over each file's counted rows. The files' totals add up to the total. Example: files of 100 and 250, with a day of 30 that is in both, read once from the first: 100 + 220 = 320.
+- **Gaps:** periods between the first and the last without a row. They are named, not filled with zero.
+
 ## 13. Analyses not run
 
 This is a deterministic list built from each pack's requirements (§8–§12). It costs no model call. Each entry has:

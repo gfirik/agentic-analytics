@@ -233,6 +233,19 @@ ScorecardRow.series?: FactSeries                            // the row's metric
 
 `checkReportIntegrity` resolves every fact id in them. A period without a value has no point, so a chart may have gaps. A table excerpt's column built from several sheet columns (months across the sheet) has no `letter`.
 
+## 5d. Overview (additive)
+
+The first screen of a sales report (`overview`, analysis-library §12a): the total, the last period against the one before, who and what moved it, whom to call, and what was counted. Every number is a fact id.
+
+```ts
+Overview.total?: string                 // the metric over every period of the report
+Overview.base?: string                  // absent with one period: `by` then lists the largest, without `before` and `change`
+Overview.gaps?: string[]                // periods between the first and the last with no sale in the files
+Overview.files?: { source_id, total, first?, last? }[]   // what each file adds to the total, when there are several
+```
+
+`checkReportIntegrity` resolves every id, and holds a file's `source_id` to a source of the report.
+
 ## 6. HTML report requirements
 
 - **One self-contained file.** Inline CSS and JS, no external requests, works offline. Its content security policy allows only its own script, by hash, and loads nothing.
@@ -253,7 +266,8 @@ ScorecardRow.series?: FactSeries                            // the row's metric
   - table citations render the cited rows with the cells highlighted, and say so when the excerpt holds only some of them;
   - document citations show the quoted span with page;
   - web citations show title, URL and fetch date with an **External** badge.
-- **Accessibility and print:** light and dark theme, keyboard navigation, WCAG AA contrast (4.5:1 for text on a segment, 3:1 for chart marks), print-friendly CSS. Print opens every closed part and unclips the numbers tables; only metric SQL stays closed. Closing the number panel returns the focus to what opened it.
+- **What was counted:** with several files, a table names each with its months and its total, and a sentence names the months that no file has.
+- **Accessibility and print:** one light theme, keyboard navigation, WCAG AA contrast (4.5:1 for text on a segment, 3:1 for chart marks), print-friendly CSS. Print opens every closed part and unclips the numbers tables; only metric SQL stays closed. Closing the number panel returns the focus to what opened it.
 - **Visual reference:** the input-output section of `docs/assets/blueprint.html`.
 
 ## 7. Fixtures

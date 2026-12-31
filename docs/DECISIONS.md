@@ -123,3 +123,17 @@ The landing page's engine machine (apps/docs/DESIGN.md §6, the plan in `docs/pl
 - The docs `assets` script also uses it at build time, in Playwright's Chromium, to render the machine's still images from the same scene.
 
 Nothing in the engine uses it, and no paid service is involved. Hand-written WebGL was the alternative: smaller, but the scene, the orbit controls and the picking would be ours to maintain.
+
+## D19. A model may suggest a column's role, in one narrow case (2026-12-31)
+
+Until now a model could only break a tie between roles the code proposed (semantics §2.4). Files with headers that say nothing left the owner to pick the customer and product by hand. A model may now suggest them (semantics §2.6), under limits that keep the rule "numbers only from code":
+
+- it sees headers and value shapes, never values, and answers with column numbers only;
+- the amount and the date stay with code;
+- the suggestion is checked where the figures can check it, and a person is always asked.
+
+Measured on twelve made-up files in real layouts: two needed it and both were read right, at about 700 tokens in and 300 to 400 out per file.
+
+## D20. Onest for the app and the report (2026-12-31)
+
+The app and the report use one typeface, **Onest** (SIL Open Font License 1.1), embedded in the page and the report file, so neither asks a font server for it. It covers Latin, Cyrillic and Uzbek letters. There is one light theme and no switch.

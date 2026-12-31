@@ -256,22 +256,42 @@ describe("how a run ends, and resuming", () => {
     expect(lines[0]).toMatch(/^job cli-end is already finished/);
   });
 
-  it("files that may not add up are asked about before anything else, and the answer is used", async () => {
-    const csv = ["date,customer,amount", ...["01", "02", "03", "04"].map((m, i) => `2026-${m}-05,City Mart,${100 + i}`)].join("\n");
-    const twice = ["sales.csv", "sales-old.csv"].map((name, i) => ({
-      name,
-      bytes: new TextEncoder().encode(i ? csv.replace(",103", ",104") : csv),
-    }));
+  const months = (customer: string, from: number) =>
+    ["date,customer,amount", ...["01", "02", "03", "04"].map((m, i) => `2026-${m}-25,${customer},${from + i}`)].join("\n");
+  const askedAbout = async (jobId: string, second: string, answer: Partial<typeof review>) => {
     const lines: string[] = [];
-    let asked = 0;
+    const two = [months("City Mart", 100), second].map((text, i) => ({
+      name: `sales-${i + 1}.csv`,
+      bytes: new TextEncoder().encode(text),
+    }));
     const r = await analyzeCommand(
-      { files: twice, options: { ...options, numbersOnly: true }, out: join(tmp, "out-files"), jobId: "cli-files" },
-      { manager: ending, print: (l) => lines.push(l), review: { ...review, files: async () => (asked++, "add" as const) } },
+      { files: two, options: { ...options, numbersOnly: true }, out: join(tmp, `out-${jobId}`), jobId },
+      { manager: ending, print: (l) => lines.push(l), review: { ...review, ...answer } },
     );
-    expect(asked).toBe(1);
-    expect(lines).toContain("  sales.csv: 4 rows, 2026-01-05 to 2026-04-05, total 406");
     expect(r.code).toBe(0);
-    expect((await ending.report("cli-files")).facts.find((f) => f.label === "revenue_2026-01")?.value).toBe(200);
+    expect(lines).toContain("  sales-1.csv: 4 rows, 2026-01-25 to 2026-04-25, total 406");
+    const { facts } = await ending.report(jobId);
+    return (month: string) => facts.find((f) => f.label === `revenue_${month}`)?.value;
+  };
+
+  it("files that may not add up are asked about before anything else, and the answer is used", async () => {
+    let asked = 0;
+    const revenue = await askedAbout("cli-files", months("Hill Store", 500), { files: async () => (asked++, "add" as const) });
+    expect(asked).toBe(1);
+    expect(revenue("2026-01")).toBe(600);
+  }, 60_000);
+
+  it("of two versions of one file, the one the person picks is counted, once", async () => {
+    let names: readonly string[] = [];
+    const corrected = months("City Mart", 100).replace(",103", ",104");
+    const revenue = await askedAbout("cli-versions", corrected, {
+      version: async (files: readonly string[]) => {
+        names = files;
+        return 1;
+      },
+    });
+    expect(names).toEqual(["sales-1.csv", "sales-2.csv"]);
+    expect([revenue("2026-01"), revenue("2026-04")]).toEqual([100, 104]);
   }, 60_000);
 
   it("a job waiting for review is continued from the command line", async () => {

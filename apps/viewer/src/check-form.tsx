@@ -3,7 +3,7 @@
 // with the same columns that may not add up are asked about first, on their own.
 import type { CheckChoice, CheckView, ConfirmView } from "@agentic-analytics/schema";
 import { type SameColumnsChoice, WHY_NOT_ADDED } from "@agentic-analytics/schema/stages";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type Api, errorText } from "./api.ts";
 
 const COMMON = ["UZS", "USD", "EUR", "RUB", "KZT", "KGS", "TJS", "TRY", "GBP", "CNY"];
@@ -134,21 +134,39 @@ export function CheckForm({
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  const load = useCallback(async () => setData(await api.metrics(jobId)), [api, jobId]);
+  /** As last read: an answer sent after another one must not carry what the page showed before it. */
+  const latest = useRef<ConfirmView>(undefined);
+  const load = useCallback(async () => {
+    latest.current = await api.metrics(jobId);
+    setData(latest.current);
+  }, [api, jobId]);
   useEffect(() => {
     load().catch((err: unknown) => setError(errorText(err)));
   }, [load]);
-  const attempt = async (f: () => Promise<void>, stay = false) => {
-    if (busy) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await f();
-      if (!stay) setBusy(false);
-    } catch (err) {
-      setError(errorText(err));
-      setBusy(false);
-    }
+  const [starting, setStarting] = useState(false);
+  const running = useRef<Promise<boolean>>(Promise.resolve(true));
+  /** Sends an answer; whether it went through. */
+  const attempt = (f: () => Promise<void>, stay = false) => {
+    const once = async () => {
+      setBusy(true);
+      setError(undefined);
+      try {
+        await f();
+        if (!stay) setBusy(false);
+        return true;
+      } catch (err) {
+        setError(errorText(err));
+        setBusy(false);
+        return false;
+      }
+    };
+    const answer = once();
+    running.current = answer;
+    // Only who waited for this answer hears that it failed; the next click starts afresh.
+    void answer.then((went) => {
+      if (!went && running.current === answer) running.current = Promise.resolve(true);
+    });
+    return answer;
   };
   // JSON is valid YAML, so a body needs no writer here.
   const send: Send = (body) => api.confirm(jobId, JSON.stringify({ version: 1, ...body }));
@@ -218,15 +236,23 @@ export function CheckForm({
       await send({ currency: code });
       await load();
     });
-  const agree = () =>
-    attempt(async () => {
-      // Only what was asked is confirmed. The other columns' roles stay the engine's assumptions, and the report says so.
-      const shown = [check.date, check.amount, check.customer, check.product].flatMap((c) => (c ? [c.column] : []));
-      const kept = data.roles.filter((r) => r.table === table && shown.includes(r.column));
-      const block = kept.length ? `roles: ${JSON.stringify(kept.map(({ column, role }) => ({ table, column, role })))}\n` : "";
-      await api.confirm(jobId, `${data.metrics_yaml.trimEnd()}\n${block}`);
-      onConfirmed();
-    }, true);
+  const agree = async () => {
+    setStarting(true);
+    // A click right after a choice in a list lands while that choice is still being sent: it waits instead of being lost.
+    const went =
+      (await running.current) &&
+      (await attempt(async () => {
+        const now = latest.current ?? data;
+        const asked = now.check;
+        // Only what was asked is confirmed. The other columns' roles stay the engine's assumptions, and the report says so.
+        const shown = [asked?.date, asked?.amount, asked?.customer, asked?.product].flatMap((c) => (c ? [c.column] : []));
+        const kept = now.roles.filter((r) => r.table === table && shown.includes(r.column));
+        const block = kept.length ? `roles: ${JSON.stringify(kept.map(({ column, role }) => ({ table, column, role })))}\n` : "";
+        await api.confirm(jobId, `${now.metrics_yaml.trimEnd()}\n${block}`);
+        onConfirmed();
+      }, true));
+    if (!went) setStarting(false);
+  };
   const money = check.amount !== undefined || check.price_times_quantity;
   return (
     <section className="check-form" aria-busy={busy}>
@@ -319,8 +345,8 @@ export function CheckForm({
           Nothing can be calculated from these answers yet. Choose the money column, or go on to a report that says why.
         </p>
       )}
-      <button type="button" onClick={agree} disabled={busy}>
-        {busy ? "Working…" : "Looks right, make my report"}
+      <button type="button" onClick={agree} disabled={starting}>
+        {starting ? "Working…" : "Looks right, make my report"}
       </button>
       {failed}
       <details onToggle={(e) => setOpen(e.currentTarget.open)}>

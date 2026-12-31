@@ -327,6 +327,11 @@ describe("wording", () => {
 
   it("says what a fact is in plain words, and leaves an unknown label readable", () => {
     const name = (label: string) => plainLabel({ label }, (id) => ({ revenue: "Revenue", aov: "AOV" })[id] ?? id);
+    expect(name("I4 new_lost.v1 revenue 2026-12:new_value")).toBe("Bought in Dec 2026 by those who bought nothing the period before");
+    expect(name("I1 gone_quiet.v1 revenue|customer=Orzu Savdo 2026-11:quiet_total")).toBe("Bought since Nov 2026");
+    expect(name("pareto.a_share.customer_ttm")).toBe("Share of sales from the customers that bring most of the sales, last twelve months");
+    expect(name("top3_share.product_ttm")).toBe("Share of sales from the 3 largest products, last twelve months");
+    expect(name("rank1_value.customer_ttm")).toBe("Sales from customer number 1, last twelve months");
     expect(name("revenue_2026-04")).toBe("Revenue, Apr 2026");
     expect(name("revenue[customer=A, B]_2026-04")).toBe("Revenue for A, B, Apr 2026");
     expect(name("I5 trend_break.v1 revenue 2026-04:change_pct")).toBe("Change in revenue, Apr 2026");

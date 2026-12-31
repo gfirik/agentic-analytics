@@ -22,6 +22,15 @@ const CELL: Readonly<Record<string, string>> = {
   band: "Usual movement of",
 };
 
+/** Parts of the "who and what your sales rest on" section: `pareto.a_value.customer_ttm`, `top3_share.product_ttm`. */
+const SHARE_OF: Readonly<Record<string, string>> = {
+  "pareto.a": "that bring most of the sales",
+  "pareto.b": "in the middle",
+  "pareto.c": "that bring the least",
+};
+const last = (window: string) =>
+  window === "ttm" ? "last twelve months" : window === "ttm_prev" ? "the twelve months before" : formatPeriodLabel(window);
+
 const PARAM: Readonly<Record<string, string>> = { low: "low case", high: "high case", cost: "cost assumed" };
 
 /** `metric` names a metric id the way the report does ("Refund rate"). */
@@ -48,6 +57,28 @@ export function plainLabel(f: Pick<Fact, "label">, metric: (id: string) => strin
   }
   m = new RegExp(`^I\\d+ \\S+ ([a-z][a-z0-9_]*)(?:\\|[^=]+=(.*))? (${PERIOD}):([a-z_]+)$`).exec(l);
   if (m && CALC[m[4] ?? ""]) return `${CALC[m[4] ?? ""]} ${low(m[1] ?? "")}${m[2] ? ` for ${m[2]}` : ""}, ${formatPeriodLabel(m[3] ?? "")}`;
+  m = new RegExp(`^I\\d+ (?:new_lost|gone_quiet)\\.v1 \\S.* (${PERIOD}):(new_value|lost_value|quiet_total)$`).exec(l);
+  if (m) {
+    const when = formatPeriodLabel(m[1] ?? "");
+    if (m[2] === "new_value") return `Bought in ${when} by those who bought nothing the period before`;
+    if (m[2] === "lost_value") return `Bought the period before by those who bought nothing in ${when}`;
+    return `Bought since ${when}`;
+  }
+  m = /^(pareto\.[abc])_(count|value|share)\.([a-z_]+?)_(ttm(?:_prev)?)$/.exec(l);
+  if (m) {
+    const what = { count: "How many", value: "Sales from the", share: "Share of sales from the" }[m[2] ?? ""];
+    return `${what} ${words(m[3] ?? "")}s ${SHARE_OF[m[1] ?? ""]}, ${last(m[4] ?? "")}`;
+  }
+  m = /^pareto\.members\.([a-z_]+?)_(ttm(?:_prev)?)$/.exec(l);
+  if (m) return `How many ${words(m[1] ?? "")}s, ${last(m[2] ?? "")}`;
+  m = /^(top|rank)(\d+)_(share|value)\.([a-z_]+?)_(ttm(?:_prev)?)$/.exec(l);
+  if (m) {
+    const [, kind, n = "", part, of = "", window = ""] = m;
+    const who = kind === "top" ? `the ${n === "1" ? `largest ${words(of)}` : `${n} largest ${words(of)}s`}` : `${words(of)} number ${n}`;
+    return `${part === "share" ? "Share of sales from" : "Sales from"} ${who}, ${last(window)}`;
+  }
+  m = new RegExp(`^hhi\\.([a-z_]+?)_(ttm|ttm_prev|${PERIOD})$`).exec(l);
+  if (m) return `How much sales rest on a few ${words(m[1] ?? "")}s (0 to 1), ${last(m[2] ?? "")}`;
   m = /^scenario [^:]+:[^:]+:param_([a-z]+)$/.exec(l);
   if (m && PARAM[m[1] ?? ""]) return PARAM[m[1] ?? ""] ?? words(l);
   m = new RegExp(`^([a-z][a-z0-9_]*)_(${PERIOD})$`).exec(l);

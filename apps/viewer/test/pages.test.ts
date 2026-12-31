@@ -276,6 +276,25 @@ describe("CheckForm: three plain questions", () => {
     expect(onConfirmed).not.toHaveBeenCalled();
   });
 
+  it("agreeing while a choice is still being sent waits for it, and confirms what came back", async () => {
+    let sent: (() => void) | undefined;
+    const posted: string[] = [];
+    const paid = plain({ amount: { column: "paid", label: "Paid", total: 99, examples: [] } });
+    const { page, onConfirmed } = await open(plain(), {
+      metrics: async () => (posted.length ? { ...paid, metrics_yaml: "metrics: [paid]" } : plain()),
+      confirm: (_id, body) => {
+        posted.push(body);
+        return posted.length > 1 ? Promise.resolve() : new Promise<void>((r) => (sent = r));
+      },
+    });
+    await choose(page, "The money column", "paid");
+    await press(page, "Looks right, make my report");
+    expect(posted).toHaveLength(1);
+    await act(async () => sent?.());
+    await vi.waitFor(() => expect(onConfirmed).toHaveBeenCalledOnce());
+    expect(posted[1]).toContain("metrics: [paid]");
+  });
+
   it("the currency is asked only when the file doesn't say it", async () => {
     const { page, posted } = await open(plain());
     await choose(page, "Currency", "UZS");

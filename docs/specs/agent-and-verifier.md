@@ -73,6 +73,8 @@ For each top finding, the planner:
 3. checks each one with tools: drill-down, decomposition, document search, web;
 4. assigns each explanation a causal grade.
 
+**Nothing to read, nothing to ask.** Without a document or email and with the web lane off, no tool could find a reason that the decomposition doesn't already give. Then steps 3 and the write-up are skipped (`nothingToRead`): code writes the observed claims, and the report says that there was no document to look for reasons in. On twelve monthly files this takes away about 96% of the input tokens. The model's own list of rejected explanations is never shown, since nothing checks it.
+
 **Causal grades** (enforced by the verifier):
 
 | Grade | When |

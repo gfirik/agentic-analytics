@@ -7,6 +7,26 @@
   <img alt="Business files flow into three lanes (tables via SQL, documents via retrieval, a sanitized web lane), then to an analyst, then to a verifier that recomputes every number and checks every citation, then to a cited report." src="docs/assets/readme/hero-light.svg" width="100%">
 </picture>
 
+## Download and open it
+
+One file, nothing else to install, no account. It runs on your computer and opens a page in your browser, where you drop your sales files.
+
+| Your computer | Download | Open it |
+|---|---|---|
+| Windows | [aa-windows-x64.exe](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-windows-x64.exe) | Double-click it. If Windows says it protected your PC, press **More info**, then **Run anyway**. |
+| Mac (Apple chip) | [aa-macos-arm64](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-macos-arm64) | In Terminal, once: `cd ~/Downloads && chmod +x aa-macos-arm64 && xattr -d com.apple.quarantine aa-macos-arm64`. Then double-click it. |
+| Linux | [aa-linux-x64](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-linux-x64) or [aa-linux-arm64](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-linux-arm64) | In a terminal: `chmod +x aa-linux-x64 && ./aa-linux-x64`. |
+
+The warnings come up because the file isn't signed yet. `SHA256SUMS` beside each [release](https://github.com/gfirik/agentic-analytics/releases) lets you check that you got the same file.
+
+1. **Drop your sales files on the page**: Excel, CSV or a sales report from 1C, one file or one for each month.
+2. **Answer up to three questions**, only when something isn't clear: which column is the money, in which currency, and who bought what.
+3. **Read the report**: what you sold, what changed since last month, who and what moved it, and which customers to call. Click any number to see the rows it came from.
+
+No AI model is needed for this. With one connected, free or on your own computer, it also reads your PDF, Word and email files to find reasons and gives advice: see [running it free](https://gfirik.github.io/agentic-analytics/models/running-free/).
+
+## What it does
+
 Give it a business's tidy tables (CSV or Excel), with PDFs, Word documents and emails as supporting evidence. It returns a report on what changed, why it changed, where the data is wrong, and what to do next.
 
 - **Every number** is computed by SQL in DuckDB and recomputed by a verifier before the report ships. The model never does arithmetic.
@@ -28,7 +48,20 @@ It runs **fully locally, at $0**: models through Ollama (or a free endpoint such
 
 <sub>Scripted, deterministic run (`AA_DEMO_MODEL=scripted`, no LLM), recorded from `examples/coffee-roaster` by `scripts/readme-assets/demo.sh`.</sub>
 
-## Quickstart
+## What files work
+
+- **Numbers come from tables:** CSV, TSV or Excel with one row for each sale or each period, a date and an amount. Months across the columns work, and so do the sales reports 1C saves: gross profit, sales with documents, the universal report. A header the engine doesn't know is asked about.
+- **Documents are evidence:** text PDFs, Word, email, TXT and Markdown are searched and quoted, never read as numbers.
+- **Not read yet in v0.1:** years as columns and portal exports with code and name columns, counts-only tables with no money column, gzip or zip archives, files over the size limit, portal PDFs that hold no statements, HTML filings and JSON data dumps, and scanned PDFs without the Docling container.
+- **Recommendations are suggestions.** In v0.1 the numbers and citations are reliable, but the recommendations are weak: treat them as suggestions. In the real-data backtest, 1 of the 5 recommendations that came out was partly borne out the next year and 4 were wrong ([data/backtests/REPORT.md](data/backtests/REPORT.md)).
+- **A report without dates** can't show what changed: export one file for each month, or the list of sales.
+- **When nothing can be read,** the report says "No numbers could be read from these files" with the reason, and `aa analyze` exits with code 2.
+
+Details and the header words: [Which files work in v0.1](https://gfirik.github.io/agentic-analytics/start/which-files/).
+
+## From code
+
+For developers, and for Docker. You need [Bun](https://bun.sh) and Node 22.
 
 ```bash
 git clone https://github.com/gfirik/agentic-analytics && cd agentic-analytics
@@ -48,21 +81,10 @@ bun run aa analyze examples/coffee-roaster --yes --currency USD --today 2026-07-
 
 - `--embedder hash` skips the 1 GB embedding-model download for a first run. Drop it for better document search.
 - `--yes` keeps the drafted metric definitions as assumptions. Without it you review them first.
-- Viewer in a browser: `bun run --filter @agentic-analytics/viewer build` once, then `bun run aa serve` and open `http://127.0.0.1:8080`.
-- Docker: `docker compose up` starts the API, the viewer and MCP on `http://127.0.0.1:8080`.
-- No Node or Bun: each release attaches a standalone `aa` binary (Linux x64/arm64, macOS arm64, Windows x64) with `SHA256SUMS`. Open it with no command and the page opens in your browser. It indexes documents with the offline hash embedder (lexical); use Docker or the Node CLI for semantic document search.
+- The page: `bun run --filter @agentic-analytics/viewer build` once, then `bun run aa serve` and open `http://127.0.0.1:8080`.
+- Docker: `docker compose up` starts the page, the API and MCP on `http://127.0.0.1:8080`.
 
 Full guide: [the docs site](https://gfirik.github.io/agentic-analytics/start/quickstart/).
-
-### What files work
-
-- **Numbers come from tables:** CSV, TSV or Excel, one header row, one row per transaction or per period, with a date column and an amount column named in words the engine knows (`date`, `amount`, `revenue`, `region`, `product`; a header may end in a scale or currency such as `amount_mln_uzs`).
-- **Documents are evidence:** text PDFs, Word, email, TXT and Markdown are searched and quoted, never read as numbers.
-- **Not read yet in v0.1:** most wide layouts (years as columns, portal exports with code and name columns), counts-only tables with no money column, gzip or zip archives, files over the size limit, portal PDFs that hold no statements, HTML filings and JSON data dumps, and scanned PDFs without the Docling container.
-- **Recommendations are suggestions.** In v0.1 the numbers and citations are reliable, but the recommendations are weak: treat them as suggestions. In the real-data backtest, 1 of the 5 recommendations that came out was partly borne out the next year and 4 were wrong ([data/backtests/REPORT.md](data/backtests/REPORT.md)).
-- **When nothing can be read,** the report says "No numbers could be read from these files" with the reason, and `aa analyze` exits with code 2.
-
-Details and the header words: [Which files work in v0.1](https://gfirik.github.io/agentic-analytics/start/which-files/).
 
 ## What it fixes
 

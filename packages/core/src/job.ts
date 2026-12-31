@@ -592,6 +592,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             ? noNumbersHeadline(noNumbers, counts.filesNotRead > 0)
             : await writeHeadline(model, ex.findings, small, {
                 ...(deps.strictModel ? { strict: true } : {}),
+                onePeriod: m.range.from === m.range.to,
                 onFail: async (code) => {
                   await ctx.bus.emit({
                     type: "warning",
