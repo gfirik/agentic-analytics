@@ -173,7 +173,7 @@ export function statusBlock(dir = join(ROOT, "evals/results")): string {
   const smoke = read<ResultFile>("-configured-small-smoke.json");
   const full = read<ResultFile>("-configured-small-full.json");
   const value = (r: ResultFile, m: string) => r.bars.find((b) => b.metric === m)?.value;
-  const lines = ["> **Status: v0.1, early.** What is proven so far:", ">"];
+  const lines = ["> **Status: v0.2, early.** What is proven so far:", ">"];
   if (real) {
     const checks = real.datasets.flatMap((d) => d.checks);
     lines.push(

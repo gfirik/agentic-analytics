@@ -52,7 +52,7 @@ export function sniff(bytes: Uint8Array, name: string): Sniffed {
     return {
       kind: "archive",
       mime: "application/zip",
-      reason: "ZIP archives are not supported in v0.1; upload the files inside it",
+      reason: "ZIP archives are not supported; upload the files inside it",
       cause: "zip",
     };
   }
@@ -63,11 +63,11 @@ export function sniff(bytes: Uint8Array, name: string): Sniffed {
       : known("xls");
   }
   if (startsWith(bytes, [0x1f, 0x8b]))
-    return { kind: "archive", mime: "application/gzip", reason: "gzip archives are not supported in v0.1", cause: "gzip" };
+    return { kind: "archive", mime: "application/gzip", reason: "gzip archives are not supported", cause: "gzip" };
   if (startsWith(bytes, [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]))
-    return { kind: "archive", mime: "application/x-7z-compressed", reason: "7z archives are not supported in v0.1", cause: "seven_zip" };
+    return { kind: "archive", mime: "application/x-7z-compressed", reason: "7z archives are not supported", cause: "seven_zip" };
   if (startsWith(bytes, [0x52, 0x61, 0x72, 0x21]))
-    return { kind: "archive", mime: "application/vnd.rar", reason: "RAR archives are not supported in v0.1", cause: "rar" };
+    return { kind: "archive", mime: "application/vnd.rar", reason: "RAR archives are not supported", cause: "rar" };
 
   const head = bytes.subarray(0, 64 * 1024);
   const text = decodeText(head);

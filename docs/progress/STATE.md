@@ -13,7 +13,7 @@ Since 2026-10-21 (maintainer's standing instruction): work through the whole pla
 
 ## Handoff (2026-12-31)
 
-Ready to install and use (branch `plug-and-play/first-run`, see CHANGELOG "Unreleased", D19 and D20). For the owner of a company that buys and sells: one download that opens in the browser, monthly files read as one table (`docs/specs/ingestion-and-profiling.md` §7a, §7b), the layouts accounting programs export, up to three plain questions or none, a full report without a model, about a tenth of the tokens with one, one light look. The diff went through simplify, architecture, code and security reviews. No milestone is attached to it.
+Ready to install and use (branch `plug-and-play/first-run`, see CHANGELOG v0.2.0, D19 and D20). For the owner of a company that buys and sells: one download that opens in the browser, monthly files read as one table (`docs/specs/ingestion-and-profiling.md` §7a, §7b), the layouts accounting programs export, up to three plain questions or none, a full report without a model, about a tenth of the tokens with one, one light look. The diff went through simplify, architecture, code and security reviews. No milestone is attached to it.
 
 Left for later, decided by the maintainer: a saved company, adding a month to an earlier report, AI settings on the page, backup, an update check, a login.
 

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 (2027-01-01)
+
+Ready to install and use: one download that opens in the browser, monthly files and 1C reports read as they are, and a full report without an AI model.
 
 - **Without an AI model.**
   - `--numbers-only` (`numbers_only` in the API and MCP) makes the report with no model: every number, driver and chart, no explanations, recommendations or documents. The viewer offers it when no model is connected.

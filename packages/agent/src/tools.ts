@@ -139,8 +139,7 @@ export function buildTools(ctx: ToolContext, budget: Budget): ToolSet {
     z.object({ metric_id: z.string(), period: z.string(), dimension: z.string(), filters: z.record(z.string(), z.string()).optional() }),
     budget,
     async ({ metric_id, period, dimension, filters }) => {
-      if (filters && Object.keys(filters).length)
-        return { error: "filters are not supported in v0.1; drill down by one dimension at a time" };
+      if (filters && Object.keys(filters).length) return { error: "filters are not supported; drill down by one dimension at a time" };
       const r = await drillDown(ctx.ws, ctx.defs, ctx.catalog, { metric: metric_id, period, dimension, range: ctx.range });
       const byId = new Map(r.newFacts.map((f) => [f.id, f]));
       return {

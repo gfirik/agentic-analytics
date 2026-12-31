@@ -35,7 +35,7 @@ Give it a business's tidy tables (CSV or Excel), with PDFs, Word documents and e
 It runs **fully locally, at $0**: models through Ollama (or a free endpoint such as Groq), and web search through self-hosted SearXNG. There's no telemetry.
 
 <!-- status:start -->
-> **Status: v0.1, early.** What is proven so far:
+> **Status: v0.2, early.** What is proven so far:
 >
 > - **Real public data:** 18 of 20 checks pass on 4 public datasets, each expected answer set by SQL written separately ([details](#real-public-data)).
 > - **A free real model:** qwen/qwen3.8-27b planner, gpt-oss-120b extractor, gpt-oss-20b judge (Groq free tier) finished 3 of 3 smoke jobs, every number recomputed before shipping, and 100% citation precision ([details](#real-model-runs)).
@@ -52,8 +52,8 @@ It runs **fully locally, at $0**: models through Ollama (or a free endpoint such
 
 - **Numbers come from tables:** CSV, TSV or Excel with one row for each sale or each period, a date and an amount. Months across the columns work, and so do the sales reports 1C saves: gross profit, sales with documents, the universal report. A header the engine doesn't know is asked about.
 - **Documents are evidence:** text PDFs, Word, email, TXT and Markdown are searched and quoted, never read as numbers.
-- **Not read yet in v0.1:** years as columns and portal exports with code and name columns, counts-only tables with no money column, gzip or zip archives, files over the size limit, portal PDFs that hold no statements, HTML filings and JSON data dumps, and scanned PDFs without the Docling container.
-- **Recommendations are suggestions.** In v0.1 the numbers and citations are reliable, but the recommendations are weak: treat them as suggestions. In the real-data backtest, 1 of the 5 recommendations that came out was partly borne out the next year and 4 were wrong ([data/backtests/REPORT.md](data/backtests/REPORT.md)).
+- **Not read yet:** years as columns and portal exports with code and name columns, counts-only tables with no money column, gzip or zip archives, files over the size limit, portal PDFs that hold no statements, HTML filings and JSON data dumps, and scanned PDFs without the Docling container.
+- **Recommendations are suggestions.** The numbers and citations are reliable, but the recommendations are weak: treat them as suggestions. In the real-data backtest, 1 of the 5 recommendations that came out was partly borne out the next year and 4 were wrong ([data/backtests/REPORT.md](data/backtests/REPORT.md)).
 - **A report without dates** can't show what changed: export one file for each month, or the list of sales.
 - **When nothing can be read,** the report says "No numbers could be read from these files" with the reason, and `aa analyze` exits with code 2.
 
