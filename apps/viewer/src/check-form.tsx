@@ -267,6 +267,9 @@ export function CheckForm({
         </li>
         <li>
           <h3>Do these columns say who bought and what?</h3>
+          {check.customer?.suggested || check.product?.suggested ? (
+            <p className="notice">The column names did not say it, so the AI made a guess. Please check it: it can mix up the two.</p>
+          ) : null}
           <div className="who">
             <span>Customer</span>
             <Pick

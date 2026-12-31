@@ -59,6 +59,7 @@ import {
 import { sql, tableName, Workspace } from "@agentic-analytics/store";
 import { persistChecks, VerifyError, verifyReport } from "@agentic-analytics/verify";
 import type { FetchedPage, SearchProvider } from "@agentic-analytics/web";
+import { namedByModel } from "./columns.ts";
 import { EventBus } from "./events.ts";
 import { cleanFileName, MAX_NAME_BYTES } from "./file-name.ts";
 import { CONFIRMED_KEY, currentNotDrafted, currentSemantics, DB, filesRead, type MetricsOutput, meta, setMeta } from "./jobmeta.ts";
@@ -303,7 +304,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               code: "QUARANTINED",
               message: `${t.quarantined.length} table(s) quarantined for text addressed to a model`,
             });
-          return summary;
+          return model ? { ...summary, semantics: await namedByModel(ws, model, summary, new Set(t.quarantined), ctx.log) } : summary;
         },
       },
       {
@@ -349,7 +350,8 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
       },
       {
         stage: "AWAIT_CONFIRM",
-        skip: () => (opts.autoConfirm === false || opts.autoConfirm === "when_plain" ? undefined : "metrics kept as assumptions (auto-confirm)"),
+        skip: () =>
+          opts.autoConfirm === false || opts.autoConfirm === "when_plain" ? undefined : "metrics kept as assumptions (auto-confirm)",
         run: async (ctx) => {
           const confirmed = await meta<MetricDef[]>(ws, CONFIRMED_KEY);
           // No table at all (documents only): no roles and no metrics, so there is nothing to review and a pause would

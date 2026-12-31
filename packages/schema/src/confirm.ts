@@ -25,6 +25,8 @@ export const CheckChoice = z.object({
   label: z.string(),
   total: z.number().optional(),
   examples: z.array(z.string()),
+  /** Named by the AI model, not by the code: it may be wrong, and the page says so. */
+  suggested: z.boolean().optional(),
 });
 export type CheckChoice = z.infer<typeof CheckChoice>;
 

@@ -70,6 +70,7 @@ export async function checkView(
       column: c.name,
       label: c.label,
       ...(t === undefined ? {} : { total: t }),
+      ...(roles.columns.some((r) => r.column === c.name && r.source === "model") ? { suggested: true } : {}),
       examples: c.top_values.flatMap((v) => (screen(v.value) ? [] : [v.value])).slice(0, MAX_EXAMPLES),
     };
   });
