@@ -70,10 +70,19 @@ describe("what a person is shown", () => {
     // 6 rows of 100 dollars; euros in two of the months: 40 + 50 = 90.
     const usd = months.map((m) => `2026-${m}-05,City Mart,Tea,100,USD`);
     const csv = ["date,customer,product,amount,currency", ...usd, "2026-02-06,Hill Store,Tea,40,EUR", "2026-03-06,Hill Store,Tea,50,EUR"];
-    const { dir } = await start({ "sales.csv": csv.join("\n") });
+    const { dir, run } = await start({ "sales.csv": csv.join("\n") });
     const c = await check(dir);
     expect(c).toMatchObject({ currency: "USD", currency_in_file: true, other_currencies: [{ code: "EUR", rows: 2, total: 90 }] });
     expect(c.amount?.total).toBe(600);
+    const ws = await Workspace.open(join(dir, "job.duckdb"));
+    const yaml = (await buildConfirmView(ws)).yaml;
+    ws.close();
+    await confirmJob(dir, yaml);
+    const done = await run();
+    if (done === "waiting") throw new Error("the job did not go on");
+    expect(done.report.data_quality.find((q) => q.kind === "mixed_currency")?.description).toMatch(
+      /Only those in USD are counted; those in EUR are left out, because nothing is converted/,
+    );
   }, 60_000);
 
   it("a currency answered here is the currency of the report", async () => {

@@ -227,6 +227,16 @@ const TOO_FEW_ROWS = "A file has too few rows to read as a table: it needs at le
 /** Added to a future-date issue on the table's period column: those rows never reach a measured period. */
 const LEFT_OUT = "; those rows were left out of the analysis";
 
+/** Which currency is counted and which are left out, by code; a name the file made up is text from the file and is not repeated. */
+function countedIn(issues: readonly { readonly counted: string | null; readonly left_out: string | null }[]): string {
+  const isCode = (c: string) => /^[A-Z]{3}$/.test(c);
+  const counted = [...new Set(issues.flatMap((x) => x.counted ?? []))];
+  const [main] = counted;
+  if (counted.length !== 1 || !main || !isCode(main)) return "";
+  const left = [...new Set(issues.flatMap((x) => (x.left_out ? Object.keys(JSON.parse(x.left_out)) : [])))];
+  return `. Only those in ${main} are counted; those in ${left.length && left.every(isCode) ? namesList(left.sort()) : "other currencies"} are left out, because nothing is converted`;
+}
+
 /** A grouped quality issue cites at most this many rows. */
 const MAX_CITED_ROWS = 20;
 
@@ -241,11 +251,12 @@ async function qualityIssues(ws: Workspace, quarantined: readonly string[]): Pro
     column_name: string | null;
     prefix: string | null;
     left_out: string | null;
+    counted: string | null;
     cause: string | null;
     n: string | null;
     quantity: string | null;
   }>(
-    sql`SELECT i.id, i.kind, i.severity, f.name AS file, i.source_id, i.rows, i.column_name, i.details->>'prefix' AS prefix, i.details->>'left_out' AS left_out, i.details->>'cause' AS cause,
+    sql`SELECT i.id, i.kind, i.severity, f.name AS file, i.source_id, i.rows, i.column_name, i.details->>'prefix' AS prefix, i.details->>'left_out' AS left_out, i.details->>'counted' AS counted, i.details->>'cause' AS cause,
                i.details->>'count' AS n, i.details->>'quantity' AS quantity
         FROM quality_issues i LEFT JOIN files f ON f.id = i.file_id ORDER BY TRY_CAST(substr(i.id, 2) AS INTEGER), i.id`,
   );
@@ -285,7 +296,8 @@ async function qualityIssues(ws: Workspace, quarantined: readonly string[]): Pro
       issues.push({ id: `Q${i + 1}`, kind: r.kind, severity: r.severity, description: fileText, citations: [] });
       continue;
     }
-    const leftOut = r.kind === "future_date" && g.some((x) => x.left_out === "true") ? LEFT_OUT : "";
+    const leftOut =
+      r.kind === "future_date" && g.some((x) => x.left_out === "true") ? LEFT_OUT : r.kind === "mixed_currency" ? countedIn(g) : "";
     const wording = r.kind === "no_tables_found" && r.cause === "too_few_rows" ? TOO_FEW_ROWS : ISSUE_WORDING[r.kind];
     const what = `${wording ?? `Data issue: ${r.kind.replace(/_/g, " ")}`}${leftOut}`;
     const where = [
