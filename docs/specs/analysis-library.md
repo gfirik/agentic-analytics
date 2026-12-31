@@ -178,7 +178,7 @@ Then the lead order (M14a). Small-model mode explains only 3 findings. With a re
 
 A new or lost member counted in another measure (its units) is left out when the objective's own line for that period tells it.
 
-When the objective's total fell in the latest period, a new customer or product (`new_lost.v1`, up) that would open the list goes behind the falls of that period: the owner test of 2026-12-31 opened a month that lost 5.3 million with a new customer who brought 738 thousand.
+When the objective's total fell in the latest period, a new customer or product (`new_lost.v1`, up) that would open the list goes behind the falls of that period: the owner test of 2026-12-31 opened a month that lost 5.3 million with a new customer who brought 738 thousand. A `new_lost.v1` whose every member has its own change of the same metric and period among the findings is left out: "no revenue from X" and "X fell to 0" are one event.
 
 In 2, 3 and 4, a change in another period than the lead's comes before one in the lead's period. A change in the lead's period, in any metric and either direction, is usually the lead event seen through another measure, while a change in another period is another event.
 

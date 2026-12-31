@@ -140,6 +140,29 @@ describe("ranking (spec §6)", () => {
     expect(order(false)[0]).toBe("revenue");
   });
 
+  it("says once that a customer brought nothing, when the customer's own fall to 0 is told", () => {
+    const mk = (template: string, more: object) => ({
+      insight: {
+        template,
+        series: "revenue",
+        metric: "revenue",
+        period: "2026-12",
+        direction: "down",
+        calcs: [],
+        roles: {},
+        ...more,
+      } as unknown as Insight,
+      impactShare: 0.1,
+      score: 0.1,
+    });
+    const fall = mk("period_change.v1", { series: "revenue|customer=Nord", member: { dimension: "customer", value: "Nord" } });
+    const lost = (names: string[]) => mk("new_lost.v1", { details: { dimension: "customer", lost: names, new: [] } });
+    const kinds = (names: string[]) => topForExplain([lost(names), fall], 7, { objective: "revenue" }).map((r) => r.insight.template);
+    expect(kinds(["Nord"])).toEqual(["period_change.v1"]);
+    // A second name is said nowhere else.
+    expect(kinds(["Nord", "West"]).sort()).toEqual(["new_lost.v1", "period_change.v1"]);
+  });
+
   it("gives each metric family one slot before any family gets a second (a channel slice is in its parent's family)", () => {
     const mk = (metric: string, period: string, score: number, member?: string) => ({
       insight: {

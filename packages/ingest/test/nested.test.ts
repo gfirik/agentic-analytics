@@ -32,6 +32,20 @@ describe("one group over all the rows", () => {
   });
 });
 
+describe("rows that equal the ones under them", () => {
+  // 10 = 4 + 6 and 100 = 40 + 60: three such groups of three rows, among rows that never add up (each larger than the last).
+  const groups = [1, 2, 3].flatMap(() => [
+    ["Shop", 10, 100],
+    ["Tea", 4, 40],
+    ["Sugar", 6, 60],
+  ]);
+  const plain = (n: number) => Array.from({ length: n }, (_, i) => ["Tea", 20 + i, 300 + 7 * i]);
+  it("are warned about when the groups hold a tenth of the list, and are chance in a long one", () => {
+    expect(read(rowsOf([...groups, ...plain(80)]))).toMatchObject({ check: { kind: "possible_subtotals" } });
+    expect(read(rowsOf([...groups, ...plain(82)]))).toBeUndefined();
+  });
+});
+
 describe("a file made to keep the server busy", () => {
   it("is read in seconds, whatever its figures and spaces", () => {
     const zigzag = rowsOf(Array.from({ length: 40_000 }, (_, i) => (i % 2 ? ["B", -1, -1] : ["A", 1, 1])));

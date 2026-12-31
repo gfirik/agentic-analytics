@@ -143,7 +143,8 @@ const MAX_STEPS = 2_000_000;
 
 /**
  * Whether rows of a list that stays as it is equal the sum of the rows under them, in two or more columns and more than
- * a few times: groups that could not be told apart, whose amounts would be counted twice.
+ * a few times: groups that could not be told apart, whose amounts would be counted twice. In a long list of small figures
+ * a few rows add up by chance, so the groups must also hold a tenth of the rows.
  */
 function sumsInside(amounts: Amounts): boolean {
   // The first row alone equals all the others: a group whose name nothing else confirms.
@@ -164,18 +165,26 @@ function sumsInside(amounts: Amounts): boolean {
   if (all) return true;
   if ((amounts[0]?.length ?? 0) < 2) return false;
   let found = 0;
+  let held = 0;
+  /** The first row no group found so far holds: rows are not held twice. */
+  let free = 0;
+  const enough = () => found >= 3 && held * 10 >= amounts.length;
   let steps = 0;
   for (const [i, own] of amounts.entries()) {
     if (own.some((v) => v === undefined || v <= 0)) continue;
     const sum = own.map(() => 0);
     for (let k = i + 1; k < amounts.length; k++) {
-      if (++steps > MAX_STEPS) return found >= 3;
+      if (++steps > MAX_STEPS) return enough();
       for (const [j, v] of (amounts[k] ?? []).entries()) sum[j] = (sum[j] ?? 0) + (v ?? 0);
-      if (k > i + 1 && sum.every((s, j) => near(s, own[j] ?? 0, k - i))) found++;
+      if (k > i + 1 && sum.every((s, j) => near(s, own[j] ?? 0, k - i))) {
+        found++;
+        held += Math.max(0, k + 1 - Math.max(i, free));
+        free = Math.max(free, k + 1);
+      }
       if (sum.some((s, j) => s >= (own[j] ?? 0))) break;
     }
   }
-  return found >= 3;
+  return enough();
 }
 
 /** Depths from heading rows: a name alone on its row, with its lines and their figures under it, more than once. */

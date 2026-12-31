@@ -234,7 +234,22 @@ export function topForExplain(ranked: readonly Ranked[], max = 7, o: TopOptions 
   );
   const again = (r: Ranked) =>
     r.insight.template === "new_lost.v1" && r.insight.metric !== o.objective && r.score === 0 && comesAndGoes.has(r.insight.period);
-  const top = [...lead, ...reps.filter((r) => !lead.includes(r) && !again(r))].slice(0, max);
+  const all = [...lead, ...reps.filter((r) => !lead.includes(r) && !again(r))];
+  // "No revenue from X" and "X's revenue fell to 0" are one event: the member's own change says it, with its figures.
+  const hasOwn = (r: Ranked, dimension: unknown, value: unknown) =>
+    all
+      .slice(0, max)
+      .some(
+        ({ insight: x }) =>
+          x.metric === r.insight.metric && x.period === r.insight.period && x.member?.dimension === dimension && x.member?.value === value,
+      );
+  const toldByOwn = (r: Ranked) => {
+    const { details, template } = r.insight;
+    if (template !== "new_lost.v1") return false;
+    const names = [details?.lost, details?.new].flatMap((x) => (Array.isArray(x) ? x : []));
+    return names.length > 0 && names.every((n) => hasOwn(r, details.dimension, n));
+  };
+  const top = all.filter((r) => !toldByOwn(r)).slice(0, max);
   // In a month that fell, "a new customer came" is the least of what happened: it goes behind the falls that are told.
   const [first] = top;
   const lastFall = top.findLastIndex((r) => r.insight.period === first?.insight.period && r.insight.direction === "down" && r.score > 0);
