@@ -123,7 +123,7 @@ describe("files that may not be parts of one whole are never added, and no one o
       "sales-2026-06.csv": [`${HEAD},discount`, ...lines(5).map((l) => `${l},0.5`)].join("\n"),
     });
     nothingMeasured(r);
-    expect(said(r)).toMatch(/columns/i);
+    expect(said(r)).toMatch(/some of them have a column the others do not/);
   }, 60_000);
 
   it("the person's answer settles it: add them", async () => {

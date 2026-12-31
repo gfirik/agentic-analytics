@@ -41,7 +41,7 @@ export function confirmScreenLines(v: ConfirmView): string[] {
 export function filesQuestionLines(check: CheckView): string[] {
   if (!check.may_not_add) return [];
   return [
-    `These files have the same columns, but ${whyNotAdded(check.may_not_add)}:`,
+    `These files look alike, but ${whyNotAdded(check.may_not_add)}:`,
     ...check.files.map((f) => {
       const parts = [
         `${f.rows} rows`,

@@ -196,7 +196,7 @@ export function CheckForm({
     return (
       <section className="check-form">
         <h2>{check.can_add ? "Should these files be added together?" : "These files can't be added together"}</h2>
-        <p>They have the same columns, but {whyNotAdded(check.may_not_add)}.</p>
+        <p>They look alike, but {whyNotAdded(check.may_not_add)}.</p>
         <Files files={check.files} />
         <div className="actions">
           {check.can_add ? (

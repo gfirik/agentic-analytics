@@ -4,7 +4,7 @@ import type { Report } from "@agentic-analytics/schema";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { copiedFiles, LargestFalls } from "../src/overview.tsx";
-import { buildCtx } from "../src/render.tsx";
+import { buildCtx, reportPeriod } from "../src/render.tsx";
 
 const fact = (id: string, value: number) => ({
   id,
@@ -41,6 +41,20 @@ const falls = (titles: string[]) => {
   const findings = titles.map((title) => ({ title })) as unknown as Report["findings"];
   return renderToStaticMarkup(LargestFalls({ overview, findings, ctx: buildCtx(report) })).replace(/<[^>]+>/g, "");
 };
+
+describe("the months at the top", () => {
+  const report = (from: string, series?: { period: string; fact: string }[]) =>
+    ({
+      summary: {},
+      period: { from, to: "2026-12", grain: "month" },
+      overview: { metric_id: "revenue" },
+      scorecard: { rows: [{ metric_id: "revenue", series }] },
+    }) as unknown as Report;
+  it("are those of the sales, not of a price list from years before", () => {
+    expect(reportPeriod(report("2021-09", [{ period: "2026-01", fact: "N1" }]))).toBe("Jan–Dec 2026");
+    expect(reportPeriod(report("2026-02"))).toBe("Feb–Dec 2026");
+  });
+});
 
 describe("the largest falls under What changed", () => {
   it("names the largest customer and product fall that no finding tells", () => {

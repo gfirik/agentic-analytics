@@ -21,7 +21,14 @@ import { STYLES } from "./styles.ts";
 import { fillPlaceholders } from "./text.ts";
 
 /** A report that read no numbers has no period to show, whatever dates profiling saw (report-schema §1). */
-const reportPeriod = (r: Report): string => (r.summary.no_numbers ? "no period" : formatPeriod(r.period.from, r.period.to));
+/** The months the report is about: a price list from years before the first sale does not make it longer. */
+export function reportPeriod(r: Report): string {
+  if (r.summary.no_numbers) return "no period";
+  const series = r.scorecard?.rows.find((x) => x.metric_id === r.overview?.metric_id)?.series ?? [];
+  // A series of the greatest length may have more before it (analysis `BAND_PERIODS`).
+  const first = series.length < 36 ? series[0]?.period : undefined;
+  return formatPeriod(first && first > r.period.from ? first : r.period.from, r.period.to);
+}
 
 function allCitations(r: Report): Citation[] {
   const claims: Claim[] = [...r.summary.bullets, ...r.findings.flatMap((f) => f.claims), ...r.recommendations.flatMap((x) => x.rationale)];
