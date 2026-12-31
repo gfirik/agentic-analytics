@@ -54,7 +54,7 @@ Ready to install and use: one download that opens in the browser, monthly files 
   - Small files that froze the server for seconds to minutes are read quickly: huge merged ranges, blank rows, very long cells, mixed number styles.
   - Only the server's own page may start, resume or delete jobs, and no other page may frame the viewer.
   - The release workflow uses actions pinned by commit.
-- **AI cost.** Without a document to read, the AI is no longer asked for reasons it could not find: about 96% fewer input tokens on twelve monthly files. Its text that nothing checks is not shown.
+- **AI cost.** The free models we recommend run in small-model mode by themselves, also from the page: a report takes minutes, not half an hour. Without a document to read, the AI is no longer asked for reasons it could not find: about 96% fewer input tokens on twelve monthly files. Its text that nothing checks is not shown.
 - **Speed.** Batched inserts, parallel independent reads and shared queries: a 100,000-row file takes a fraction of the time it did.
 
 ## v0.1.0 (2026-11-12)

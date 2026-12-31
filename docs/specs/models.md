@@ -61,7 +61,7 @@ providers:
 
 with `PLANNER_MODEL=EXTRACTOR_MODEL=JUDGE_MODEL=openai-compatible:vllm:Qwen3.8-27B-AWQ` (the server's `--served-model-name`). vLLM enforces `json_schema` with guided decoding, and tool calls need `--enable-auto-tool-choice` with the model's `--tool-call-parser`.
 
-Model profiles (`packages/models/src/profiles.ts`) record per-model facts: context size, tool-calling reliability, JSON-mode support, and whether small-model mode applies. They are filled in from eval results.
+Model profiles (`packages/models/src/profiles.ts`) say which planners run in small-model mode without `--small-model`: the free ones and the default local one, which our eval runs only ever finished in that mode. The page has no flag, so without a profile a person with a free key waited over 20 minutes for one report.
 
 ## 5. Reliability
 
