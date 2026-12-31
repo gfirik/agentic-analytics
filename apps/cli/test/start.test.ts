@@ -44,6 +44,14 @@ describe("start", () => {
     await expect(start({ ...deps, serve: () => Promise.reject(new Error("no permission")) })).rejects.toThrow("no permission");
   });
 
+  it("a port the system refuses (Windows keeps ranges of them) is passed over", async () => {
+    const { deps, opened } = setup({});
+    const refused = Object.assign(new Error("no permission"), { code: "NO_PERMISSION" });
+    const serve = (port: number) => (port < 8082 ? Promise.reject(refused) : Promise.resolve(`http://127.0.0.1:${port}`));
+    expect(await start({ ...deps, serve })).toBe(true);
+    expect(opened).toEqual(["http://127.0.0.1:8082"]);
+  });
+
   it("only an agentic-analytics answer counts as running", async () => {
     const says = (body: unknown) => (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
     expect(await runningVersion(1, says({ version: "2", checks: { engine: { ok: true } } }))).toBe("2");

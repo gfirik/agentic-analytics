@@ -251,6 +251,16 @@ export function CheckForm({
     <section className="check-form" aria-busy={busy}>
       <h2>Check {check.date ? "three" : "four"} things before we start</h2>
       <Files files={check.files} />
+      {check.not_counted ? (
+        <div className="notice">
+          <p>
+            Not counted, because the columns are not the same as in the files above. To have them counted, give them the same headers and
+            start again.
+          </p>
+          <Files files={check.not_counted} />
+        </div>
+      ) : null}
+      {check.without_returns ? <p className="muted">Rows marked as returned or cancelled are left out of these totals.</p> : null}
       <ol>
         <li>
           <h3>{money ? "Is this the money you earned from each sale?" : "Which column is the money you earned from each sale?"}</h3>

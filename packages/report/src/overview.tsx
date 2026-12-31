@@ -85,7 +85,7 @@ export function Hero({ lead, report, ctx, children }: { lead: Lead; report: Repo
             {before ? (
               <>
                 <Num id={row.value} ctx={ctx} />, against <Num id={before.fact.id} ctx={ctx} /> in {formatPeriodLabel(before.period)}
-                {before.pct && !isSame(lead) ? (
+                {before.pct && !isSame(lead) && lead.now.value >= 0 && before.fact.value > 0 ? (
                   <>
                     . That is <Num id={before.pct.id} ctx={ctx} size /> {falls ? "less" : "more"}
                   </>
@@ -114,6 +114,18 @@ export function Hero({ lead, report, ctx, children }: { lead: Lead; report: Repo
           {overview.gaps?.length ? (
             <p className="gap">
               There are no sales for {listed(overview.gaps.map(formatPeriodLabel))} in these files. If you did sell then, a file is missing.
+            </p>
+          ) : null}
+          {overview.not_counted?.length ? (
+            <p className="gap">
+              Not counted here:{" "}
+              {listed(
+                overview.not_counted.map(
+                  (f) =>
+                    `${f.file} (${f.first === f.last ? formatPeriodLabel(f.first) : `${formatPeriodLabel(f.first)} to ${formatPeriodLabel(f.last)}`})`,
+                ),
+              )}
+              . The columns are not the same as in the other files.
             </p>
           ) : null}
           {children}

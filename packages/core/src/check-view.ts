@@ -2,7 +2,7 @@
 // currency, and who bought what; or, before anything else, whether files with the same columns are one table.
 
 import { withheld } from "@agentic-analytics/agent";
-import { heldBack } from "@agentic-analytics/metrics";
+import { heldBack, loadCatalog, notCounted, runMetric } from "@agentic-analytics/metrics";
 import {
   columnsWith,
   type FileGroup,
@@ -90,12 +90,22 @@ export async function checkView(
   const group = profile.file_groups?.find((g) => g.table === table.name);
   const inFile = table.columns.find((c) => c.name === (amount ?? price))?.currency;
   const currency = inFile ?? options.currency;
+  const others = notCounted(profile, defs).filter((t) => t !== table && !options.quarantined.has(t.table_id));
+  // Rows marked as returned or cancelled are left out of the report's total, so they are left out of this one.
+  const revenue = defs.find((d) => d.id === "revenue" && d.table === table.name && d.filters?.length && d.expression === amount);
+  const kept = revenue ? await totalWithoutReturns(ws, revenue, defs) : undefined;
+  if (amount && kept) total.set(amount, kept());
+  const money = choices.find((c) => c.column === amount);
+  if (money && kept) money.total = kept();
+  const files = group
+    ? await filesOf(ws, group.files, amount, table.name)
+    : [{ ...factsOf(table), ...(amount ? totalField(total.get(amount)) : {}) }];
   const timesTotal = times ? totals.at(-1) : undefined;
   return {
     table: table.name,
-    files: group
-      ? await filesOf(ws, group.files, amount, table.name)
-      : [{ ...factsOf(table), ...(amount ? totalField(total.get(amount)) : {}) }],
+    files: kept && group ? files.map((f, i) => ({ ...f, ...totalField(kept(group.files[i]?.table_id)) })) : files,
+    ...(others.length ? { not_counted: await filesOf(ws, others.map(asFile)) } : {}),
+    ...(kept ? { without_returns: true } : {}),
     ...the("date", byRole("transaction_date", "issue_date", "period", "snapshot_date") ?? table.date_column),
     ...the("amount", amount),
     price_times_quantity: times,
@@ -108,6 +118,27 @@ export async function checkView(
     numbers: of(isAmountType),
     words: of(isWordType),
   };
+}
+
+const asFile = (t: Table): FileGroup["files"][number] => ({
+  table_id: t.table_id,
+  file: t.file,
+  ...(t.sheet === undefined ? {} : { sheet: t.sheet }),
+  rows: t.detail_rows,
+  first: t.date_first ?? "",
+  last: t.date_last ?? "",
+});
+
+/** The revenue's own total, and that of each file, with the rows it leaves out left out. */
+async function totalWithoutReturns(ws: Workspace, revenue: MetricDef, defs: readonly MetricDef[]): Promise<(member?: string) => number> {
+  const catalog = await loadCatalog(ws);
+  const all = { from: "0001-01", to: "9999-12", grain: "month" as const };
+  const sum = async (member?: string) =>
+    (await runMetric(ws, revenue.id, defs, catalog, { ...all, ...(member ? { member } : {}) })).reduce((a, r) => a + (r.value ?? 0), 0);
+  const members = (catalog.get(revenue.table ?? "")?.members ?? []).flatMap((m) => catalog.get(m)?.id ?? []);
+  const totals = new Map<string | undefined, number>([[undefined, await sum()]]);
+  for (const m of members) totals.set(m, await sum(m));
+  return (member) => totals.get(member) ?? 0;
 }
 
 const totalField = (total: number | undefined) => (total === undefined ? {} : { total });

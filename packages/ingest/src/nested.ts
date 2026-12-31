@@ -60,7 +60,8 @@ function byOutline(rows: readonly TableRow[], amounts: Amounts, levelOf: (row: n
   const depth = levels.map((l) => used.indexOf(l));
   if (depth.some((d, i) => i > 0 && d > (depth[i - 1] ?? 0) + 1)) return undefined;
   const width = amounts[0]?.length ?? 0;
-  const proven = Array.from({ length: width }, (_, j) => j).some((j) => {
+  /** How many groups column `j` proves: each equals the sum of its rows. None when one does not. */
+  const provenBy = (j: number): number => {
     let groups = 0;
     // Open groups, outermost first: what each says it is, and what its direct rows have added up to.
     const open: { own: number | undefined; sum: number; rows: number }[] = [];
@@ -74,7 +75,7 @@ function byOutline(rows: readonly TableRow[], amounts: Amounts, levelOf: (row: n
       return true;
     };
     for (const [i, d] of depth.entries()) {
-      if (!close(d)) return false;
+      if (!close(d)) return 0;
       const v = amounts[i]?.[j];
       const parent = open[d - 1];
       if (parent) {
@@ -83,9 +84,11 @@ function byOutline(rows: readonly TableRow[], amounts: Amounts, levelOf: (row: n
       }
       open.push({ own: v, sum: 0, rows: 0 });
     }
-    return close(0) && groups >= 2;
-  });
-  return proven ? depth : undefined;
+    return close(0) ? groups : 0;
+  };
+  const proofs = Array.from({ length: width }, (_, j) => provenBy(j));
+  // One group alone (a single warehouse) needs every column to agree.
+  return proofs.some((n) => n >= 2) || (width > 0 && depth.length > 2 && proofs.every((n) => n === 1)) ? depth : undefined;
 }
 
 /**
@@ -93,7 +96,7 @@ function byOutline(rows: readonly TableRow[], amounts: Amounts, levelOf: (row: n
  * lowest one is a group whose rows add up to it in every column; the first depth at which every row finds its place is the
  * report's. A plain list never fits any.
  */
-function bySums(rows: readonly TableRow[], amounts: Amounts): number[] | undefined {
+function bySums(rows: readonly TableRow[], amounts: Amounts, printed: Amounts): number[] | undefined {
   if (!amounts[0]?.length || amounts.some((r) => r.some((v) => v === undefined))) return undefined;
   const values = amounts as readonly (readonly number[])[];
   // With nothing below zero, a sum that has passed the group's own figure never comes back to it.
@@ -124,7 +127,13 @@ function bySums(rows: readonly TableRow[], amounts: Amounts): number[] | undefin
     };
     let at: number | undefined = 0;
     while (at !== undefined && at < rows.length) at = end(at, 0);
-    if (at !== undefined && real >= 2) return depth;
+    if (at === undefined) continue;
+    if (real >= 2) return depth;
+    // One group over all the other rows (a single warehouse): two columns agree, or the printed total is the group's own.
+    const [top] = values;
+    const whole = real === 1 && lowest === 1 && depth.every((d, i) => (d === 0) === (i === 0));
+    const told = printed.some((r) => r.some((v, j) => v !== undefined && near(v, top?.[j] ?? Number.NaN, rows.length)));
+    if (whole && ((top?.filter((v) => v !== 0).length ?? 0) >= 2 || told)) return depth;
   }
   return undefined;
 }
@@ -134,6 +143,22 @@ function bySums(rows: readonly TableRow[], amounts: Amounts): number[] | undefin
  * a few times: groups that could not be told apart, whose amounts would be counted twice.
  */
 function sumsInside(amounts: Amounts): boolean {
+  // The first row alone equals all the others: a group whose name nothing else confirms.
+  const [top, ...others] = amounts;
+  const all = (top ?? []).some((v, j) => {
+    const under = others.map((r) => r[j]);
+    return (
+      v &&
+      others.length > 2 &&
+      under.every((x) => x !== undefined && x > 0) &&
+      near(
+        under.reduce<number>((a, x) => a + (x ?? 0), 0),
+        v,
+        others.length,
+      )
+    );
+  });
+  if (all) return true;
   if ((amounts[0]?.length ?? 0) < 2) return false;
   let found = 0;
   for (const [i, own] of amounts.entries()) {
@@ -176,9 +201,14 @@ export function unnest(input: NestedInput): Nested | { readonly check: TableChec
   const detail = at.map((i) => rows[i] as TableRow);
   const label = columns.findIndex((_, i) => detail.filter((r) => filled(r.cells[i]) && r.cells[i]?.t === "s").length * 2 > detail.length);
   // The groups stand in the first text column, and every row names itself there.
-  if (label < 0 || detail.length < 4 || detail.some((r) => !filled(r.cells[label]))) return undefined;
+  if (label < 0 || detail.length < 3 || detail.some((r) => !filled(r.cells[label]))) return undefined;
   const amounts = amountsOf(detail, columns, label);
-  const depth = byOutline(detail, amounts, input.levelOf) ?? bySums(detail, amounts) ?? byHeadings(detail, label);
+  const printed = amountsOf(
+    rows.filter((r) => r.is_total),
+    columns,
+    label,
+  );
+  const depth = byOutline(detail, amounts, input.levelOf) ?? bySums(detail, amounts, printed) ?? byHeadings(detail, label);
   if (!depth) return sumsInside(amounts) ? { check: POSSIBLE_SUBTOTALS } : undefined;
 
   const levels = depth.reduce((m, d) => Math.max(m, d), 0) + 1;

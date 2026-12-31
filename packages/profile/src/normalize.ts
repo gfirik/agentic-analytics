@@ -15,7 +15,7 @@ import type { ColumnType, NormalizedColumn, NormalizedRow, NormalizedTable, Norm
 import { dateParts, documentDate, titleMonth } from "./date-parts.ts";
 import { type DateOrderDecision, dateOrderEvidence, detectDateOrder, parseDate, serialToDate } from "./dates.ts";
 import { columnNames } from "./names.ts";
-import { isMoneyHeader } from "./roles/money.ts";
+import { isMoneyHeader, isTotalHeader } from "./roles/money.ts";
 import { checkTotals } from "./totals.ts";
 
 export type { Grain };
@@ -291,7 +291,10 @@ const CURRENCY_HEADER =
   /^\s*(?:(?:document |doc\.? )?currency(?: code)?|curr|ccy|валюта(?: документа| взаиморасчетов)?|valyuta(?:si)?)\s*$/iu;
 const CODES: ReadonlySet<string> = new Set(Intl.supportedValuesOf("currency"));
 
-/** The one column that names each row's currency, when nearly all of its values do. */
+/** More different values than this under "Currency" are not currencies. */
+const MAX_CURRENCIES = 6;
+
+/** The one column that names each row's currency. */
 function currencyColumn(
   labels: readonly string[],
   byColumn: readonly (readonly (Cell | undefined)[])[],
@@ -299,15 +302,19 @@ function currencyColumn(
   const found = labels.flatMap((l, i) => (CURRENCY_HEADER.test(l) ? [i] : []));
   const at = found[0];
   if (at === undefined || found.length > 1) return undefined;
+  // A currency written in a way no list has ("у.е.") is still another one than the soums beside it: it keeps its own name.
   const code = (c: Cell | undefined): string | undefined => {
     const v = isFilled(c) ? String(c.v).trim() : "";
     const upper = v.toUpperCase();
-    return CODES.has(upper) ? upper : v ? detectCurrency(`1 ${v}`) : undefined;
+    return CODES.has(upper) ? upper : v ? (detectCurrency(`1 ${v}`) ?? v.toLowerCase()) : undefined;
   };
   const filled = (byColumn[at] ?? []).filter(isFilled);
-  const known = filled.flatMap((c) => code(c) ?? []);
-  if (!known.length || known.length < filled.length) return undefined;
-  return { codes: [...new Set(known)].sort(), of: (cells) => code(cells[at]) };
+  const codes = [...new Set(filled.flatMap((c) => code(c) ?? []))].sort();
+  const unknown = codes.filter((c) => !CODES.has(c));
+  // One name nobody knows says nothing; numbers under "Currency" are exchange rates.
+  if (!codes.length || (unknown.length && (codes.length === 1 || codes.length > MAX_CURRENCIES || unknown.some((c) => /\d/.test(c)))))
+    return undefined;
+  return { codes, of: (cells) => code(cells[at]) };
 }
 
 export function normalizeTable(t: TableRegion, grain: Grain = "month"): NormalizeResult {
@@ -323,7 +330,10 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
     byColumn,
   );
   if (stated)
-    for (const [i, inf] of inferred.entries()) {
+    for (const [i, found] of inferred.entries()) {
+      // Beside a currency, "Total" is money.
+      const total = (found.type === "integer" || found.type === "decimal") && isTotalHeader(t.columns[i]?.name ?? "");
+      const inf = total ? { ...found, type: "currency" as const } : found;
       if (inf.type !== "currency" || inf.currency || inf.issues.some((x) => x.kind === "mixed_currency")) continue;
       inferred[i] =
         stated.codes.length === 1
@@ -447,7 +457,7 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
       (r.values as NormalizedValue[]).push(code ?? null);
     });
     if (main) {
-      columns[i] = { ...col, currency: main };
+      columns[i] = { ...col, ...(CODES.has(main) ? { currency: main } : {}) };
       const issue = issues.find((x) => x.kind === "mixed_currency" && x.column === col.name);
       if (issue)
         Object.assign(issue, {

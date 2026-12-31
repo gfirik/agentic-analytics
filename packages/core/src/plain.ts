@@ -11,6 +11,8 @@ import { moneyFits, sums } from "./check.sql.ts";
 const HARMLESS: ReadonlySet<string> = new Set(["duplicate_file", "prefixed_id", "zero_amount"]);
 /** Quantity × price must give the amount on this share of the rows. */
 const LINES_FIT = 0.95;
+/** Rows without a customer or a product, at most, before a person is asked. */
+const MAX_NAMELESS = 0.1;
 
 type Column = TableRoles["columns"][number];
 /** Read from the column's header, by code; not guessed from its values, nor by a model. */
@@ -52,6 +54,7 @@ export async function doubt(
   if (table.columns.some((c) => screen(c.label))) return "a column name was set aside";
   const revenue = defs.find((d) => d.id === "revenue");
   if (revenue?.table !== table.name || revenue.expression !== amount) return "the money is not one column of the table";
+  if (revenue.filters?.length) return "some rows are marked as returned or cancelled";
   // Another column of money (with and without VAT, a debt) could be the one the person means. A cost, a tax or a profit
   // that its header names could not.
   const [quantity, price] = [one("quantity"), one("unit_price")];
@@ -66,6 +69,11 @@ export async function doubt(
   const got = await ws.one<{ n: number; blank: number; fits: number; total: number | null }>(
     moneyFits(table.name, date, amount, quantity && price ? { quantity, price } : undefined),
   );
+  // Sales without a customer or a product are in the total and in no list: worth a look when they are many.
+  const nameless = table.columns.some(
+    (c) => (c.name === customer || c.name === product) && c.non_null < table.detail_rows * (1 - MAX_NAMELESS),
+  );
+  if (nameless) return "many rows have no customer or no product";
   if (!got?.n || got.blank) return "some rows have no date or no amount";
   if (got.fits < got.n * LINES_FIT) return "quantity times price does not give the amount";
 

@@ -4,7 +4,7 @@
 import type { NormalizedColumn, NormalizedTable, NormalizedValue } from "@agentic-analytics/store";
 import { type EntityKind, entityKind, LEGAL } from "./entities.ts";
 import { PLAN_WORD } from "./roles/kinds.ts";
-import { isAmountType, isWordType } from "./roles/score.ts";
+import { isAmountType, isWordType, nameHit, WEIGHTS } from "./roles/score.ts";
 import { fileRole } from "./same-columns.ts";
 
 /** A header read as the one its place in the other files has. */
@@ -86,6 +86,37 @@ function sameColumn(a: NormalizedTable, b: NormalizedTable, i: number): boolean 
   return x.type === "date" && y.type === "date" && [x, y].some((c) => PLAIN_DATE.test(c.label));
 }
 
+/** What a sale is made of, each with the words every language has for it. */
+const PARTS = ["transaction_date", "customer", "product", "quantity", "unit_price", "amount"] as const;
+const FAMILIES: readonly ((type: string) => boolean)[] = [isAmountType, isWordType, (t) => t === "date" || t === "datetime"];
+
+/** The part a whole header names ("Дата", "Total"), when it names just one. */
+function partNamed(c: NormalizedColumn): string | undefined {
+  const named = PARTS.filter((role) => (nameHit(role, c)?.weight ?? 0) >= WEIGHTS.nameExact);
+  return named.length === 1 ? named[0] : undefined;
+}
+
+/**
+ * The same list with its headers in another language or other words ("Дата, Контрагент, Сумма" beside "Date, Customer,
+ * Total"): every column that differs is a part of the sale that the header names, and is that part in both files.
+ * Returns the model's name for each such column.
+ */
+function translated(model: NormalizedTable, t: NormalizedTable): Map<number, NormalizedColumn> | undefined {
+  const [ours, theirs] = [new Set(t.columns.map((c) => c.name)), new Set(model.columns.map((c) => c.name))];
+  const out = new Map<number, NormalizedColumn>();
+  for (const [i, c] of t.columns.entries()) {
+    if (theirs.has(c.name)) continue;
+    const part = partNamed(c);
+    const same = part ? model.columns.filter((m) => !ours.has(m.name) && partNamed(m) === part) : [];
+    const [as] = same;
+    if (!as || same.length > 1 || [...out.values()].includes(as)) return undefined;
+    if (!FAMILIES.some((is) => is(as.type) && is(c.type)) || ANOTHER.some((w) => w.test(as.label) !== w.test(c.label))) return undefined;
+    if (as.currency && c.currency && as.currency !== c.currency) return undefined;
+    out.set(i, as);
+  }
+  return out.size ? out : undefined;
+}
+
 /**
  * Files whose columns are the same but for a header or two ("Total" is "Amount" in May): the column takes the name most of
  * the files give it. Only when it stands in the same place, between the same columns, and its values say it is the same.
@@ -108,11 +139,14 @@ export function alignHeaders(
       const differ = t.columns.flatMap((c, i) => (c.name === model.columns[i]?.name ? [] : [i]));
       const names = new Set(t.columns.map((c) => c.name));
       // At most a third of the columns, and never two that changed places.
-      if (differ.length > t.columns.length / 3 || differ.some((i) => names.has(model.columns[i]?.name ?? ""))) continue;
-      if (!differ.every((i) => sameColumn(model, t, i))) continue;
-      const columns = t.columns.map((c, i) => (differ.includes(i) ? { ...c, name: model.columns[i]?.name ?? c.name } : c));
-      for (const i of differ) renamed.push({ table_id: t.id, from: t.columns[i]?.label ?? "", to: model.columns[i]?.label ?? "" });
-      return { ...t, columns };
+      const placed =
+        differ.length <= t.columns.length / 3 &&
+        !differ.some((i) => names.has(model.columns[i]?.name ?? "")) &&
+        differ.every((i) => sameColumn(model, t, i));
+      const as = placed ? new Map(differ.map((i) => [i, model.columns[i] as NormalizedColumn])) : translated(model, t);
+      if (!as) continue;
+      for (const [i, c] of as) renamed.push({ table_id: t.id, from: t.columns[i]?.label ?? "", to: c.label });
+      return { ...t, columns: t.columns.map((c, i) => ({ ...c, name: as.get(i)?.name ?? c.name })) };
     }
     return t;
   });

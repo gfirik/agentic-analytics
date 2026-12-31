@@ -566,7 +566,7 @@ export function mixShift(
   const shifts = members
     .map((m) => ({ m, pp: (val(m, after) / s1 - val(m, before) / s0) * 100 }))
     .sort((a, b) => Math.abs(b.pp) - Math.abs(a.pp));
-  const top = shifts.find((x) => !isOther(x.m));
+  const top = shifts.find((x) => !isOther(x.m) && isNamed(x.m));
   if (!top) return undefined;
   const refs = members.flatMap((m) => [point(m.id, before), point(m.id, after)]);
   const pp: Calc = {

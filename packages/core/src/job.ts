@@ -33,7 +33,16 @@ import {
 } from "@agentic-analytics/agent";
 import { analyzeJob, loadAnalysis, readFacts, type StoredInsight } from "@agentic-analytics/analysis";
 import { type IngestResult, type InputFile, ingest } from "@agentic-analytics/ingest";
-import { draftMetrics, draftRecord, type Grain, heldBack, loadCatalog, measuredAlone, saveMetricDefs } from "@agentic-analytics/metrics";
+import {
+  draftMetrics,
+  draftRecord,
+  type Grain,
+  heldBack,
+  loadCatalog,
+  measuredAlone,
+  notCounted,
+  saveMetricDefs,
+} from "@agentic-analytics/metrics";
 import type { ModelClient } from "@agentic-analytics/models";
 import {
   cutoffPeriod,
@@ -643,6 +652,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             codeClaims: codeClaimsOf(ex.insightOf, analysis.insights, analysis.decompositions, m.defs, await factMap()),
             ...(m.partialPeriod ? { partialPeriod: m.partialPeriod } : {}),
             ...(alone ? { measuredAlone: alone } : {}),
+            notCounted: noNumbers ? [] : notCounted(profile, m.defs),
             ...(fileGroups.length ? { fileGroups } : {}),
             ...(profile.read_as ? { readAs: profile.read_as } : {}),
             ...(!model && (await hasDocuments(ws)) ? { documentsNotRead: true } : {}),

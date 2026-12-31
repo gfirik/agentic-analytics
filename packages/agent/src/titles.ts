@@ -20,6 +20,9 @@ const QUIET = /^(“[^”]*”) has bought nothing since (\d{4}(?:-[\dQW-]+)?)\.
 const CAME_OR_WENT =
   /^(“[^”]*”)((?:, “[^”]*”)*) brought \{\{N\d+\}\} of (.+?) in (\d{4}(?:-[\dQW-]+)?) and nothing in (\d{4}(?:-[\dQW-]+)?)/;
 
+/** How a claim about a member's share opens (claims.ts): the member, the metric and the period it moved to. */
+const SHARE_MOVED = /^The share of (“[^”]*”) in (.+?) moved by \{\{(N\d+)\}\} from \S+ to (\d{4}(?:-[\dQW-]+)?)\./;
+
 /** A decomposition's fact for one member ("… by channel:delta:wholesale"). */
 const PART = / by [^:]+:delta:(.+)$/;
 const measuredMember = (label: string): string | undefined => MEMBERS.map((r) => r.exec(label)?.[1]).find((m) => m !== undefined);
@@ -50,6 +53,11 @@ export function codeTitle(
   if (share) return `${share[2]} depends heavily on ${q(share[1])} in ${share[3]}`;
   const quiet = QUIET.exec(first.text);
   if (quiet) return `${quiet[1]} has bought nothing since ${quiet[2]}`;
+  const shift = SHARE_MOVED.exec(first.text);
+  if (shift) {
+    const [, who, metric, by = "", period] = shift;
+    return `The share of ${who} in ${metric} ${(facts.get(by)?.value ?? 0) < 0 ? "fell" : "rose"} in ${period}`;
+  }
   const moved = CAME_OR_WENT.exec(first.text);
   if (moved) {
     const [, who, more, metric, had = "", none = ""] = moved;

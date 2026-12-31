@@ -115,6 +115,8 @@ export function documentDate(labels: readonly string[], columns: readonly (reado
 
 const FULL_DATES = /(?<!\d)\d{1,2}\.\d{1,2}\.\d{4}(?!\d)|(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/g;
 const NAMED_MONTH = /(\p{L}+)[ \u00a0]+(20\d{2})(?!\d)/gu;
+/** "Январь - Март 2026", "January to March 2026": the first month has no year of its own. */
+const FROM_MONTH = /(\p{L}+)[ \u00a0]*(?:[-–—,]|(?:to|and|по|и|dan)(?!\p{L}))[ \u00a0]*(?=\p{L}+[ \u00a0]+20\d{2})/giu;
 
 /**
  * The one month a report without dates says it covers, in its title or its sheet's name: "Период: 01.01.2026 - 31.01.2026",
@@ -126,6 +128,8 @@ export function titleMonth(titles: readonly string[]): string | undefined {
   for (const t of titles) {
     const days = (t.match(FULL_DATES) ?? []).map((d) => parseDate(d)?.iso);
     if (days.length === 2) for (const d of days) months.add(d?.slice(0, 7) ?? "");
+    // A range of months is no month.
+    if ([...t.matchAll(FROM_MONTH)].some(([, word = ""]) => anyMonthNumber(word) !== undefined)) return undefined;
     for (const [, word = "", year] of t.matchAll(NAMED_MONTH)) {
       const m = anyMonthNumber(word);
       if (m !== undefined) months.add(`${year}-${String(m).padStart(2, "0")}`);

@@ -46,6 +46,13 @@ export function salesInUnits(label: string): { readonly own: boolean } | undefin
   return { own: !words.some((w) => COMPARED.has(w)) };
 }
 
+/** "Total", "Итого": money when something else in the table says so; by itself it heads counts too. */
+export function isTotalHeader(label: string): boolean {
+  const words = stemTokens(headerTokens(label.split(" / ").at(-1) ?? label));
+  return /^(?:total|totals|value|итого|всего|jami)$/.test(words.at(-1) ?? "") && !words.some((w) => COUNTED_IN.has(w) || NOT_A_SUM.test(w));
+}
+const NOT_A_SUM = /^(?:rows?|lines?|orders?|items?|count|number|кол|количество|штук|шт|вес|weight|soni)$/;
+
 export function isMoneyHeader(label: string): boolean {
   // Multi-row headers read "Sales / Orders": the leaf names the quantity, so judge money by the leaf.
   const leaf = label.split(" / ").at(-1) ?? label;

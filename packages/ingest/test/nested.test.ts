@@ -1,0 +1,33 @@
+// Grouped reports with a single group (ingestion spec §3.6): one warehouse over its goods must not count twice.
+import { describe, expect, it } from "vitest";
+import { unnest } from "../src/nested.ts";
+import type { Cell, TableRow } from "../src/types.ts";
+
+const cell = (v: string | number): Cell => (typeof v === "number" ? { v, t: "n" } : { v, t: "s" });
+const columns = ["Goods", "Quantity", "Amount"].map((name, i) => ({ name, letter: "ABC"[i] as string }));
+const headers = columns.map((c) => [c.name]);
+const rowsOf = (list: (string | number)[][], totals = 0): TableRow[] =>
+  list.map((r, i) => ({ row: i + 2, cells: r.map(cell), is_total: i >= list.length - totals }) as TableRow);
+const goods = [1, 2, 3, 4, 5].map((i) => [`Item ${i}`, i * 4, i * 1000]);
+const read = (rows: TableRow[], level: (row: number) => number = () => 0) => unnest({ columns, headers, rows, levelOf: level });
+const counted = (r: ReturnType<typeof read>) =>
+  r && "rows" in r ? r.rows.filter((x) => !x.is_total).reduce((a, x) => a + Number(x.cells.at(-1)?.v), 0) : undefined;
+
+describe("one group over all the rows", () => {
+  const list = [["Main store", 60, 15000], ...goods];
+  it("is told by the file's own grouping, by two columns that agree, or by the printed total", () => {
+    expect(counted(read(rowsOf(list), (row) => (row === 2 ? 0 : 1)))).toBe(15000);
+    expect(counted(read(rowsOf(list)))).toBe(15000);
+    expect(counted(read(rowsOf([...list, ["Total", 60, 15000]], 1)))).toBe(15000);
+  });
+
+  it("with two rows under it, as a slow month has", () => {
+    expect(counted(read(rowsOf([["Main store", 12, 3000], ...goods.slice(0, 2)]), (row) => (row === 2 ? 0 : 1)))).toBe(3000);
+  });
+
+  it("is warned about when only one column says so, and a plain list is left alone", () => {
+    const one = rowsOf(list.map((r) => [r[0] as string, r[0] === "Main store" ? 7 : (r[1] as number), r[2] as number]));
+    expect(read(one)).toMatchObject({ check: { kind: "possible_subtotals" } });
+    expect(read(rowsOf(goods))).toBeUndefined();
+  });
+});

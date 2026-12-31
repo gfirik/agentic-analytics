@@ -6,7 +6,7 @@ export const FIRST_PORT = 8080;
 const TRIES = 10;
 
 export interface StartDeps {
-  /** Starts the server on a port. Rejects with a `code` of PORT_IN_USE when it is taken. */
+  /** Starts the server on a port. Rejects with a `code` of PORT_IN_USE when it is taken, NO_PERMISSION when it is refused. */
   readonly serve: (port: number) => Promise<string>;
   /** The version of the agentic-analytics that answers on a port, if one does. */
   readonly running: (port: number) => Promise<string | undefined>;
@@ -22,7 +22,10 @@ export async function start(deps: StartDeps, first = FIRST_PORT): Promise<boolea
     try {
       url = await deps.serve(port);
     } catch (err) {
-      if ((err as { code?: string }).code !== "PORT_IN_USE") throw err;
+      const code = (err as { code?: string }).code;
+      // Windows keeps whole ranges of ports for itself (Hyper-V, WSL, Docker) and refuses them.
+      if (code === "NO_PERMISSION") continue;
+      if (code !== "PORT_IN_USE") throw err;
       if ((await deps.running(port)) !== deps.version) continue;
       const there = `http://127.0.0.1:${port}`;
       deps.print(`agentic-analytics is already running: ${there}`);
@@ -34,7 +37,7 @@ export async function start(deps: StartDeps, first = FIRST_PORT): Promise<boolea
     deps.open(url);
     return true;
   }
-  throw new Error(`ports ${first} to ${first + TRIES - 1} are all in use; close a program that uses one, or pass --port`);
+  throw new Error(`ports ${first} to ${first + TRIES - 1} are all in use or refused; close a program that uses one, or pass --port`);
 }
 
 /** What answers on a port, asked briefly: another program's reply, or none, is undefined. */

@@ -4,13 +4,15 @@ import { together } from "../src/upload-page.tsx";
 
 const file = (name: string, body = "x") => new File([body], name);
 
-it("files picked in turns add up, and the same name again takes its place", () => {
-  const got = together([file("jan.xlsx"), file("feb.xlsx", "old")], [file("feb.xlsx", "newer"), file("mar.xlsx")]);
-  expect(got.map((f) => [f.name, f.size])).toEqual([
-    ["jan.xlsx", 1],
-    ["feb.xlsx", 5],
-    ["mar.xlsx", 1],
+it("files picked in turns add up: the same file once, another one with its name beside it", () => {
+  const jan = file("report.xlsx", "january");
+  const first = together([], [jan]);
+  const both = together(first, [file("report.xlsx", "feb")]);
+  expect(both.map((f) => [f.name, f.size])).toEqual([
+    ["report.xlsx", 7],
+    ["report (2).xlsx", 3],
   ]);
+  expect(together(both, [jan])).toHaveLength(2);
 });
 
 it("a downloaded report is called what it is, with no character a computer refuses in a file name", () => {

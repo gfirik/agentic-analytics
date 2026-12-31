@@ -30,20 +30,24 @@ export const CheckChoice = z.object({
 });
 export type CheckChoice = z.infer<typeof CheckChoice>;
 
+const CheckFile = z.object({
+  file: z.string(),
+  sheet: z.string().optional(),
+  rows: z.number().int(),
+  first: z.string(),
+  last: z.string(),
+  total: z.number().optional(),
+});
+
 /** What a person checks before the analysis, in their own terms (interfaces §5). Every number is counted by code. */
 export const CheckView = z.object({
   /** The table the report is built on; absent while `may_not_add` waits for an answer. */
   table: z.string().optional(),
-  files: z.array(
-    z.object({
-      file: z.string(),
-      sheet: z.string().optional(),
-      rows: z.number().int(),
-      first: z.string(),
-      last: z.string(),
-      total: z.number().optional(),
-    }),
-  ),
+  files: z.array(CheckFile),
+  /** Files with sales of their own that the report would not count: their columns are not the same. */
+  not_counted: z.array(CheckFile).optional(),
+  /** Rows marked as returned or cancelled are not in the totals. */
+  without_returns: z.boolean().optional(),
   /** Files with the same columns that may not be one table, and why (ingestion spec §7a): answered with `same_columns`. */
   may_not_add: z.array(z.enum(NOT_ADDED_REASONS)).optional(),
   /** False when adding them is impossible: a column holds numbers in one and words in another. */

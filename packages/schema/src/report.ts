@@ -329,6 +329,8 @@ export const Overview = z.object({
   total: id.optional(),
   /** Periods between the first and the last with no sale in the files: a missing file, or a month without sales. */
   gaps: z.array(z.string()).optional(),
+  /** Files with sales of their own that no figure here holds, with their first and last period. */
+  not_counted: z.array(z.object({ file: z.string(), first: z.string(), last: z.string() })).optional(),
   /** What each file adds to the total, when the table is made of several; `first` and `last` period with a sale. */
   files: z.array(z.object({ source_id: id, total: id, first: z.string().optional(), last: z.string().optional() })).optional(),
   by: z.array(

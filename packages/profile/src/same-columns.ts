@@ -52,7 +52,8 @@ const NEAR = 0.6;
 /** Medians this far apart are another unit (units against thousands), not a better month. */
 const SCALE = 50;
 
-const amountOf = (c: Candidate): string | undefined => columnsWith(c.roles, "amount", "quantity")[0];
+/** The money, wherever its column stands; the quantity of a list without any. */
+const amountOf = (c: Candidate): string | undefined => columnsWith(c.roles, "amount")[0] ?? columnsWith(c.roles, "quantity")[0];
 const columnSet = (c: Candidate) => new Set(c.table.columns.map((x) => x.name));
 
 function likeness(a: ReadonlySet<string>, b: ReadonlySet<string>): number {

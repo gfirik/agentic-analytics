@@ -105,7 +105,7 @@ describe("one doubt is enough to ask", () => {
 });
 
 describe("one “add” answers only what was asked", () => {
-  const cur = (rows: string[], sign: string) => csv(rows.map((l) => l.replace(/,([\d.]+)$/, `,${sign}$1`)));
+  const cur = (rows: string[], sign: string) => csv(rows.map((l) => l.replace(/,([\d.]+)$/, (_, x) => `,${sign}${x}`)));
   const answer = async (manager: JobManager, id: string, body: object) => {
     await manager.confirm(id, JSON.stringify({ version: 1, same_columns: "add", ...body }));
     await manager.wait(id);

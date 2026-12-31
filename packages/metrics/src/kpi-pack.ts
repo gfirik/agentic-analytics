@@ -190,6 +190,20 @@ export function heldBack(summary: ProfileSummary): FileGroup | undefined {
   return summary.file_groups?.find((g) => g.decision === "asked" && g.files.some((f) => f.table_id === id));
 }
 
+/** Dated tables with an amount that no metric reads: their sales are missing from every total, so a person is told. */
+export function notCounted(summary: ProfileSummary, defs: readonly MetricDef[]): ProfileSummary["tables"] {
+  const read = new Set(
+    defs.flatMap((d) =>
+      [d.table, d.numerator, d.denominator].flatMap((x) => (typeof x === "string" ? [x] : x && "table" in x ? [x.table] : [])),
+    ),
+  );
+  if (!read.size) return [];
+  const kinds = new Set(["sales_lines", "invoices", "period_summary"]);
+  return summary.tables.filter(
+    (t) => !read.has(t.name) && t.date_first && kinds.has(kindOf(summary, t) ?? "") && withRole(summary, t, "amount").length > 0,
+  );
+}
+
 const unitsTable = (summary: ProfileSummary) =>
   summary.tables
     .filter((t) => !t.transposed && timeColumn(summary, t))

@@ -5,7 +5,7 @@
 
 import { nextFactNumber, persistFacts } from "@agentic-analytics/analysis";
 import { describeMetric } from "@agentic-analytics/metrics";
-import type { FileGroup, ProfileSummary } from "@agentic-analytics/profile";
+import { type FileGroup, type ProfileSummary, periodOf } from "@agentic-analytics/profile";
 import {
   type Assumption,
   type Claim,
@@ -62,6 +62,8 @@ export interface DraftInput {
   readonly codeClaims?: ReadonlyMap<string, readonly Claim[]>;
   /** An incomplete last month the analysis left out (it becomes an assumption). */
   readonly partialPeriod?: string;
+  /** Files with sales that no metric reads. */
+  readonly notCounted?: ProfileSummary["tables"];
   /** The measured file, when others with the same columns were not added to it (it becomes an assumption). */
   readonly measuredAlone?: string;
   /** Files read as one table, and files held back until a person answers (ingestion spec §7a). */
@@ -101,7 +103,7 @@ function readingNotes(groups: readonly FileGroup[], as: ReadAs | undefined): str
   }
   for (const r of as?.renamed ?? [])
     out.push(
-      `The column ${q(withheld(r.from))} in ${q(withheld(r.file))} was read as ${q(withheld(r.to))}: the other files call it so, and it stands in the same place and holds the same thing.`,
+      `The column ${q(withheld(r.from))} in ${q(withheld(r.file))} was read as ${q(withheld(r.to))}, as the other files call it: it holds the same thing.`,
     );
   const merged = as?.merged ?? [];
   for (const m of merged.slice(0, MERGED_NAMES))
@@ -113,11 +115,13 @@ function readingNotes(groups: readonly FileGroup[], as: ReadAs | undefined): str
   return out;
 }
 
+const namesList = (names: readonly string[]) =>
+  names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
+
 const fileList = (g: FileGroup) => {
   const files = [...new Set(g.files.map((f) => q(withheld(f.file))))];
-  const all = (names: readonly string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? ""));
   // The sheets of one workbook go by their own names.
-  return files.length > 1 ? all(files) : `${all(g.files.map((f) => q(withheld(f.sheet ?? f.file))))} in ${files[0]}`;
+  return files.length > 1 ? namesList(files) : `${namesList(g.files.map((f) => q(withheld(f.sheet ?? f.file))))} in ${files[0]}`;
 };
 
 async function sha256(text: string): Promise<string> {
@@ -395,8 +399,28 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
       `${q(withheld(input.measuredAlone))} was measured without the other tables that have the same columns: put them in one table to see them together.`,
     );
   for (const text of readingNotes(input.fileGroups ?? [], input.readAs)) assume(text);
+  const left = (input.notCounted ?? []).map((t) => ({
+    file: withheld(t.sheet && input.notCounted?.some((o) => o !== t && o.file === t.file) ? `${t.file}, ${t.sheet}` : t.file),
+    first: periodOf(t.date_first ?? "", input.period.grain),
+    last: periodOf(t.date_last ?? t.date_first ?? "", input.period.grain),
+  }));
+  if (left.length && !input.measuredAlone)
+    assume(
+      `${namesList(left.map((f) => q(f.file)))} ${left.length > 1 ? "were" : "was"} not counted in any figure here: the columns are not the same as in the files that were.`,
+    );
+  // A month whose sales stand in a file that was not counted is not a month without sales.
+  const overview = input.sections?.overview;
+  const gaps = overview?.gaps?.filter((p) => !left.some((f) => f.first <= p && p <= f.last));
+  const { gaps: _all, ...rest } = overview ?? ({} as NonNullable<typeof overview>);
+  const sections = {
+    ...input.sections,
+    ...(overview ? { overview: { ...rest, ...(gaps?.length ? { gaps } : {}), ...(left.length ? { not_counted: left } : {}) } } : {}),
+  };
+  const measured = new Set(input.defs.map((d) => d.table));
+  const filtered = input.defs.find((d) => d.id === "revenue" && d.filters?.length);
+  if (filtered) assume(`Rows marked as returned or cancelled are left out of ${filtered.label}.`);
   for (const g of input.fileGroups ?? [])
-    if (g.decision === "added")
+    if (g.decision === "added" && measured.has(g.table))
       assume(
         g.reasons?.length
           ? `${fileList(g)} were added together as one table, as you chose.`
@@ -496,7 +520,7 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
     open_questions: questions,
     facts,
     ...(semantics ? { roles: semantics.roles, table_kinds: semantics.table_kinds, business_model: semantics.business_model } : {}),
-    ...(input.sections ?? {}),
+    ...sections,
     verification: {
       numbers_checked: 0,
       numbers_mismatched: 0,

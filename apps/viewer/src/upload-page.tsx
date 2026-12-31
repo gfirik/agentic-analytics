@@ -181,11 +181,22 @@ export function UploadPage({ api }: { api: Api }) {
   );
 }
 
-/** Files picked in turns add up; the same file picked again takes its place. */
-export const together = (had: readonly File[], more: readonly File[]) => [
-  ...had.filter((f) => !more.some((m) => m.name === f.name)),
-  ...more,
-];
+/**
+ * Files picked in turns add up. The same file picked again is there once; another one with the same name ("Report.xlsx" of
+ * each month's folder) is kept beside it under a name of its own.
+ */
+export function together(had: readonly File[], more: readonly File[]): File[] {
+  const out = [...had];
+  for (const f of more) {
+    if (out.some((o) => o.size === f.size && o.lastModified === f.lastModified && baseName(o.name) === baseName(f.name))) continue;
+    let name = f.name;
+    for (let n = 2; out.some((o) => o.name === name); n++) name = f.name.replace(/(\.[^.]*)?$/, ` (${n})$1`);
+    out.push(name === f.name ? f : new File([f], name, { type: f.type, lastModified: f.lastModified }));
+  }
+  return out;
+}
+/** Without the number `together` gave it. */
+const baseName = (name: string) => name.replace(/ \(\d+\)(?=(?:\.[^.]*)?$)/, "");
 
 /** "340 KB", "2.1 MB": enough to tell files apart. */
 const size = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`);

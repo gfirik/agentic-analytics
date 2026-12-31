@@ -28,7 +28,16 @@ export {
   redraftMetrics,
 } from "./draft.ts";
 export { metricsYaml, parseConfirmYaml, parseMetricsYaml, rolesYaml } from "./file.ts";
-export { heldBack, type KpiId, type KpiPack, type NotDrafted, type NotDraftedReason, type SalesBase, salesKpiPack } from "./kpi-pack.ts";
+export {
+  heldBack,
+  type KpiId,
+  type KpiPack,
+  type NotDrafted,
+  type NotDraftedReason,
+  notCounted,
+  type SalesBase,
+  salesKpiPack,
+} from "./kpi-pack.ts";
 export { describeExpr, describeFilter, type MetricLangCode, MetricLangError, parseExpression, parseFilter } from "./lang.ts";
 export {
   COST_METRIC,

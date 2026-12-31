@@ -1750,6 +1750,28 @@
             "type": "string"
           }
         },
+        "not_counted": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "first": {
+                "type": "string"
+              },
+              "last": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file",
+              "first",
+              "last"
+            ]
+          }
+        },
         "files": {
           "type": "array",
           "items": {

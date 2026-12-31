@@ -241,6 +241,7 @@ The first screen of a sales report (`overview`, analysis-library §12a): the tot
 Overview.total?: string                 // the metric over every period of the report
 Overview.base?: string                  // absent with one period: `by` then lists the largest, without `before` and `change`
 Overview.gaps?: string[]                // periods between the first and the last with no sale in the files
+Overview.not_counted?: { file, first, last }[]   // files with sales of their own that no figure here holds
 Overview.files?: { source_id, total, first?, last? }[]   // what each file adds to the total, when there are several
 ```
 

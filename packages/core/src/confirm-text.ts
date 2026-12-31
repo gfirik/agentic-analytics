@@ -20,7 +20,20 @@ export function rolesScreenLines(v: ConfirmView): string[] {
 
 /** The whole screen: roles, kinds and business model, then the drafted metrics in plain words. */
 export function confirmScreenLines(v: ConfirmView): string[] {
-  return [...rolesScreenLines(v), "", "Metrics:", ...v.metrics.map((m) => `  - ${m.text}`)];
+  const left = v.check?.not_counted ?? [];
+  return [
+    ...rolesScreenLines(v),
+    ...(left.length
+      ? [
+          "",
+          "Not counted, because the columns are not the same:",
+          ...left.map((f) => `  ${f.file}${f.sheet ? `, sheet ${f.sheet}` : ""}: ${f.rows} rows`),
+        ]
+      : []),
+    "",
+    "Metrics:",
+    ...v.metrics.map((m) => `  - ${m.text}`),
+  ];
 }
 
 /** The question about files that may not add up (ingestion spec §7a): why, then each file with its rows, dates and total. */

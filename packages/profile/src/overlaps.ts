@@ -102,12 +102,7 @@ function countsRows(c: Candidate, name: string): boolean {
  * A file may start or stop in the middle of a day, so on the window's first and last day the file that starts or ends
  * there may have fewer sales. Anywhere else a sale that only one of them has was removed, added or changed by someone.
  */
-function compare(
-  a: Part,
-  b: Part,
-  from: string,
-  to: string,
-): { readonly is: "copy"; readonly out: Part } | { readonly is: "versions" | "other" } {
+function compare(a: Part, b: Part, from: string, to: string): { is: "copy" | "versions" | "other"; readonly out?: Part } {
   const [ra, rb] = [within(a, from, to), within(b, from, to)];
   const same = common(
     ra.map((r) => a.key(r.row)),
@@ -158,7 +153,10 @@ export function overlaps(members: readonly Candidate[], amount: string | undefin
       let [from, to] = [starts[1] as string, ends[0] as string];
       if (from > to || !within(a, from, to).length || !within(b, from, to).length) continue;
       const found = compare(a, b, from, to);
-      if (found.is === "copy") {
+      // The same month twice, one without its first or last days: an earlier export, or sales someone took out. Only a person knows.
+      const inside = starts[0] !== starts[1] || ends[0] !== ends[1] ? [da, db].some((d) => d[0] === from && d.at(-1) === to) : false;
+      if (found.is === "copy" && inside && months(da) === months(db)) found.is = "versions";
+      if (found.is === "copy" && found.out) {
         skip(from, to, found.out, found.out === a ? b : a);
         continue;
       }
