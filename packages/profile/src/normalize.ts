@@ -12,7 +12,7 @@ import {
 } from "@agentic-analytics/ingest";
 import type { Grain } from "@agentic-analytics/schema";
 import type { ColumnType, NormalizedColumn, NormalizedRow, NormalizedTable, NormalizedValue } from "@agentic-analytics/store";
-import { dateParts, documentDate } from "./date-parts.ts";
+import { dateParts, documentDate, titleMonth } from "./date-parts.ts";
 import { type DateOrderDecision, dateOrderEvidence, detectDateOrder, parseDate, serialToDate } from "./dates.ts";
 import { columnNames } from "./names.ts";
 import { isMoneyHeader } from "./roles/money.ts";
@@ -331,13 +331,19 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
   // `_period` comes from the first date column, preferring a date-named header.
   const whole = columns.some((c) => c.type === "date" || c.type === "datetime");
   const labels = t.columns.map((c) => c.name);
-  const parts = whole ? undefined : (dateParts(labels, byColumn) ?? documentDate(labels, byColumn));
+  const month = whole ? undefined : titleMonth([...t.notes, t.sheet ?? ""]);
+  const parts = whole
+    ? undefined
+    : (dateParts(labels, byColumn) ??
+      documentDate(labels, byColumn) ??
+      // Months or years of its own make a table a series, whatever its title says.
+      (month && !labels.some((l) => DATE_HEADER.test(l)) ? { from: [], dateOf: () => month } : undefined));
   if (parts) {
     const from = parts.from.flatMap((i) => columns[i] ?? []);
     const names = new Set(columns.map((c) => c.name));
     let name = "date";
     for (let k = 2; names.has(name); k++) name = `date_${k}`;
-    const label = `Date (${from.map((c) => c.label).join(", ")})`;
+    const label = from.length ? `Date (${from.map((c) => c.label).join(", ")})` : "Month (from the title)";
     columns.push({ name, label, letter: from[0]?.letter ?? "A", type: "date", made_from: from.map((c) => c.name) });
   }
   const dateCols = columns.map((c, i) => ({ c, i })).filter(({ c }) => c.type === "date" || c.type === "datetime");

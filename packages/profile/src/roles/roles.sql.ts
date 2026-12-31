@@ -35,3 +35,13 @@ export const dateOrder = (table: string, issue: string, due: string): Sql =>
 export const uniqueKey = (table: string, date: string, dimensions: readonly string[]): Sql =>
   sql`SELECT count(*) AS total, count(DISTINCT (${idents([date, ...dimensions])})) AS keys
       FROM ${ident(table)} WHERE ${fragment(detail)} AND ${ident(date)} IS NOT NULL`;
+
+/** The most different values of a number column inside one value of a text column: 1 when the text decides the number. */
+export const valuesWithin = (table: string, number: string, text: string): Sql =>
+  sql`SELECT max(n) AS most FROM (SELECT count(DISTINCT ${ident(number)}) AS n FROM ${ident(table)}
+      WHERE ${fragment(detail)} AND ${ident(text)} IS NOT NULL GROUP BY ${ident(text)}) AS per`;
+
+/** Rows of more than one unit whose cost is no more than the amount as it stands, and more than it times the quantity. */
+export const lineCost = (table: string, q: string, c: string, a: string): Sql =>
+  sql`SELECT count(*) AS total, count(*) FILTER (WHERE ${ident(c)} <= ${ident(a)} AND ${ident(q)} * ${ident(c)} > ${ident(a)}) AS matched
+      FROM ${ident(table)} WHERE ${fragment(detail)} AND ${ident(q)} > 1 AND ${ident(c)} > 0 AND ${ident(a)} > 0`;

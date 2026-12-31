@@ -113,6 +113,28 @@ export function documentDate(labels: readonly string[], columns: readonly (reado
   return at < 0 ? undefined : { from: [at], dateOf: (cells) => read(cells[at]) };
 }
 
+const FULL_DATES = /(?<!\d)\d{1,2}\.\d{1,2}\.\d{4}(?!\d)|(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/g;
+const NAMED_MONTH = /(\p{L}+)[ \u00a0]+(20\d{2})(?!\d)/gu;
+
+/**
+ * The one month a report without dates says it covers, in its title or its sheet's name: "Период: 01.01.2026 - 31.01.2026",
+ * "за Январь 2026 г.". Undefined when it names more than one month: whose sales fell when can't be told then. A single
+ * full date may be the day the file was printed, so only a from and a to count.
+ */
+export function titleMonth(titles: readonly string[]): string | undefined {
+  const months = new Set<string>();
+  for (const t of titles) {
+    const days = (t.match(FULL_DATES) ?? []).map((d) => parseDate(d)?.iso);
+    if (days.length === 2) for (const d of days) months.add(d?.slice(0, 7) ?? "");
+    for (const [, word = "", year] of t.matchAll(NAMED_MONTH)) {
+      const m = anyMonthNumber(word);
+      if (m !== undefined) months.add(`${year}-${String(m).padStart(2, "0")}`);
+    }
+  }
+  const [only] = months;
+  return months.size === 1 && only ? `${only}-01` : undefined;
+}
+
 /** Whether a column headed as a month holds months' names: the time itself, never a group a change can come from. */
 export const namesMonths = (label: string, values: readonly string[]): boolean =>
   headerTokens(label).some((t) => MONTH_WORDS.has(t)) && values.length > 0 && values.every((v) => anyMonthNumber(v) !== undefined);

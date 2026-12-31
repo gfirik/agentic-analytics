@@ -4,11 +4,12 @@ import { columnDecimal, parseNumber } from "./numbers.ts";
 import type { Cell } from "./types.ts";
 
 /** Words no customer or product is named after: the row is a total whatever it holds. */
-const ALWAYS = /^(?:grand\s+total|sub\s*-?\s*totals?|итого(?:вая|вый|вое)?|всего|итог|общий\s+итог)(?![\p{L}])|(?<![\p{L}])итог$/iu;
+const ALWAYS =
+  /^(?:grand\s+total|sub\s*-?\s*totals?|итого(?:вая|вый|вое)?|всего|итог|общий\s+итог)(?![\p{L}])|(?<![\p{L}])итог$|^(?:(?:начальное|конечное|входящее|исходящее)\s+сальдо|сальдо\s+на\s+(?:начало|конец)|обороты\s+за\s+(?:период|день|месяц)|(?:opening|closing)\s+balance)(?![\p{L}])/iu;
 const BARE = /^(?:totals?|jami|sum|summa)\s*[:.]?$/i;
 /** Columns whose total row is not the sum of the rows: rates, prices, averages, balances, numbers that label. */
 export const NOT_ADDITIVE =
-  /price|preis|unit[ _]?cost|(?<!\p{L})per(?!\p{L})|за\s+(?:ед|шт)|(?<!\p{L})rate|percent|share|avg|average|balance|year|code|\bid\b|№|%|цена|курс|средн|остат|доля|процент|код|год|narx|qoldiq|o'?rtacha|ulush|yil/iu;
+  /price|preis|unit[ _]?cost|(?<!\p{L})per(?!\p{L})|за\s+(?:ед|шт)|(?<!\p{L})rate|percent|share|avg|average|balance|year|code|\bid\b|№|%|цена|курс|средн|остат|сальдо|доля|процент|код|год|narx|qoldiq|o'?rtacha|ulush|yil/iu;
 
 /** "Total for March", "Total: North", "Total 2026": no customer is called that. */
 const OF_SOMETHING = /^(?:totals?|jami|sum|summa)\s*(?:[:([–—,-]|(?:for|of)(?![\p{L}])|\d+\s*$)/iu;
