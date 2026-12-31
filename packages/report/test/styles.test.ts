@@ -51,9 +51,9 @@ describe("colour tokens", () => {
 describe("print", () => {
   const print = STYLES.slice(STYLES.indexOf("@media print{"));
 
-  it("opens every closed part but the metric SQL, and hides or clips no numbers", async () => {
-    const selector = /(details\S*)::details-content\{content-visibility:visible;display:block\}/.exec(print)?.[1];
-    expect(selector).toBeDefined();
+  it("prints what the screen shows: closed parts are left out, but not how sure a finding is", async () => {
+    const hidden = /(details\S+)\{display:none\}/.exec(print)?.[1];
+    expect(hidden).toBeDefined();
     const res = validateReport(
       JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "schema", "test", "fixtures", "report.coffee-roaster.json"), "utf8")),
     );
@@ -61,10 +61,13 @@ describe("print", () => {
     const report: Report = res.report;
     const window = new Window();
     window.document.write(renderReportHtml(report));
-    const closed = [...window.document.querySelectorAll("details")].filter((d) => !d.matches(selector ?? "none"));
-    expect(closed.every((d) => d.querySelector(":scope>summary")?.textContent === "SQL")).toBe(true);
+    const kept = [...window.document.querySelectorAll("details")].filter((d) => !d.matches(hidden ?? "none"));
+    expect(kept).toHaveLength(report.findings.length);
+    expect(kept.every((d) => d.querySelector(":scope>summary")?.textContent?.startsWith("How sure is this?"))).toBe(true);
+    const opened = window.document.querySelector("details.made");
+    opened?.setAttribute("open", "");
+    expect(opened?.matches(hidden ?? "none")).toBe(false);
     await window.happyDOM.close();
-    for (const rule of print.matchAll(/([^{}]+)\{[^}]*display:none[^}]*\}/g)) expect(rule[1]).not.toContain(".numbers");
     expect(print).toContain(".numbers .grid{max-height:none;overflow:visible}");
   });
 });

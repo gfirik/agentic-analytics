@@ -36,6 +36,9 @@ function Drawing({ points, label, base, s }: { points: readonly ChartPoint[]; la
   const beside = s.name === "wide";
   const every = Math.ceil(points.length / s.names);
   const lastName = points.length - 1;
+  // On the narrow chart a line that falls to the latest point leaves no room above it; under it there is, unless that is the axis.
+  const before = points.at(-2);
+  const under = !beside && before !== undefined && before.value > last.value && y(last.value) + 14 + s.big < bottom;
   const lines = runs(points).filter((r) => r.length > 1);
 
   // Values written on the chart: the latest always, then the one it is compared with, the highest and the lowest, each
@@ -110,7 +113,7 @@ function Drawing({ points, label, base, s }: { points: readonly ChartPoint[]; la
       <text
         className="latest"
         x={beside ? x(last.at) + 22 : Math.min(x(last.at), s.W - textWidth(formatShort(last.fact), s.big) / 2 - 4)}
-        y={beside ? y(last.value) + 9 : y(last.value) - 20}
+        y={beside ? y(last.value) + 9 : under ? y(last.value) + 12 + s.big : y(last.value) - 20}
         fontSize={s.big}
         textAnchor={beside ? "start" : "middle"}
       >

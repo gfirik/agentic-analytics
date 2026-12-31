@@ -231,9 +231,10 @@ html{scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after,::details-content{animation:none!important;transition:none!important}}
 @media (forced-colors:active){.dbar i,.track i,.sbar span,.key{forced-color-adjust:none}}
 @media print{
-  /* Closed parts hold the evidence, so they print; only a metric's SQL stays closed. */
-  details:not(.src)::details-content{content-visibility:visible;display:block}
-  details:not(.src)::details-content{block-size:auto}
+  /* The paper shows what the screen shows: a part the reader opened prints, a closed one leaves no line that does nothing. */
+  details:not([open]):not(.sure){display:none}
+  summary{list-style:none}
+  summary::-webkit-details-marker{display:none}
   .print,.pt{display:none}
   .hero{margin:0;border-radius:14px}
   .say{grid-template-columns:1.45fr 1fr}

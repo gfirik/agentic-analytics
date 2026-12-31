@@ -128,7 +128,7 @@ export function FindingView({ f, scorecard, ctx }: { f: Finding; scorecard: Repo
             {ctx.assumptions.get(a)}
           </p>
         ))}
-        <details>
+        <details className="sure">
           <summary className="hint">How sure is this? {CONFIDENCE[f.confidence]}</summary>
           <dl className="kv">
             {f.confidence_reasons.length ? (
