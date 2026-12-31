@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { copiedFiles, LargestFalls } from "../src/overview.tsx";
 import { buildCtx, reportPeriod } from "../src/render.tsx";
+import { withoutRepeats } from "../src/sections.tsx";
 
 const fact = (id: string, value: number) => ({
   id,
@@ -53,6 +54,29 @@ describe("the months at the top", () => {
   it("are those of the sales, not of a price list from years before", () => {
     expect(reportPeriod(report("2021-09", [{ period: "2026-01", fact: "N1" }]))).toBe("Jan–Dec 2026");
     expect(reportPeriod(report("2026-02"))).toBe("Feb–Dec 2026");
+  });
+});
+
+describe("the tiles", () => {
+  const facts = new Map(
+    [fact("A1", 10), fact("A2", 12), fact("B1", 10), fact("B2", 12), fact("C1", 5), fact("C2", 5), fact("D1", 5), fact("D2", 5)].map(
+      (f) => [f.id, f],
+    ),
+  );
+  const row = (metric_id: string, k: string) => ({
+    metric_id,
+    value: `${k}2`,
+    series: [
+      { period: "2026-11", fact: `${k}1` },
+      { period: "2026-12", fact: `${k}2` },
+    ],
+  });
+  it("show a number once when two metrics have the same value in every period, and keep two that never move", () => {
+    const rows = [row("total_revenue", "B"), row("revenue", "A"), row("customers", "C"), row("shops", "D")] as unknown as Parameters<
+      typeof withoutRepeats
+    >[0];
+    const ctx = { facts } as unknown as Parameters<typeof withoutRepeats>[2];
+    expect(withoutRepeats(rows, "revenue", ctx).map((r) => r.metric_id)).toEqual(["revenue", "customers", "shops"]);
   });
 });
 

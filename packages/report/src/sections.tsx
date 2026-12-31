@@ -66,6 +66,27 @@ function Tile({ r, ctx }: { r: ScorecardRow; ctx: Ctx }) {
 }
 
 /**
+ * The rows without those that say an earlier one again: a model may draft "Total Revenue" over the paid lines beside our revenue
+ * without the refunded ones. Only the numbers show that both are one, so rows with the same unit and the same value in every
+ * period, two or more that differ, are one tile. The metric the report opened with counts as the first.
+ */
+export function withoutRepeats(rows: readonly ScorecardRow[], told: string | undefined, ctx: Pick<Ctx, "facts">): ScorecardRow[] {
+  const seen = new Set<string>();
+  return [...rows]
+    .sort((a, b) => Number(b.metric_id === told) - Number(a.metric_id === told))
+    .filter((r) => {
+      const points = (r.series ?? []).map((p) => ({ period: p.period, fact: ctx.facts.get(p.fact) }));
+      const values = points.map((p) => p.fact?.value);
+      // A number that never moves (five customers every month) is no proof that two metrics are one.
+      if (new Set(values).size < 2 || values.includes(undefined)) return true;
+      const key = JSON.stringify([points[0]?.fact?.unit, ...points.map((p) => [p.period, Number(p.fact?.value.toPrecision(12))])]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+/**
  * The scorecard (analysis-library §12): each KPI's latest value, its changes by name, its history and materiality. `told` is the metric
  * the report already opened with.
  */
@@ -78,7 +99,7 @@ export function ScorecardView({
   told?: string | undefined;
   ctx: Ctx;
 }) {
-  const rows = scorecard.rows.filter((r) => r.metric_id !== told);
+  const rows = withoutRepeats(scorecard.rows, told, ctx).filter((r) => r.metric_id !== told);
   return rows.length === 0 ? null : (
     <section aria-labelledby="scorecard">
       <h2 id="scorecard">{formatPeriodLabel(scorecard.period)} at a glance</h2>

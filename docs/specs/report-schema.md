@@ -270,6 +270,7 @@ Said from it by code, in the owner's words (owner test of 2026-12-31): under "Wh
   - document citations show the quoted span with page;
   - web citations show title, URL and fetch date with an **External** badge.
 - **What was counted:** with several files, a table names each with its months and its total, and a sentence names the months that no file has.
+- **Tiles:** a scorecard row with the same unit and the same value in every period as an earlier one (the headline metric counts as the first) is not drawn again; it stays in the JSON.
 - **Accessibility and print:** one light theme, keyboard navigation, WCAG AA contrast (4.5:1 for text on a segment, 3:1 for chart marks), print-friendly CSS. Print shows what the screen shows: a part the reader opened prints in full (numbers tables unclipped), a closed one is left out, and each finding keeps its line on how sure it is. Closing the number panel returns the focus to what opened it.
 - **Visual reference:** the input-output section of `docs/assets/blueprint.html`.
 
