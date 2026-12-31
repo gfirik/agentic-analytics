@@ -1,5 +1,6 @@
 // What a person checks before the analysis, in their own terms (interfaces §5): which column is the money, in which
 // currency, and who bought what; or, before anything else, whether files with the same columns are one table.
+
 import { withheld } from "@agentic-analytics/agent";
 import { heldBack } from "@agentic-analytics/metrics";
 import {
@@ -13,6 +14,7 @@ import {
 } from "@agentic-analytics/profile";
 import { type CheckChoice, type CheckView, type MetricDef, screen } from "@agentic-analytics/schema";
 import { ident, sql, tableName, type Workspace } from "@agentic-analytics/store";
+import { product, sums, totalPerMember } from "./check.sql.ts";
 
 type Table = ProfileSummary["tables"][number];
 
@@ -43,7 +45,7 @@ export async function checkView(
             })),
           }
         : {}),
-      may_not_add: asked.reason ?? "different_columns",
+      may_not_add: [...(asked.reasons ?? ["different_columns" as const])],
       can_add: asked.can_add ?? true,
       dates: [],
       numbers: [],
@@ -65,9 +67,9 @@ export async function checkView(
   const times = !amount && price !== undefined && quantity !== undefined;
 
   const numeric = shown.filter((c) => isAmountType(c.type)).map((c) => c.name);
-  const sums = numeric.map((n) => ident(n).quoted);
-  if (times) sums.push(`${ident(quantity).quoted} * ${ident(price).quoted}`);
-  const totals = await totalsOf(ws, table.name, sums);
+  const added = numeric.map((n) => ident(n).quoted);
+  if (times) added.push(product(quantity, price));
+  const totals = await totalsOf(ws, table.name, added);
   const total = new Map(numeric.map((n, i) => [n, totals[i]]));
   const choices = shown.map((c): CheckChoice => {
     const t = total.get(c.name);
@@ -110,13 +112,9 @@ export async function checkView(
 
 const totalField = (total: number | undefined) => (total === undefined ? {} : { total });
 
-/** One scan for every sum. The expressions are made of checked identifiers only. */
 async function totalsOf(ws: Workspace, table: string, expressions: readonly string[]): Promise<(number | undefined)[]> {
   if (!expressions.length) return [];
-  const r = await ws.one<Record<string, number | null>>({
-    text: `SELECT ${expressions.map((e, i) => `CAST(sum(${e}) AS DOUBLE) AS s${i}`).join(", ")} FROM ${ident(table).quoted} WHERE NOT _is_total`,
-    params: [],
-  });
+  const r = await ws.one<Record<string, number | null>>(sums(table, expressions));
   return expressions.map((_, i) => r?.[`s${i}`] ?? undefined);
 }
 
@@ -138,12 +136,7 @@ async function filesOf(ws: Workspace, files: FileGroup["files"], amount?: string
   // Of files added together, what was counted from each: days that are in two of them are counted once.
   const counted = new Map(
     union && amount
-      ? (
-          await ws.all<{ id: string; total: number | null }>({
-            text: `SELECT _member AS id, CAST(sum(${ident(amount).quoted}) AS DOUBLE) AS total FROM ${ident(union).quoted} WHERE NOT _is_total GROUP BY _member`,
-            params: [],
-          })
-        ).map((r) => [r.id, r.total ?? undefined])
+      ? (await ws.all<{ id: string; total: number | null }>(totalPerMember(union, amount))).map((r) => [r.id, r.total ?? undefined])
       : [],
   );
   const own = new Map(

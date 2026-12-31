@@ -67,6 +67,8 @@ export const WHY_NOT_ADDED = {
   running_totals: "the amounts grow from file to file like running totals, and adding those would count sales many times",
 } as const;
 export type NotAddedReason = keyof typeof WHY_NOT_ADDED;
+/** Every reason, to follow the same words: a person who answers has to have seen all of them. */
+export const whyNotAdded = (reasons: readonly NotAddedReason[]): string => reasons.map((r) => WHY_NOT_ADDED[r]).join("; also, ");
 export const NOT_ADDED_REASONS = Object.keys(WHY_NOT_ADDED) as [NotAddedReason, ...NotAddedReason[]];
 
 /** A person's answer about such files: one table, or only one of them. */

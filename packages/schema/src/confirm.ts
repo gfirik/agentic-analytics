@@ -45,7 +45,7 @@ export const CheckView = z.object({
     }),
   ),
   /** Files with the same columns that may not be one table, and why (ingestion spec §7a): answered with `same_columns`. */
-  may_not_add: z.enum(NOT_ADDED_REASONS).optional(),
+  may_not_add: z.array(z.enum(NOT_ADDED_REASONS)).optional(),
   /** False when adding them is impossible: a column holds numbers in one and words in another. */
   can_add: z.boolean().optional(),
   /** `may_not_add: versions`: the same days in two files, each with its rows and total within them; answered with `versions`. */

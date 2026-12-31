@@ -23,8 +23,8 @@ export interface Candidate {
 
 export interface Group {
   readonly members: readonly Candidate[];
-  /** Undefined: they are parts of one table. */
-  readonly reason?: NotAddedReason;
+  /** Why they may not be parts of one table, every reason; none: they are. */
+  readonly reasons: readonly NotAddedReason[];
   /** The days that are in two of the files. */
   readonly repeats?: Overlaps;
 }
@@ -139,27 +139,27 @@ function runningTotals(members: readonly Candidate[]): boolean {
   return pairs > 0 && up >= pairs / 2 && down <= pairs / 10;
 }
 
-function whyNot(members: readonly Candidate[], repeats: Overlaps | undefined): NotAddedReason | undefined {
+function whyNot(members: readonly Candidate[], repeats: Overlaps | undefined): NotAddedReason[] {
+  const out: NotAddedReason[] = [];
   const [first] = members as [Candidate];
   const names = columnSet(first);
-  if (members.some((m) => likeness(names, columnSet(m)) < 1)) return "different_columns";
+  if (members.some((m) => likeness(names, columnSet(m)) < 1)) out.push("different_columns");
   const kinds = new Set(members.map((m) => (LINES.has(m.kind.kind) ? "lines" : m.kind.kind)));
-  if (kinds.size > 1) return "different_kind";
-  if (!canAdd(members)) return "different_types";
-  if (first.table.columns.some((c) => new Set(typesOf(members, c.name).map((x) => x.currency ?? "")).size > 1)) return "currency";
+  if (kinds.size > 1) out.push("different_kind");
+  if (!sameTypes(members)) out.push("different_types");
+  if (first.table.columns.some((c) => new Set(typesOf(members, c.name).map((x) => x.currency ?? "")).size > 1)) out.push("currency");
   const orders = members.flatMap((m) => (m.dateOrder ? [m.dateOrder] : []));
-  if (new Set(orders).size > 1) return "date_order";
-  // Which of two versions is right comes first: "add them" would count both.
-  if (repeats?.versions.length) return "versions";
-  if (repeats ? repeats.unlike : overlap(members)) return "same_period";
+  if (new Set(orders).size > 1) out.push("date_order");
+  if (repeats?.versions.length) out.push("versions");
+  if (repeats ? repeats.unlike : overlap(members)) out.push("same_period");
   const amount = amountOf(first);
   const medians = members.flatMap((m) => {
     const v = m.profile.columns.find((c) => c.name === amount)?.median;
     return v ? [Math.abs(v)] : [];
   });
-  if (medians.length > 1 && Math.max(...medians) / Math.min(...medians) >= SCALE) return "scale";
-  if (runningTotals(members)) return "running_totals";
-  return undefined;
+  if (medians.length > 1 && Math.max(...medians) / Math.min(...medians) >= SCALE) out.push("scale");
+  if (runningTotals(members)) out.push("running_totals");
+  return out;
 }
 
 /** The files that may be parts of one table, in date order, and why each group is not one when something speaks against it. */
@@ -194,8 +194,7 @@ export function sameColumnGroups(tables: readonly Candidate[], choices?: readonl
       const repeats = members.every((m) => m.profile.date_column || m.table.rows.some((r) => r.period))
         ? overlaps(members, amountOf(members[0] as Candidate), choices)
         : undefined;
-      const reason = whyNot(members, repeats);
-      return { members, ...(repeats ? { repeats } : {}), ...(reason ? { reason } : {}) };
+      return { members, ...(repeats ? { repeats } : {}), reasons: whyNot(members, repeats) };
     });
 }
 
@@ -223,8 +222,13 @@ export function unionColumns(members: readonly Candidate[]): NormalizedColumn[] 
   return columnNames(members).map((n) => unionColumn(members, n));
 }
 
-/** Whether a person's "add" can be carried out: every file has the amount, and a column that is a date here and words there has no common type. */
+/** Whether a person's "add" can be carried out: there is one type for each column, and no sum of dollars and euros. */
 export const canAdd = (members: readonly Candidate[]): boolean =>
+  sameTypes(members) &&
+  columnNames(members).every((n) => new Set(typesOf(members, n).flatMap((c) => (c.currency ? [c.currency] : []))).size <= 1);
+
+/** Every file has the amount, and a column that is a date here and words there has no common type. */
+const sameTypes = (members: readonly Candidate[]): boolean =>
   // Without the amount column a file would be in the table and not in its total.
   new Set(members.map(amountOf)).size <= 1 &&
   columnNames(members).every((n) => new Set(typesOf(members, n).map((x) => FAMILY[x.type])).size <= 1);

@@ -77,5 +77,6 @@ export {
   STAGE_NAMES,
   STAGES,
   WHY_NOT_ADDED,
+  whyNotAdded,
 } from "./stages.ts";
 export { type ReportValidation, validateReport } from "./validate.ts";

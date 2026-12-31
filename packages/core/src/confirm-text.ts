@@ -1,6 +1,6 @@
 // The confirm screen as plain text (semantics §5): the same lines for the CLI and for an MCP client. Roles come first,
 // because a changed role changes which metrics code drafts; the metrics follow.
-import { type CheckView, type ConfirmView, WHY_NOT_ADDED } from "@agentic-analytics/schema";
+import { type CheckView, type ConfirmView, whyNotAdded } from "@agentic-analytics/schema";
 
 const roleLine = (r: ConfirmView["roles"][number]): string =>
   `${r.table}.${r.label} → ${r.role} [${r.status}] (${r.evidence.length ? r.evidence.join("; ") : "no evidence"})`;
@@ -27,7 +27,7 @@ export function confirmScreenLines(v: ConfirmView): string[] {
 export function filesQuestionLines(check: CheckView): string[] {
   if (!check.may_not_add) return [];
   return [
-    `These files have the same columns, but ${WHY_NOT_ADDED[check.may_not_add]}:`,
+    `These files have the same columns, but ${whyNotAdded(check.may_not_add)}:`,
     ...check.files.map((f) => {
       const parts = [
         `${f.rows} rows`,
@@ -40,6 +40,8 @@ export function filesQuestionLines(check: CheckView): string[] {
       `Which is right for ${v.from} to ${v.to}?`,
       ...v.files.map((f) => `  ${f.table_id}: ${f.file}, ${f.rows} rows${f.total === undefined ? "" : `, total ${f.total}`}`),
     ]),
-    ...(check.can_add ? [] : ["They can't be added: a column holds numbers in one and words or dates in another."]),
+    ...(check.can_add
+      ? []
+      : ["They can't be added: a column has numbers in one and words or dates in another, or they are in different currencies."]),
   ];
 }

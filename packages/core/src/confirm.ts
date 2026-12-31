@@ -165,14 +165,17 @@ export async function confirmJob(dir: string, yaml: string): Promise<ConfirmOutc
     if (file.same_columns) {
       const asked = heldBack((await stageOutput<ProfileSummary>(ws, "PROFILE")) as ProfileSummary);
       if (!asked) throw new JobError("BAD_METRICS", "no files wait for this answer");
-      if (file.same_columns === "add" && !asked.can_add)
-        throw new JobError("BAD_METRICS", "these files can't be added: a column holds numbers in one and words or dates in another");
-      if (file.same_columns === "add" && asked.reason === "versions" && !file.versions?.length)
+      if (file.same_columns === "add" && !asked.can_add && !file.versions?.length)
+        throw new JobError(
+          "BAD_METRICS",
+          "these files can't be added: a column has numbers in one and words or dates in another, or they are in different currencies",
+        );
+      if (file.same_columns === "add" && asked.versions?.length && !file.versions?.length)
         throw new JobError("BAD_METRICS", "two files tell the same days differently: say which to use in `versions`");
       await restartFromFiles(ws, {
         ...options,
-        // Which of two versions is right settles only that: what else speaks against adding the files is still asked.
-        ...(asked.reason === "versions" && file.same_columns === "add" ? {} : { sameColumns: file.same_columns }),
+        // Which of two versions is right settles only that: what else speaks against adding the files is asked next.
+        ...(asked.versions?.length && file.same_columns === "add" ? {} : { sameColumns: file.same_columns }),
         ...(file.versions ? { versions: [...file.versions, ...(options.versions ?? [])] } : {}),
       });
       return { resume: true, confirmed: 0, roles_changed: 0, redrafted: false };

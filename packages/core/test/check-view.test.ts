@@ -87,7 +87,7 @@ describe("files with the same columns that may not add up", () => {
     const { dir, first } = await start(again);
     expect(first).toBe("waiting");
     const c = await check(dir);
-    expect(c).toMatchObject({ may_not_add: "versions", can_add: true });
+    expect(c).toMatchObject({ may_not_add: ["versions"], can_add: true });
     expect(c.versions?.[0]?.files.map((f) => f.total)).toEqual(expect.arrayContaining([TOTAL, TOTAL + 1]));
     expect(c.files.map((f) => [f.file, f.total])).toEqual(
       expect.arrayContaining([
@@ -123,7 +123,7 @@ describe("files with the same columns that may not add up", () => {
     const numbers = sales.replace(/,(\d+)$/gm, ",$1,7").replace("amount\n", "amount,extra\n");
     const { dir, first } = await start({ "a.csv": words, "b.csv": numbers.replaceAll("2026-", "2025-") });
     expect(first).toBe("waiting");
-    expect(await check(dir)).toMatchObject({ may_not_add: "different_types", can_add: false });
+    expect(await check(dir)).toMatchObject({ may_not_add: ["different_types"], can_add: false });
     await expect(confirmJob(dir, "version: 1\nsame_columns: add\n")).rejects.toThrow("can't be added");
   }, 60_000);
 

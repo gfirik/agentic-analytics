@@ -316,3 +316,19 @@ describe("year and month tables", () => {
     expect(f.map((i) => [i.column, i.rows, i.details.left_out])).toEqual([["year", [4], true]]);
   });
 });
+
+describe("sales with a quantity and an amount of zero", () => {
+  it("are said once with their rows, and the others are not", async () => {
+    const t = table(
+      [DAY, AMOUNT, { name: "quantity", label: "Quantity", letter: "C", type: "integer" }],
+      [
+        ["2026-05-01", 100, 2],
+        ["2026-05-02", 0, 3],
+        ["2026-05-03", 50, 1],
+        ["2026-05-04", 0, 0],
+      ],
+    );
+    const found = (await rules(t)).issues.filter((i) => i.kind === "zero_amount");
+    expect(found.map((i) => [i.severity, i.rows])).toEqual([["low", [3]]]);
+  });
+});

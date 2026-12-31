@@ -410,11 +410,19 @@ export class JobManager {
     return readFileSync(path, "utf8");
   }
 
+  /** The report and the data it was made from: a job being made again still has the report, but not that data. */
+  private needsReport(id: string): void {
+    const dir = this.dir(id);
+    const status = readStatus(dir, id)?.status;
+    if (!existsSync(join(dir, "report.json")) || (status && status !== "done"))
+      throw new ManagerError("NOT_READY", `job ${id} has no finished report yet`);
+  }
+
   /** `texts`: each claim with its numbers filled in, for doors that only print. */
   async ask(id: string, question: string): Promise<Answer & { readonly texts: string[] }> {
     return this.claims.shared(id, async () => {
       const dir = this.dir(id);
-      if (!existsSync(join(dir, "report.json"))) throw new ManagerError("NOT_READY", `job ${id} has no report yet`);
+      this.needsReport(id);
       if (readStatus(dir, id)?.numbers_only)
         throw new ManagerError(
           "NO_MODEL",
@@ -428,7 +436,7 @@ export class JobManager {
   async explain(id: string, factId: string): Promise<FactExplanation> {
     return this.claims.shared(id, async () => {
       const dir = this.dir(id);
-      if (!existsSync(join(dir, "report.json"))) throw new ManagerError("NOT_READY", `job ${id} has no report yet`);
+      this.needsReport(id);
       try {
         return await explainFact(dir, factId);
       } catch (err) {

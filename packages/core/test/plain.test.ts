@@ -103,3 +103,74 @@ describe("one doubt is enough to ask", () => {
     60_000,
   );
 });
+
+describe("one “add” answers only what was asked", () => {
+  const cur = (rows: string[], sign: string) => csv(rows.map((l) => l.replace(/,([\d.]+)$/, `,${sign}$1`)));
+  const answer = async (manager: JobManager, id: string, body: object) => {
+    await manager.confirm(id, JSON.stringify({ version: 1, same_columns: "add", ...body }));
+    await manager.wait(id);
+    return (await manager.metrics(id)).check;
+  };
+  const versionsOf = (check: Awaited<ReturnType<typeof answer>>, use: number) =>
+    (check?.versions ?? []).map((v) => ({ files: v.files.map((f) => f.table_id), use: [v.files[use]?.table_id] }));
+
+  it("a corrected file with a column of its own: which one is right is asked, and “add” alone is refused", async () => {
+    const corrected = lines(3).map(
+      (l, i) =>
+        `${i ? l : l.replace(/^([^,]+),([^,]+),([^,]+),(\d+),(\d+),(\d+)$/, (_, d, c, p, q, r) => [d, c, p, Number(q) + 2, r, (Number(q) + 2) * Number(r)].join(","))},checked`,
+    );
+    const { manager, id, status } = await run({ ...plain(), "sales-03 corrected.csv": csv(corrected, `${HEAD},Note`) });
+    expect(status).toBe("awaiting_confirmation");
+    const { check } = await manager.metrics(id);
+    expect(check?.may_not_add).toEqual(["different_columns", "versions"]);
+    await expect(manager.confirm(id, JSON.stringify({ version: 1, same_columns: "add" }))).rejects.toThrow("which to use");
+    // Which file is right settles that only: the column of its own is asked about next.
+    const next = await answer(manager, id, { versions: versionsOf(check, 0) });
+    expect(next?.versions).toBeUndefined();
+    expect(next?.may_not_add).toEqual(["different_columns"]);
+    const last = await answer(manager, id, {});
+    expect(last?.may_not_add).toBeUndefined();
+    expect(last?.files).toHaveLength(7);
+  }, 90_000);
+
+  it("dollars and euros are never one total, also when a corrected month is settled first", async () => {
+    const files = Object.fromEntries([1, 2, 3, 4, 5, 6].map((m) => [`sales-0${m}.csv`, cur(lines(m), m > 4 ? "€" : "$")]));
+    const { manager, id } = await run(files);
+    const { check } = await manager.metrics(id);
+    expect(check).toMatchObject({ may_not_add: ["currency"], can_add: false });
+    await expect(manager.confirm(id, JSON.stringify({ version: 1, same_columns: "add" }))).rejects.toThrow("different currencies");
+  }, 90_000);
+
+  it("the answer about the files is asked again when the questions are opened again, and the old report waits", async () => {
+    const files = {
+      ...plain(),
+      "shop two.csv": csv(
+        lines(2).map((l) =>
+          l
+            .replace(/^(\S{10}),[^,]+/, "$1,Corner Shop")
+            .replace(/,(\d+),(\d+),\d+$/, (_, q, p) => `,${Number(q) + 9},${p},${(Number(q) + 9) * Number(p)}`),
+        ),
+      ),
+    };
+    const { manager, id } = await run(files);
+    await manager.confirm(id, JSON.stringify({ version: 1, same_columns: "separate" }));
+    await manager.wait(id);
+    await manager.confirm(id, (await manager.metrics(id)).yaml);
+    expect((await manager.wait(id)).status).toBe("done");
+    const [fact] = (await manager.report(id)).facts;
+    await manager.explain(id, fact?.id ?? "");
+
+    await manager.reopen(id);
+    await manager.wait(id);
+    const { check } = await manager.metrics(id);
+    expect(check?.may_not_add).toEqual(["same_period"]);
+    // The numbers of the old report can't be explained from data that is being read anew.
+    await expect(manager.explain(id, fact?.id ?? "")).rejects.toThrow("no finished report");
+    await answer(manager, id, {});
+    await manager.confirm(id, (await manager.metrics(id)).yaml);
+    expect((await manager.wait(id)).status).toBe("done");
+    const said = (await manager.report(id)).assumptions.map((a) => a.text).join("\n");
+    expect(said).toContain("were added together as one table, as you chose");
+    expect(said).not.toContain("cover different months");
+  }, 120_000);
+});

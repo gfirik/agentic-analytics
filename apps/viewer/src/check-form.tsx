@@ -2,7 +2,7 @@
 // bought what. An answer that changes something is sent at once and the calculations are drafted again from it. Files
 // with the same columns that may not add up are asked about first, on their own.
 import type { CheckChoice, CheckView, ConfirmView } from "@agentic-analytics/schema";
-import { type SameColumnsChoice, WHY_NOT_ADDED } from "@agentic-analytics/schema/stages";
+import { type SameColumnsChoice, whyNotAdded } from "@agentic-analytics/schema/stages";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Api, errorText } from "./api.ts";
 
@@ -196,7 +196,7 @@ export function CheckForm({
     return (
       <section className="check-form">
         <h2>{check.can_add ? "Should these files be added together?" : "These files can't be added together"}</h2>
-        <p>They have the same columns, but {WHY_NOT_ADDED[check.may_not_add]}.</p>
+        <p>They have the same columns, but {whyNotAdded(check.may_not_add)}.</p>
         <Files files={check.files} />
         <div className="actions">
           {check.can_add ? (

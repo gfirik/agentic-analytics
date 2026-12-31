@@ -23,7 +23,7 @@ import {
   type Report,
   type ReportMetric,
   type Source,
-  WHY_NOT_ADDED,
+  whyNotAdded,
 } from "@agentic-analytics/schema";
 import { loadUnions, sql, type Workspace, withUnionsOf } from "@agentic-analytics/store";
 import { caveatAssumptions } from "./caveats.ts";
@@ -187,7 +187,9 @@ const ISSUE_WORDING: Record<string, string> = {
   unit_error: "Some values look like they are in a different unit than the rest of the column",
   negative_quantity: "Some quantities are negative",
   rate_above_100: "Some rates are above one hundred percent",
-  negative_amount: "Some sales amounts are negative and the file has no refund or return marker, so they may be entry errors",
+  negative_amount:
+    "Some sales amounts are negative, and no column says they are returns. They were taken off the total; check that they are not typing mistakes",
+  zero_amount: "Some sales have a quantity but an amount of zero: goods given for nothing, or a price nobody filled in",
   non_monotone_cumulative:
     "A cumulative series falls from one period to the next within a year; this is likely a revision or a negative month, and the figures are used as given",
   future_date: "Some dates are after today's date",
@@ -236,17 +238,34 @@ async function qualityIssues(ws: Workspace, quarantined: readonly string[]): Pro
     prefix: string | null;
     left_out: string | null;
     cause: string | null;
+    n: string | null;
+    quantity: string | null;
   }>(
-    sql`SELECT i.id, i.kind, i.severity, f.name AS file, i.source_id, i.rows, i.column_name, i.details->>'prefix' AS prefix, i.details->>'left_out' AS left_out, i.details->>'cause' AS cause
+    sql`SELECT i.id, i.kind, i.severity, f.name AS file, i.source_id, i.rows, i.column_name, i.details->>'prefix' AS prefix, i.details->>'left_out' AS left_out, i.details->>'cause' AS cause,
+               i.details->>'count' AS n, i.details->>'quantity' AS quantity
         FROM quality_issues i LEFT JOIN files f ON f.id = i.file_id ORDER BY TRY_CAST(substr(i.id, 2) AS INTEGER), i.id`,
   );
   // One report item per kind of issue in one column of one table: a real file can have thousands of negative
   // quantities, and a list of thousands of identical items hides every other issue. The item cites the first rows.
+  // Files read as one table are one table here too: twelve monthly files say it once.
+  const unionOf = new Map([...(await loadUnions(ws))].flatMap(([id, members]) => members.map((m) => [m, id] as const)));
   const groups = new Map<string, (typeof rows)[number][]>();
   for (const r of rows) {
-    const key = JSON.stringify([r.kind, r.file, r.source_id, r.column_name]);
-    groups.set(key, [...(groups.get(key) ?? []), r]);
+    const union = r.column_name && unionOf.get(r.source_id ?? "");
+    const key = JSON.stringify(union ? [r.kind, union, r.column_name] : [r.kind, r.file, r.source_id, r.column_name]);
+    const group = groups.get(key);
+    if (group) group.push(r);
+    else groups.set(key, [r]);
   }
+  // A return has its quantity and its amount below zero: the amount's note says it for both.
+  const placeOf = (r: (typeof rows)[number]) => (r.rows ?? []).map((row) => `${r.source_id}/${row}`);
+  for (const amounts of [...groups.values()].filter((g) => g[0]?.kind === "negative_amount"))
+    for (const [key, quantities] of groups) {
+      if (quantities[0]?.kind !== "negative_quantity") continue;
+      const places = new Set(quantities.flatMap(placeOf));
+      const all = amounts.reduce((a, r) => a + Number(r.n ?? 0), 0);
+      if (places.size === all && amounts.flatMap(placeOf).every((p) => places.has(p))) groups.delete(key);
+    }
   const rank = { high: 0, medium: 1, low: 2 } as const;
   // Grouped items are numbered Q1, Q2, … in order. Nothing in the report refers to a quality item by id (claims cite
   // facts, assumptions and questions cite findings), so the workspace ids (one per flagged row) need not survive.
@@ -265,12 +284,24 @@ async function qualityIssues(ws: Workspace, quarantined: readonly string[]): Pro
     const leftOut = r.kind === "future_date" && g.some((x) => x.left_out === "true") ? LEFT_OUT : "";
     const wording = r.kind === "no_tables_found" && r.cause === "too_few_rows" ? TOO_FEW_ROWS : ISSUE_WORDING[r.kind];
     const what = `${wording ?? `Data issue: ${r.kind.replace(/_/g, " ")}`}${leftOut}`;
-    const where = [r.column_name ? `column ${q(r.column_name)}` : "", r.file ? `in ${q(r.file)}` : ""].filter(Boolean).join(" ");
-    const cited = [...new Set(g.flatMap((x) => x.rows ?? []))].sort((a, b) => a - b).slice(0, MAX_CITED_ROWS);
+    const where = [
+      r.column_name ? `column ${q(r.column_name)}` : "",
+      r.file ? `in ${q(r.file)}${new Set(g.map((x) => x.file)).size > 1 ? " and other files" : ""}` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
     const severity = g.map((x) => x.severity).sort((a, b) => rank[a] - rank[b])[0] ?? r.severity;
-    const citations = r.source_id ? [{ source_id: r.source_id, ...(cited.length ? { rows: cited } : {}) }] : [];
+    const citations = [...new Set(g.flatMap((x) => x.source_id ?? []))].map((source_id) => {
+      const cited = [...new Set(g.flatMap((x) => (x.source_id === source_id ? (x.rows ?? []) : [])))].sort((a, b) => a - b);
+      return { source_id, ...(cited.length ? { rows: cited.slice(0, MAX_CITED_ROWS) } : {}) };
+    });
     const prefixes = [...new Set(g.flatMap((x) => (x.prefix ? [x.prefix] : [])))];
-    const count = r.source_id && r.column_name ? qualityCount(r.kind, r.source_id, r.column_name, prefixes) : undefined;
+    // Of files read as one table, the rows that were counted: a sale that two of them hold is one.
+    const table = unionOf.get(r.source_id ?? "") ?? r.source_id;
+    const count =
+      table && r.column_name
+        ? qualityCount(r.kind, table, r.column_name, { prefixes, ...(r.quantity ? { quantity: r.quantity } : {}) })
+        : undefined;
     let howMany = "";
     if (count) {
       const value = Number((await ws.one<{ value: number }>(count))?.value ?? 0);
@@ -367,7 +398,9 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
   for (const g of input.fileGroups ?? [])
     if (g.decision === "added")
       assume(
-        `${fileList(g)} have the same columns${g.repeated?.length ? "" : " and cover different months"}, so they were added together as one table.`,
+        g.reasons?.length
+          ? `${fileList(g)} were added together as one table, as you chose.`
+          : `${fileList(g)} have the same columns${g.repeated?.length ? "" : " and cover different months"}, so they were added together as one table.`,
       );
   if (input.documentsNotRead) assume("Documents and emails were not read: that needs an AI model, and this report was made without one.");
   assumptions.push(...caveatAssumptions(input.findings, input.codeClaims ?? new Map(), input.facts, assumptions.length + 1));
@@ -391,7 +424,7 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
   for (const g of input.fileGroups ?? [])
     if (g.decision === "asked")
       add({
-        question: `Do ${fileList(g)} add up to a single table? They were not added, and nothing was measured from them: ${WHY_NOT_ADDED[g.reason ?? "different_columns"]}.`,
+        question: `Do ${fileList(g)} add up to a single table? They were not added, and nothing was measured from them: ${whyNotAdded(g.reasons ?? ["different_columns"])}.`,
         why_it_matters: "Measuring part of the data as if it were all of it, or adding files that overlap, gives a wrong total.",
         would_change: [],
       });

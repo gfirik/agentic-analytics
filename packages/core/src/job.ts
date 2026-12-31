@@ -3,7 +3,7 @@
 // with its own DuckDB file. Inputs are copied into the folder, so a killed job resumes with nothing but the folder:
 // completed stages are skipped, the interrupted one is reset and re-run. The model is used only by METRICS_DRAFT
 // (optional), EXPLAIN and DECIDE; everything numeric is deterministic code.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type AnalysisSections,
@@ -189,6 +189,28 @@ async function priorRun(path: string): Promise<PriorRun> {
   }
 }
 
+/** An empty workspace with the job's id, options and events, put in the old one's place only once it is whole. */
+async function startOver(path: string, prior: PriorRun): Promise<void> {
+  const fresh = `${path}.new`;
+  const drop = (p: string) => {
+    rmSync(p, { force: true });
+    rmSync(`${p}.wal`, { force: true });
+  };
+  drop(fresh);
+  const ws = await Workspace.open(fresh);
+  try {
+    if (prior.options) await setMeta(ws, "options", prior.options);
+    if (prior.jobId) await setMeta(ws, "job_id", prior.jobId);
+    for (const e of prior.events)
+      await ws.run(sql`INSERT INTO events VALUES (${e.seq}, ${e.job_id}, ${e.occurred_at}::TIMESTAMP, ${e.type}, ${e.payload}::JSON)`);
+    await ws.run(sql`CHECKPOINT`);
+  } finally {
+    ws.close();
+  }
+  rmSync(`${path}.wal`, { force: true });
+  renameSync(fresh, path);
+}
+
 /** Whether the job was given a document or an email. */
 async function hasDocuments(ws: Workspace): Promise<boolean> {
   const r = await ws.one<{ n: number }>(sql`SELECT count(*)::INTEGER AS n FROM sources WHERE kind IN ('document', 'email')`);
@@ -224,18 +246,9 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
   // A job that never finished PROFILE has no data worth keeping: start its workspace from scratch. Its options and id
   // are kept, so the resume command printed after the failure still works (the inputs stay in input/).
   const prior = existsSync(path) ? await priorRun(path) : undefined;
-  if (prior && !prior.profiled) {
-    rmSync(path, { force: true });
-    rmSync(`${path}.wal`, { force: true });
-  }
+  if (prior && !prior.profiled) await startOver(path, prior);
   const ws = await Workspace.open(path);
   try {
-    if (prior && !prior.profiled) {
-      if (prior.options) await setMeta(ws, "options", prior.options);
-      if (prior.jobId) await setMeta(ws, "job_id", prior.jobId);
-      for (const e of prior.events)
-        await ws.run(sql`INSERT INTO events VALUES (${e.seq}, ${e.job_id}, ${e.occurred_at}::TIMESTAMP, ${e.type}, ${e.payload}::JSON)`);
-    }
     let options = await meta<JobOptions>(ws, "options");
     let jobId = await meta<string>(ws, "job_id");
     if (!options) {
@@ -304,7 +317,10 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               code: "QUARANTINED",
               message: `${t.quarantined.length} table(s) quarantined for text addressed to a model`,
             });
-          return model ? { ...summary, semantics: await namedByModel(ws, model, summary, new Set(t.quarantined), ctx.log) } : summary;
+          // A guess is for a person to look at: where nobody will, a column the code can't name stays unnamed.
+          return model && opts.autoConfirm !== true
+            ? { ...summary, semantics: await namedByModel(ws, model, summary, new Set(t.quarantined), ctx.log) }
+            : summary;
         },
       },
       {
@@ -654,6 +670,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const draft = JSON.parse(readFileSync(join(dir, "report.draft.json"), "utf8")) as Report;
           // Outputs of an earlier attempt must not outlive this one.
           rmSync(join(dir, "report.json"), { force: true });
+          rmSync(join(dir, "report.html"), { force: true });
           rmSync(join(dir, "diagnostics.json"), { force: true });
           try {
             const r = await verifyReport(draft, {

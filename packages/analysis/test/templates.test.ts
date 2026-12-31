@@ -304,3 +304,14 @@ describe("gone_quiet.v1: a customer who used to buy and has stopped", () => {
     expect(goneQuiet(TOTAL, rest)).toBeUndefined();
   });
 });
+
+describe("rows without a customer", () => {
+  it("are not a customer who came, went or stopped", () => {
+    const blank = {
+      ...series("revenue|customer=(none)", [0, 0, 0, 500], "currency"),
+      member: { dimension: "customer", value: null },
+    } as Series;
+    const at = blank.points.map((p) => p.period);
+    expect(newLost("revenue", REVENUE, [blank], at[2] ?? "", at[3] ?? "", "customer")).toBeUndefined();
+  });
+});

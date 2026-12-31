@@ -110,6 +110,7 @@ const ISSUES: Readonly<Record<string, string>> = {
   prefixed_id: "Order numbers with letters",
   repeated_period: "Two columns for one month",
   total_mismatch: "A total that doesn't add up",
+  zero_amount: "Sales without an amount",
   unit_error: "Values in another unit",
   unparseable_value: "Cells that couldn't be read",
 };

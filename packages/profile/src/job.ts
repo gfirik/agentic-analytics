@@ -19,7 +19,7 @@ import { ASSUME_BELOW, type Entity, matchEntities } from "./entities.ts";
 import { snakeCase } from "./names.ts";
 import { type ColumnIssue, type Grain, normalizeTable } from "./normalize.ts";
 import type { Skip, Versions } from "./overlaps.ts";
-import { periodPartsCoverage } from "./profile.sql.ts";
+import { periodPartsCoverage, rowsPerMember } from "./profile.sql.ts";
 import { inferBusinessModel } from "./roles/business.ts";
 import { detectRoles, type TableRoles } from "./roles/detect.ts";
 import { classifyTable, type KindResult } from "./roles/kinds.ts";
@@ -53,7 +53,8 @@ export interface FileGroup {
   /** `added`: read as the one table `table` (`t_u1`). `asked`: nothing was measured from them until a person answers. */
   readonly decision: "added" | "asked";
   readonly table?: string;
-  readonly reason?: NotAddedReason;
+  /** Asked: why. Added: what spoke against it when a person said to add them all the same. */
+  readonly reasons?: readonly NotAddedReason[];
   /** Added: days left out of a file because another one has them (`rows` counts what was read). */
   readonly repeated?: readonly Skip[];
   /** Asked, `versions`: the same days told differently by two files. */
@@ -317,7 +318,7 @@ async function joinSameColumns(
       ...(order ? { dateOrder: order.order } : {}),
     };
   });
-  for (const { members, reason, repeats } of sameColumnGroups(candidates, options.versions)) {
+  for (const { members, reasons, repeats } of sameColumnGroups(candidates, options.versions)) {
     const ids = members.map((m) => m.table.id);
     const parts = ids.flatMap((id) => tables.filter((t) => t.table_id === id));
     const files = parts.map((t) => ({
@@ -330,12 +331,13 @@ async function joinSameColumns(
     }));
     out.tables = out.tables.filter((t) => !ids.includes(t.table_id));
     // "Add" is no answer to which of two versions is right: that takes `versions`.
-    if (reason && !(options.sameColumns === "add" && canAdd(members) && reason !== "versions")) {
+    const mayAdd = !reasons.length || (options.sameColumns === "add" && canAdd(members) && !repeats?.versions.length);
+    if (!mayAdd) {
       out.held = [...out.held, ...parts];
       out.groups.push({
         files,
         decision: "asked",
-        reason,
+        reasons,
         can_add: canAdd(members),
         ...(repeats?.versions.length ? { versions: repeats.versions } : {}),
       });
@@ -358,14 +360,7 @@ async function joinSameColumns(
       })),
     );
     // The rows and days of a file that were read from it: the rest is in another one.
-    const counted = new Map(
-      (
-        await ws.all<{ id: string; n: number }>({
-          text: `SELECT _member AS id, CAST(count(*) AS INTEGER) AS n FROM ${ident(tableName(id)).quoted} WHERE NOT _is_total GROUP BY _member`,
-          params: [],
-        })
-      ).map((r) => [r.id, r.n]),
-    );
+    const counted = new Map((await ws.all<{ id: string; n: number }>(rowsPerMember(tableName(id)))).map((r) => [r.id, r.n]));
     const periodColumn = (members[0] as Candidate).profile.date_column;
     const profile = await profileTable(ws, union, periodColumn, options.today, grain);
     const found = await detectRoles(ws, union, profile);
@@ -388,6 +383,7 @@ async function joinSameColumns(
       files: files.map((f) => ({ ...f, rows: counted.get(f.table_id) ?? 0 })),
       decision: "added",
       table: tableName(id),
+      ...(reasons.length ? { reasons } : {}),
       ...(skips.length ? { repeated: skips } : {}),
     });
   }

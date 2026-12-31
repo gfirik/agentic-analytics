@@ -1,12 +1,14 @@
 // When the files can be read in only one way, there is nothing to ask (interfaces §5): the job goes on without the check
 // page, and the report says what was counted. One doubt is enough to ask. The list is strict on purpose: a page too many
 // costs a click, a wrong total read as right costs trust in every number.
+
 import { isAmountType, type ProfileSummary, type SemanticsSummary, type TableRoles } from "@agentic-analytics/profile";
 import { type MetricDef, screen } from "@agentic-analytics/schema";
 import { ident, sql, tableName, type Workspace } from "@agentic-analytics/store";
+import { moneyFits, sums } from "./check.sql.ts";
 
 /** Notes about the files that leave no doubt about the total. */
-const HARMLESS: ReadonlySet<string> = new Set(["duplicate_file", "prefixed_id"]);
+const HARMLESS: ReadonlySet<string> = new Set(["duplicate_file", "prefixed_id", "zero_amount"]);
 /** Quantity × price must give the amount on this share of the rows. */
 const LINES_FIT = 0.95;
 
@@ -61,16 +63,9 @@ export async function doubt(
   });
   if (rival) return "there is another column that may be the money";
 
-  const q = (name: string) => ident(name).quoted;
-  const fits =
-    quantity && price
-      ? `CAST(count(*) FILTER (WHERE abs(${q(quantity)} * ${q(price)} - ${q(amount)}) <= greatest(0.01, abs(${q(amount)}) * 0.005)) AS INTEGER)`
-      : "CAST(count(*) AS INTEGER)";
-  const got = await ws.one<{ n: number; blank: number; fits: number; total: number | null }>({
-    text: `SELECT CAST(count(*) AS INTEGER) AS n, CAST(count(*) FILTER (WHERE ${q(date)} IS NULL OR ${q(amount)} IS NULL) AS INTEGER) AS blank,
-      ${fits} AS fits, CAST(sum(${q(amount)}) AS DOUBLE) AS total FROM ${q(table.name)} WHERE NOT _is_total`,
-    params: [],
-  });
+  const got = await ws.one<{ n: number; blank: number; fits: number; total: number | null }>(
+    moneyFits(table.name, date, amount, quantity && price ? { quantity, price } : undefined),
+  );
   if (!got?.n || got.blank) return "some rows have no date or no amount";
   if (got.fits < got.n * LINES_FIT) return "quantity times price does not give the amount";
 
@@ -78,12 +73,9 @@ export async function doubt(
   const members = groups.flatMap((g) => g.files.map((f) => f.table_id));
   let apart = 0;
   for (const id of members) {
-    const r = await ws.one<{ total: number | null }>({
-      text: `SELECT CAST(sum(${q(amount)}) AS DOUBLE) AS total FROM ${q(tableName(id))} WHERE NOT _is_total`,
-      params: [],
-    });
-    if (r?.total == null) return "a file has no total";
-    apart += r.total;
+    const r = await ws.one<{ s0: number | null }>(sums(tableName(id), [ident(amount).quoted]));
+    if (r?.s0 == null) return "a file has no total";
+    apart += r.s0;
   }
   if (members.length && Math.abs(apart - (got.total ?? 0)) > Math.max(0.01, Math.abs(apart) * 1e-9))
     return "the files do not add up to the total";

@@ -7,6 +7,7 @@ import {
   aboveOneRows,
   fallingCumulativeRows,
   farFromMedian,
+  freeRows,
   futureDateRows,
   futurePeriodPartsRows,
   idPrefixes,
@@ -24,6 +25,7 @@ export type RuleIssueKind =
   | "unit_error"
   | "negative_quantity"
   | "negative_amount"
+  | "zero_amount"
   | "non_monotone_cumulative"
   | "rate_above_100"
   | "future_date"
@@ -155,6 +157,21 @@ export async function runRules(
           row: rows[0] as number,
           rows: rows.slice(0, MAX_ROWS),
           details: { count: rows.length },
+        });
+    }
+    // Sold for nothing: the total is right as it stands, but a price that nobody filled in is worth a look.
+    const quantity = roles?.columns.find((r) => r.role === "quantity")?.column;
+    if (isAmount && quantity && quantity !== c.name && kind && SALES_KINDS.has(kind)) {
+      const rows = (await ws.all<{ _row: number }>(freeRows(name, quantity, c.name))).map((r) => r._row);
+      if (rows.length)
+        issues.push({
+          ...base,
+          kind: "zero_amount",
+          severity: "low",
+          message: `"${c.label}" is zero in ${rows.length} rows that have a quantity`,
+          row: rows[0] as number,
+          rows: rows.slice(0, MAX_ROWS),
+          details: { count: rows.length, quantity },
         });
     }
     // A running total never falls within its year, except by a revision or a negative month; it is flagged, not repaired.

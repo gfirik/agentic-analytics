@@ -26,7 +26,7 @@ const csv = (head: string) =>
 
 type Answer = Record<"customer" | "product" | "quantity" | "unit_price", number | null>;
 let n = 0;
-async function read(head: string, answer?: Answer) {
+async function read(head: string, answer?: Answer, autoConfirm: true | "when_plain" = "when_plain") {
   const model = new FakeModel(answer ? [{ role: "extractor", match: "<columns>", object: answer }] : []);
   const manager = new JobManager({
     root: join(root, String(n++)),
@@ -35,7 +35,7 @@ async function read(head: string, answer?: Answer) {
     pollMs: 10,
   });
   const files = [{ name: "secret-company.csv", bytes: new TextEncoder().encode(csv(head)) }];
-  const { job_id } = await manager.create(files, { today: "2026-12-31", autoConfirm: "when_plain" });
+  const { job_id } = await manager.create(files, { today: "2026-12-31", autoConfirm });
   const { status } = await manager.wait(job_id);
   const asked = model.calls.map((c) => JSON.stringify(c)).filter((c) => c.includes("<columns>"));
   return { status, asked, view: await manager.metrics(job_id) };
@@ -61,6 +61,12 @@ describe("headers that say nothing", () => {
     expect(view.check?.date?.label).toBe("F1");
     expect(view.check?.customer).toBeUndefined();
     expect(view.check?.product).toBeUndefined();
+  }, 60_000);
+
+  it("are not guessed when nobody will be asked", async () => {
+    const { asked, view } = await read("F1,F2,F3,F4,F5,F6", { customer: 2, product: 1, quantity: 3, unit_price: 4 }, true);
+    expect(asked).toHaveLength(0);
+    expect(roles(view)).not.toMatchObject({ F3: "customer" });
   }, 60_000);
 
   it("are left to the person when the model does not answer", async () => {

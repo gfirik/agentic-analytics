@@ -121,6 +121,14 @@ export const farFromMedian = (table: string, column: string, median: number): Sq
 export const negativeRows = (table: string, column: string): Sql =>
   sql`SELECT _row FROM ${ident(table)} WHERE ${fragment(detail)} AND ${ident(column)} < 0 ORDER BY _row`;
 
+/** How many rows of a table made of several files came from each. */
+export const rowsPerMember = (union: string): Sql =>
+  sql`SELECT _member AS id, CAST(count(*) AS INTEGER) AS n FROM ${ident(union)} WHERE ${fragment(detail)} GROUP BY _member`;
+
+/** Rows with a quantity whose amount is zero: goods given for nothing, or a price nobody filled in. */
+export const freeRows = (table: string, quantity: string, amount: string): Sql =>
+  sql`SELECT _row FROM ${ident(table)} WHERE ${fragment(detail)} AND ${ident(quantity)} > 0 AND ${ident(amount)} = 0 ORDER BY _row`;
+
 /** Detail rows where the column is empty. */
 export const nullRows = (table: string, column: string): Sql =>
   sql`SELECT _row FROM ${ident(table)} WHERE ${fragment(detail)} AND ${ident(column)} IS NULL ORDER BY _row`;

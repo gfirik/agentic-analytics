@@ -427,6 +427,9 @@ export function topContributors(
   };
 }
 
+/** Rows without a customer or a product are not one that came or went. */
+const isNamed = (m: Series): boolean => m.member?.value !== null && String(m.member?.value ?? "").trim() !== "";
+
 // ── new_lost.v1 ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -442,8 +445,9 @@ export function newLost(
   dimension: string,
 ): Insight | undefined {
   const val = (m: Series, p: string) => m.points.find((x) => x.period === p)?.value ?? 0;
-  const lost = members.filter((m) => !isOther(m) && val(m, before) > 0 && val(m, after) === 0);
-  const gained = members.filter((m) => !isOther(m) && val(m, before) === 0 && val(m, after) > 0);
+  const known = members.filter((m) => !isOther(m) && isNamed(m));
+  const lost = known.filter((m) => val(m, before) > 0 && val(m, after) === 0);
+  const gained = known.filter((m) => val(m, before) === 0 && val(m, after) > 0);
   if (!lost.length && !gained.length) return undefined;
   const atRisk: Calc = {
     name: "lost_value",
@@ -495,7 +499,8 @@ const QUIET_MAX_PERIODS = 12;
  */
 export function goneQuiet(total: Series, m: Series): Insight | undefined {
   const pts = m.points;
-  if (isOther(m) || !m.member || m.unit !== "currency" || pts.some((p) => !Number.isFinite(p.value) || p.value < 0)) return undefined;
+  if (isOther(m) || !m.member || !isNamed(m) || m.unit !== "currency" || pts.some((p) => !Number.isFinite(p.value) || p.value < 0))
+    return undefined;
   const active = pts.flatMap((p, i) => (p.value > 0 ? [i] : []));
   const at = active.at(-1);
   if (at === undefined || active.length < QUIET_MIN_ACTIVE) return undefined;
