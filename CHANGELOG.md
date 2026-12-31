@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **Without an AI model.**
+  - `--numbers-only` (`numbers_only` in the API and MCP) makes the report with no model: every number, driver and chart, no explanations, recommendations or documents. The viewer offers it when no model is connected.
+  - Documents and emails work again inside `aa serve` and Docker: the document model could never be downloaded there.
 - **Reading files.**
   - Months or quarters across the columns become one row per period, with the 1C-style nested rows split.
   - Total and subtotal rows are told apart from customers and payments named "Total …".

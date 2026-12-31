@@ -9,7 +9,7 @@ The HTTP API (Hono + `@hono/zod-openapi`). The OpenAPI spec is generated from th
 
 | Method | Path | Does |
 |---|---|---|
-| POST | `/v1/jobs` | multipart `files[]` + `options` JSON (`web`, `objective`, `auto_confirm` (default true), `small_model`, `currency`, `today`) → `202 { job_id, status }` |
+| POST | `/v1/jobs` | multipart `files[]` + `options` JSON (`web`, `objective`, `auto_confirm` (default true), `small_model`, `numbers_only`, `currency`, `today`) → `202 { job_id, status }` |
 | GET | `/v1/jobs` | all jobs with their status |
 | GET | `/v1/jobs/{id}` | status, current stage, progress %, timings, error |
 | GET | `/v1/jobs/{id}/events` | SSE: the job's events so far, then live ones; the stream ends on `done`, `failed` or `awaiting_confirmation` |

@@ -149,7 +149,8 @@ export interface DecideInput {
   readonly defs: readonly MetricDef[];
   readonly catalog: Catalog;
   readonly grain: Grain;
-  readonly model: ModelClient;
+  /** Absent in a numbers-only job. */
+  readonly model?: ModelClient;
   readonly objective: string;
   readonly findings: readonly Finding[];
   readonly factsheet: FactSheet;
@@ -215,6 +216,9 @@ export async function decide(input: DecideInput): Promise<{
 }> {
   const dropped: Dropped[] = [];
   if (!input.findings.length) return { recommendations: [], dropped };
+  // Advice is a judgement, not a calculation: code never writes one in a model's place.
+  if (!input.model) return { recommendations: [], dropped, note: "no_model" };
+  const model = input.model;
   let req: DecideRequest;
   try {
     req = decideRequest({
@@ -241,7 +245,7 @@ export async function decide(input: DecideInput): Promise<{
   const request = { estimate: req.estimate, untrimmed: req.untrimmed, steps: req.steps };
   let object: DecideAnswer;
   try {
-    ({ object } = await input.model.generateObject({
+    ({ object } = await model.generateObject({
       role: "planner",
       schema: DecideAnswer,
       system: req.system,

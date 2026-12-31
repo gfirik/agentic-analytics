@@ -5,6 +5,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { JobPage, UploadPage } from "../src/App.tsx";
+import { ApiError } from "../src/api.ts";
 import { type Api, initialView, reduce } from "../src/index.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -159,6 +160,39 @@ describe("JobPage actions", () => {
     expect(ask).toHaveBeenCalledWith("j", "why?");
     expect(page.textContent).toContain("Revenue fell 12%");
     expect(page.textContent).toContain("1 statement(s) failed the checks");
+  });
+});
+
+describe("without an AI model", () => {
+  const drop = (page: HTMLElement) => {
+    const e = new Event("drop", { bubbles: true, cancelable: true });
+    Object.assign(e, { dataTransfer: { files: [new File(["date,amount"], "sales.csv")] } });
+    return act(async () => page.querySelector(".drop")?.dispatchEvent(e));
+  };
+
+  it("the upload page says so in plain words and goes on with the same files, on a click", async () => {
+    const createJob = vi.fn(async (_files: readonly File[], options: Record<string, unknown>) => {
+      if (!options.numbers_only) throw new ApiError(503, "NO_MODEL", "put GROQ_API_KEY in .env");
+      return "j2";
+    });
+    const page = await render(createElement(UploadPage, { api: fakeApi({ createJob }) }));
+    await drop(page);
+    await click(page, "Start");
+    expect(page.textContent).toContain("No AI model is connected");
+    expect(page.textContent).not.toContain("GROQ_API_KEY");
+    expect(createJob).toHaveBeenCalledTimes(1);
+    await click(page, "Make the report without AI");
+    expect(createJob.mock.calls[1]?.[0].map((f) => f.name)).toEqual(["sales.csv"]);
+    expect(createJob.mock.calls[1]?.[1]).toMatchObject({ numbers_only: true });
+    expect(location.hash).toBe("#/jobs/j2");
+  });
+
+  it("its report takes no questions, so no question box is shown", async () => {
+    const follow: Api["follow"] = async (_id, on) => on(event(0, { type: "done", report_path: "r" }));
+    const status = async () => ({ job_id: "j", status: "done", updated_at: base.at, numbers_only: true });
+    const page = await render(createElement(JobPage, { api: fakeApi({ follow, status }), jobId: "j" }));
+    expect(page.querySelector("iframe.report")).not.toBeNull();
+    expect(page.querySelector("#question")).toBeNull();
   });
 });
 

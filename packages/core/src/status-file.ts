@@ -19,6 +19,8 @@ export interface JobStatus extends ListFields {
   readonly stage?: Stage;
   /** Share of the pipeline's stages finished (0–100); a stage's own progress is in the events. */
   readonly progress: number;
+  /** The job runs without a model (JobOptions.numbersOnly): its report takes no questions. */
+  readonly numbers_only?: boolean;
   readonly created_at: string;
   readonly updated_at: string;
   /** Milliseconds per completed stage, by stage name. */

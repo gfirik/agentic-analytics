@@ -25,6 +25,8 @@ export interface JobSummary {
   readonly updated_at: string;
   readonly files?: readonly string[];
   readonly headline?: string;
+  /** Made without an AI model: the report takes no questions. */
+  readonly numbers_only?: boolean;
   readonly error?: { readonly code: string; readonly message: string };
 }
 

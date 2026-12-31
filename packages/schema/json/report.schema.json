@@ -973,7 +973,8 @@
       "type": "string",
       "enum": [
         "step_failed",
-        "none_passed"
+        "none_passed",
+        "no_model"
       ]
     },
     "open_questions": {

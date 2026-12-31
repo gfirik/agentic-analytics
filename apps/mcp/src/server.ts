@@ -147,6 +147,10 @@ export function createMcpServer(manager: JobManager, o: McpOptions = {}): McpSer
         objective: z.string().max(MAX_OBJECTIVE).optional().describe("The business goal recommendations are ranked by"),
         web: z.boolean().optional().describe("Allow sanitized web searches for context (off by default)"),
         small_model: z.boolean().optional(),
+        numbers_only: z
+          .boolean()
+          .optional()
+          .describe("Run without a model: numbers, drivers and charts; no explanations, recommendations or documents"),
         auto_confirm: z.boolean().optional().describe("Keep drafted metric definitions as assumptions (default true)"),
         currency: z.string().regex(CURRENCY_CODE).optional(),
         wait: z.boolean().optional().describe("Wait for the job to finish and return the summary"),
@@ -172,6 +176,7 @@ export function createMcpServer(manager: JobManager, o: McpOptions = {}): McpSer
           ...(a.objective ? { objective: a.objective } : {}),
           ...(a.web ? { web: true } : {}),
           ...(a.small_model ? { smallModel: true } : {}),
+          ...(a.numbers_only ? { numbersOnly: true } : {}),
           autoConfirm: a.auto_confirm ?? true,
         });
         return text(await describeStatus(a.wait ? await manager.wait(s.job_id) : s));

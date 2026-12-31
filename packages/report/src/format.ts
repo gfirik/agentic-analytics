@@ -119,6 +119,7 @@ export function formatCell(v: string | number | null, header: string): string {
 const RECOMMENDATIONS_NOTE_TEXT: Record<RecommendationsNote, string> = {
   step_failed:
     "No recommendation could be produced: the step that drafts actions did not return a valid result. The findings above still stand.",
+  no_model: "This report was made without an AI model, so it has no recommendations. The findings above are computed and checked by code.",
   none_passed: "Recommendations were drafted but none passed the checks. The findings above still stand.",
 };
 

@@ -35,7 +35,10 @@ git clone https://github.com/gfirik/agentic-analytics && cd agentic-analytics
 bun install
 bun run aa doctor                 # what this machine has: Node, DuckDB, models, SearXNG
 
-# A model: local Ollama…
+# No model yet: every number, driver and chart, without explanations or advice
+bun run aa analyze examples/coffee-roaster --yes --currency USD --today 2026-07-01 --numbers-only --open
+
+# With a model: local Ollama…
 ollama pull qwen3.5:9b
 # …or a free hosted endpoint (put the key in .env, never in a command you share)
 cp .env.example .env              # then set GROQ_API_KEY and PLANNER_MODEL=openai-compatible:groq:qwen/qwen3.8-27b

@@ -207,7 +207,7 @@ async function follow(id: string, out: string, deps: AnalyzeDeps): Promise<Analy
     print("");
     for (const l of reportSummaryText(report).split("\n")) print(l);
     print("");
-    for (const l of endingLines(report, id)) print(l);
+    for (const l of endingLines(report, id, !status.numbers_only)) print(l);
     print("");
     print(`report: ${join(dest, "report.json")}`);
     print(`html:   ${join(dest, "report.html")}`);
@@ -232,13 +232,14 @@ export async function analyzeCommand(input: AnalyzeInput, deps: AnalyzeDeps): Pr
 /** `aa jobs resume`: a stopped job runs on, one waiting for review is reviewed here, a finished one says so. */
 export async function resumeCommand(id: string, out: string, deps: ResumeDeps): Promise<AnalyzeResult> {
   const { manager, print } = deps;
-  const { status } = await manager.status(id);
+  const { status, numbers_only } = await manager.status(id);
   if (status === "done") {
     print(`job ${id} is already finished; its report: ${join(manager.root, id, "report.html")}`);
-    print(`Ask about it: aa ask ${id} "why did it change?"`);
+    if (!numbers_only) print(`Ask about it: aa ask ${id} "why did it change?"`);
     return { code: 0, jobId: id };
   }
-  if (status === "awaiting_confirmation") await deps.preflight?.();
-  else await manager.resume(id);
+  if (status === "awaiting_confirmation") {
+    if (!numbers_only) await deps.preflight?.();
+  } else await manager.resume(id);
   return follow(id, out, deps);
 }

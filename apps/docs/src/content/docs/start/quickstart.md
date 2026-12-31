@@ -27,6 +27,14 @@ bun run aa doctor
 
 `aa doctor` lists what this machine has: Node, DuckDB, any reachable model provider, SearXNG and Docling, with a fix for each missing piece.
 
+## No model yet? Start here
+
+```bash
+bun run aa analyze your-sales.xlsx --yes --numbers-only --open
+```
+
+`--numbers-only` calls no model at all: you get what changed, by how much and which customers or products moved it, with charts and every number checked. It has no written explanations or recommendations, and it doesn't read PDFs, Word files or emails. In the viewer, press **Make the report without AI** when it says no model is connected.
+
 ## 2. A model
 
 Pick one:
@@ -79,4 +87,4 @@ The port is published on 127.0.0.1 only. Set `API_TOKEN` in `.env` for bearer au
 
 ## No model at all?
 
-Everything except EXPLAIN and DECIDE runs without a model, and the whole test suite runs with a scripted model: `bun run check`. To see the full pipeline offline, the scripted demo replays the example: `AA_DEMO_MODEL=scripted bun run aa analyze examples/coffee-roaster --yes --embedder hash`. It is a replay, not an analysis.
+Use `--numbers-only` (above) for a report on your own files. The whole test suite runs with a scripted model: `bun run check`. To see the full pipeline offline, the scripted demo replays the example: `AA_DEMO_MODEL=scripted bun run aa analyze examples/coffee-roaster --yes --embedder hash`. It is a replay, not an analysis.

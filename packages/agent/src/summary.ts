@@ -1,5 +1,5 @@
 // The report headline (report-schema §1): one sentence on the most important finding. The planner writes it with
-// placeholders from the findings only; small-model mode, or no findings, uses the first finding's title.
+// placeholders from the findings only; small-model mode, or no findings, uses the first finding's title, as does a job without a model.
 import type { ModelClient } from "@agentic-analytics/models";
 import { FILE_NOT_READ_KINDS, type Finding, placeholders, type Report } from "@agentic-analytics/schema";
 import { sql, type Workspace } from "@agentic-analytics/store";
@@ -60,7 +60,7 @@ export const noNumbersHeadline = (reason: NoNumbersReason, filesNotRead = false)
   `No numbers could be read from these files: ${NO_NUMBERS_TEXT[reason]}${filesNotRead && reason !== "files_rejected" ? "; some files were not read" : ""}.`;
 
 export async function writeHeadline(
-  model: ModelClient,
+  model: ModelClient | undefined,
   findings: readonly Finding[],
   small: boolean,
   options: {
@@ -72,7 +72,7 @@ export async function writeHeadline(
 ): Promise<string> {
   const first = findings[0];
   if (!first) return "No material changes were found in this period.";
-  if (small) return first.title;
+  if (small || !model) return first.title;
   const allowed = new Set(findings.flatMap((f) => f.claims.flatMap((c) => c.facts)));
   const Headline = z.object({
     headline: z

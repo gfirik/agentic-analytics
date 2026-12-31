@@ -86,24 +86,36 @@ export function UploadPage({ api }: { api: Api }) {
   const [review, setReview] = useState(true);
   const [web, setWeb] = useState(false);
   const [error, setError] = useState<string>();
+  /** The engine has no model to work with: the person may go on without one, never silently. */
+  const [noModel, setNoModel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [jobs, setJobs] = useState<JobSummary[]>([]);
   const [listError, setListError] = useState<unknown>();
   useEffect(() => {
     api.jobs().then(setJobs, setListError);
   }, [api]);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const start = async (numbersOnly: boolean) => {
     if (busy) return;
     setBusy(true);
     setError(undefined);
+    setNoModel(false);
     try {
-      const id = await api.createJob(files, { auto_confirm: !review, web, ...(objective ? { objective } : {}) });
+      const id = await api.createJob(files, {
+        auto_confirm: !review,
+        web: web && !numbersOnly,
+        ...(objective ? { objective } : {}),
+        ...(numbersOnly ? { numbers_only: true } : {}),
+      });
       location.hash = `#/jobs/${id}`;
     } catch (err) {
-      setError(errorText(err));
+      if (err instanceof ApiError && err.code === "NO_MODEL") setNoModel(true);
+      else setError(errorText(err));
       setBusy(false);
     }
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    return start(false);
   };
   return (
     <section>
@@ -147,6 +159,19 @@ export function UploadPage({ api }: { api: Api }) {
         <button type="submit" disabled={!files.length || busy} aria-busy={busy}>
           {busy ? "Uploading…" : "Start"}
         </button>
+        {noModel ? (
+          <div className="notice" role="alert">
+            <p>
+              <strong>No AI model is connected.</strong> You can still have the report: what changed, by how much, and which customers or
+              products moved it, with charts and every number checked. It will have no written explanations or advice, and it won't read
+              PDF, Word or email files.
+            </p>
+            <button type="button" onClick={() => start(true)}>
+              Make the report without AI
+            </button>
+            <p className="muted">To connect a model, see “A model” in the quickstart guide.</p>
+          </div>
+        ) : null}
         {error ? (
           <p className="error" role="alert">
             {error}
@@ -213,6 +238,7 @@ const QUEUE_POLL_MS = 2000;
 export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
   const [events, dispatch] = useReducer(reduce, undefined, initialView);
   const [queued, setQueued] = useState(false);
+  const [canAsk, setCanAsk] = useState(false);
   const [files, setFiles] = useState<readonly string[]>([]);
   const view = queued ? queuedView(events) : events;
   const [html, setHtml] = useState<string>();
@@ -262,8 +288,10 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
     let left = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = async () => {
-      const waiting = (await api.status(jobId)).status === "queued";
+      const now = await api.status(jobId);
+      const waiting = now.status === "queued";
       if (left) return;
+      setCanAsk(!now.numbers_only);
       setQueued(waiting);
       if (waiting) timer = setTimeout(() => ask().catch(setFailure), QUEUE_POLL_MS);
     };
@@ -311,7 +339,7 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
       {view.phase !== "running" ? <JobActions api={api} jobId={jobId} failed={view.phase === "failed"} onResumed={again} /> : null}
       {view.phase === "done" && html ? (
         <>
-          <AskBox api={api} jobId={jobId} />
+          {canAsk ? <AskBox api={api} jobId={jobId} /> : null}
           <ReportView html={html} jobId={jobId} />
         </>
       ) : null}

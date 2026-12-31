@@ -52,6 +52,7 @@ const Status = z
     error: z.object({ code: z.string(), message: z.string(), stage: z.string().optional() }).optional(),
     files: z.array(z.string()).optional(),
     headline: z.string().optional(),
+    numbers_only: z.boolean().optional().openapi({ description: "Made without a model: the report takes no questions" }),
   })
   .openapi("JobStatus");
 export const JobOptionsBody = z
@@ -60,6 +61,10 @@ export const JobOptionsBody = z
     objective: z.string().max(MAX_OBJECTIVE).optional(),
     auto_confirm: z.boolean().optional(),
     small_model: z.boolean().optional(),
+    numbers_only: z
+      .boolean()
+      .optional()
+      .openapi({ description: "Run without a model: every number, driver and chart, no explanations, recommendations or documents" }),
     currency: z.string().regex(CURRENCY_CODE).optional(),
     // The pattern goes into the OpenAPI spec; the refine also refuses dates not on the calendar (2026-02-30).
     today: z
@@ -222,6 +227,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
         ...(parsed.objective ? { objective: parsed.objective } : {}),
         ...(parsed.web ? { web: true } : {}),
         ...(parsed.small_model ? { smallModel: true } : {}),
+        ...(parsed.numbers_only ? { numbersOnly: true } : {}),
         autoConfirm: parsed.auto_confirm ?? true,
       });
       return c.json(s, 202);

@@ -61,6 +61,8 @@ export interface DraftInput {
   readonly partialPeriod?: string;
   /** The measured file, when others with the same columns were not added to it (it becomes an assumption). */
   readonly measuredAlone?: string;
+  /** Documents were given but the job ran without a model, so nobody read them (it becomes an assumption). */
+  readonly documentsNotRead?: boolean;
   /** Roles, table kinds and the business model from PROFILE (M15; report-schema §5b). Absent: the report carries none. */
   readonly semantics?: SemanticsInput;
   /** The scorecard, concentration and "Analyses not run" sections the analysis built (M15; `reportSections`). */
@@ -328,6 +330,12 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
     assumptions.push({
       id: `A${assumptions.length + 1}`,
       text: `${q(withheld(input.measuredAlone))} was measured without the other tables that have the same columns: put them in one table to see them together.`,
+      affects: input.findings.map((f) => f.id),
+    });
+  if (input.documentsNotRead)
+    assumptions.push({
+      id: `A${assumptions.length + 1}`,
+      text: "Documents and emails were not read: that needs an AI model, and this report was made without one.",
       affects: input.findings.map((f) => f.id),
     });
   assumptions.push(...caveatAssumptions(input.findings, input.codeClaims ?? new Map(), input.facts, assumptions.length + 1));

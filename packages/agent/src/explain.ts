@@ -126,6 +126,10 @@ function checkClaim(
 const NOT_WRITTEN =
   "No explanation was written for this change because the model step failed; the numbers above are computed by code. Run the job again to try for one.";
 
+/** The same, in a job that was asked to run without a model. */
+const NO_MODEL =
+  "This report was made without an AI model, so no reason is suggested for this change; the numbers above are computed by code.";
+
 /** The longest series a chart draws (report-schema §5c). */
 const SERIES_POINTS = 36;
 
@@ -209,7 +213,8 @@ export async function explainFindings(
   ctx: ToolContext,
   tools: ToolSet,
   budget: Budget,
-  model: ModelClient,
+  /** Absent in a numbers-only job: code writes every finding. */
+  model: ModelClient | undefined,
   top: readonly StoredInsight[],
   decompositions: readonly StoredDecomposition[],
   sheet: FactSheet,
@@ -270,7 +275,7 @@ export async function explainFindings(
     let read = 0;
     let failed = down;
     try {
-      if (!failed) {
+      if (model && !failed) {
         if (!options.small) {
           const run = await model.generateWithTools({
             role: "planner",
@@ -375,11 +380,11 @@ export async function explainFindings(
     const split = contributionDrivers(ds, before);
     const drivers = split?.drivers.slice(0, 3).map((d) => ({ ...d, label: q(d.label) }));
     const type = findingType(insight, def);
-    if (failed) {
+    if (failed || !model) {
       claims = [...observed];
-      reasons = [NOT_WRITTEN, ...insight.notes.filter(noNumerals)];
+      reasons = [model ? NOT_WRITTEN : NO_MODEL, ...insight.notes.filter(noNumerals)];
       title = codeTitle({ claims: observed, type, ...(drivers ? { drivers } : {}) }, before, ctx.defs) ?? NEUTRAL_TITLE;
-      warn("EXPLAIN_FAILED", "the model could not explain some findings; their numbers are computed by code. Run the job again");
+      if (model) warn("EXPLAIN_FAILED", "the model could not explain some findings; their numbers are computed by code. Run the job again");
     }
     const total = split?.decomposition.facts.total;
     const series = insight.history?.slice(-SERIES_POINTS);

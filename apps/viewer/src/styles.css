@@ -72,6 +72,12 @@ label.check {
   border-radius: 8px;
   gap: 12px;
 }
+.notice {
+  border: 1px solid var(--line);
+  background: var(--tint);
+  border-radius: 8px;
+  padding: 4px 16px 8px;
+}
 .drop.over {
   border-color: var(--accent);
   background: var(--tint);

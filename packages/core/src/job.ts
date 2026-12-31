@@ -76,6 +76,11 @@ export interface JobOptions {
   readonly objective?: string;
   /** Small-model mode (agent-and-verifier §8): halved budgets, ≤ 3 findings, ≤ 2 recommendations, form-filling. */
   readonly smallModel?: boolean;
+  /**
+   * No model is called: the report has every number, driver and chart, written by code, and no explanations,
+   * recommendations or document evidence. For a machine with no model; the person asks for it, a job never falls back to it.
+   */
+  readonly numbersOnly?: boolean;
   /** The web lane (off by default; built in M8). */
   readonly web?: boolean;
   /**
@@ -166,6 +171,12 @@ async function priorRun(path: string): Promise<PriorRun> {
   }
 }
 
+/** Whether the job was given a document or an email. */
+async function hasDocuments(ws: Workspace): Promise<boolean> {
+  const r = await ws.one<{ n: number }>(sql`SELECT count(*)::INTEGER AS n FROM sources WHERE kind IN ('document', 'email')`);
+  return (r?.n ?? 0) > 0;
+}
+
 /** The definitions later stages use: the confirmed ones when the job paused for review, else the drafted ones. */
 async function metricsOf(ctx: StageContext): Promise<MetricsOutput> {
   const drafted = (await ctx.output<MetricsOutput>("METRICS_DRAFT")) as MetricsOutput;
@@ -238,6 +249,8 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
     const bus = await EventBus.open(ws, id, deps.now);
     if (deps.onEvent) bus.subscribe(deps.onEvent);
     const small = opts.smallModel === true;
+    /** The model the stages may call: none in a numbers-only job. */
+    const model = opts.numbersOnly ? undefined : deps.model;
     const total = opts.budget?.total ?? 25;
     const perFinding = opts.budget?.perFinding ?? 8;
     const budget = new Budget(small ? Math.floor(total / 2) : total, small ? Math.floor(perFinding / 2) : perFinding);
@@ -282,7 +295,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const catalog = await loadCatalog(ws);
           const draft = await draftMetrics(summary, catalog, {
             ...(opts.currency ? { defaultCurrency: opts.currency } : {}),
-            model: deps.model,
+            ...(model ? { model } : { noModelReason: "the job runs without a model" }),
             suspicious: screen,
           });
           // Saved before anything can fail on these definitions, so a later failure can be traced to the draft.
@@ -380,6 +393,8 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               code: "QUARANTINED",
               message: `${screened.quarantined.length} source(s) quarantined for text addressed to a model`,
             });
+          // The index serves the planner's searches only: without a model nothing would read it.
+          if (!model) return { quarantined: screened.quarantined, skipped: "the job runs without a model" };
           // The first run of an in-process embedder downloads and loads its model, which can take minutes.
           await ctx.progress(0, "indexing documents (an in-process embedding model, if used, is downloaded on its first use)");
           return { ...(await indexDocuments(ws, deps.embedder)), quarantined: screened.quarantined };
@@ -388,7 +403,13 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
       {
         stage: "WEB_CONTEXT",
         skip: () =>
-          !opts.web ? "web lane off (enable with --web)" : !deps.web ? "web lane on, but no search provider is configured" : undefined,
+          !model
+            ? "the job runs without a model"
+            : !opts.web
+              ? "web lane off (enable with --web)"
+              : !deps.web
+                ? "web lane on, but no search provider is configured"
+                : undefined,
         run: async (ctx) => {
           // What must never leave the machine; the planner's web searches are sanitized against it in EXPLAIN.
           const terms = await privateTerms(ws);
@@ -453,7 +474,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               : {}),
             found: { extracts: [], quarantined: [], questions: [] },
           };
-          if (opts.web && !deps.web)
+          if (model && opts.web && !deps.web)
             // The job asked for the web lane but this run has no search provider (e.g. resumed without --web).
             await ctx.bus.emit({
               type: "warning",
@@ -462,7 +483,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               message: "the job has web on, but no search provider is configured for this run",
             });
           const tools = buildTools(toolCtx, budget);
-          const r = await explainFindings(toolCtx, tools, budget, deps.model, top, analysis.decompositions, sheet, factMap, {
+          const r = await explainFindings(toolCtx, tools, budget, model, top, analysis.decompositions, sheet, factMap, {
             small,
             ...(deps.strictModel ? { strict: true } : {}),
             maxFindings: small ? 3 : 5,
@@ -503,7 +524,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             defs: m.defs,
             catalog: await loadCatalog(ws),
             grain: m.range.grain,
-            model: deps.model,
+            ...(model ? { model } : {}),
             objective: objectiveText(opts),
             findings: ex.findings,
             factsheet: sheet,
@@ -526,7 +547,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const noNumbers = noNumbersReason(counts);
           const headline = noNumbers
             ? noNumbersHeadline(noNumbers, counts.filesNotRead > 0)
-            : await writeHeadline(deps.model, ex.findings, small, {
+            : await writeHeadline(model, ex.findings, small, {
                 ...(deps.strictModel ? { strict: true } : {}),
                 onFail: async (code) => {
                   await ctx.bus.emit({
@@ -543,7 +564,8 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const report = await buildDraft(ws, {
             jobId: id,
             generatedAt: (deps.now ?? (() => new Date()))().toISOString(),
-            engine: deps.engine ?? { version: ENGINE_VERSION, models: [] },
+            // A report names only the models that could have written it.
+            engine: { version: ENGINE_VERSION, models: [], ...deps.engine, ...(model ? {} : { models: [] }) },
             period: m.range,
             objective: { text: objectiveText(opts), source: opts.objective ? "user" : "default" },
             defs: m.defs,
@@ -561,6 +583,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             codeClaims: codeClaimsOf(ex.insightOf, analysis.insights, analysis.decompositions, m.defs, await factMap()),
             ...(m.partialPeriod ? { partialPeriod: m.partialPeriod } : {}),
             ...(alone ? { measuredAlone: alone } : {}),
+            ...(!model && (await hasDocuments(ws)) ? { documentsNotRead: true } : {}),
             ...(semantics ? { semantics: await reportSemantics(ws, semantics) } : {}),
             ...(measured.sections ? { sections: reportSections(measured.sections, ex.insightOf) } : {}),
           });
@@ -593,7 +616,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               catalog: await loadCatalog(ws),
               grain: m.range.grain,
               periodEnd: m.periodEnd,
-              judge: deps.model,
+              ...(model ? { judge: model } : {}),
               ...(deps.strictModel ? { strict: true } : {}),
             });
             if (r.unjudged)

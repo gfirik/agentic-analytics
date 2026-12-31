@@ -12,14 +12,14 @@ export function shownLines(report: Report, shown: number): string[] {
   return lines;
 }
 
-/** The ending of `aa analyze` and `aa jobs resume`; 3 findings is what the summary lists. */
-export function endingLines(report: Report, jobId: string): string[] {
+/** The ending of `aa analyze` and `aa jobs resume`; 3 findings is what the summary lists. `canAsk`: false for a numbers-only job. */
+export function endingLines(report: Report, jobId: string, canAsk = true): string[] {
   // A number the first finding quotes, so `explain` has something real to show.
   const fact = report.findings.flatMap((f) => f.claims.flatMap((c) => c.facts))[0] ?? report.facts[0]?.id;
   return [
     ...shownLines(report, 3),
     `job ${jobId}`,
-    `Ask about it:       aa ask ${jobId} "why did it change?"`,
+    ...(canAsk ? [`Ask about it:       aa ask ${jobId} "why did it change?"`] : []),
     ...(fact ? [`Check any number:   aa explain ${jobId} ${fact}`] : []),
   ];
 }

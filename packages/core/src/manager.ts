@@ -75,6 +75,7 @@ export class JobManager {
   }
 
   private async check(options: StoredOptions): Promise<void> {
+    if (options.numbersOnly) return;
     try {
       await this.opts.preflight?.(options);
     } catch (err) {
@@ -121,7 +122,7 @@ export class JobManager {
         writeFileSync(join(dir, "input", name), f.bytes);
       }
       writeFileSync(join(dir, "options.json"), `${JSON.stringify(stored, null, 2)}\n`);
-      s = this.write(id, { status: "queued" });
+      s = this.write(id, { status: "queued", ...(stored.numbersOnly ? { numbers_only: true } : {}) });
     } catch (err) {
       // A folder with no status.json is never listed and never cleaned up: take it away, then report the error.
       release?.();
@@ -396,6 +397,11 @@ export class JobManager {
     return this.claims.shared(id, async () => {
       const dir = this.dir(id);
       if (!existsSync(join(dir, "report.json"))) throw new ManagerError("NOT_READY", `job ${id} has no report yet`);
+      if (readStatus(dir, id)?.numbers_only)
+        throw new ManagerError(
+          "NO_MODEL",
+          "this report was made without an AI model, so it can't answer questions; make it again with one",
+        );
       const a = await askJob(dir, question, this.opts.model);
       return { ...a, texts: a.claims.map((c) => fillPlaceholders(c.text, a.facts)) };
     });
