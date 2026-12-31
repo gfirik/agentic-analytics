@@ -18,7 +18,7 @@ One file, nothing else to install, no account.
 It opens a page in your browser and runs on this computer only. Drop your sales files on the page, answer a question if it has one, and read the report. Keep its window open while you work.
 
 - **The warnings** come up because the file isn't signed yet. To check that you got the same file, compare it with `SHA256SUMS` beside the [release](https://github.com/gfirik/agentic-analytics/releases): `sha256sum -c SHA256SUMS --ignore-missing` on Linux, `shasum -a 256 -c SHA256SUMS --ignore-missing` on a Mac, `Get-FileHash aa-windows-x64.exe -Algorithm SHA256` on Windows.
-- **Your reports** are kept in one folder: `~/.local/share/agentic-analytics` on Linux, `~/Library/Application Support/agentic-analytics` on a Mac, `%LOCALAPPDATA%\agentic-analytics\data` on Windows. A `.env` file with a model key can lie in that folder too.
+- **Your reports** are kept in one folder: `~/.local/share/agentic-analytics` on Linux, `~/Library/Application Support/agentic-analytics` on a Mac, `%LOCALAPPDATA%\agentic-analytics\data` on Windows. To connect an AI model, put a `.env` file with its key in that folder ([the lines to write](#2-a-model)) and open the program again; it reads no settings from the folder it was started in.
 - **Searching documents:** the download finds words, not meaning, so it doesn't fetch a 1 GB model. For search by meaning, use Docker or the code below.
 
 ## For developers: from source

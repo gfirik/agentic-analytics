@@ -75,7 +75,7 @@ A word counts only as a whole word (`kg`, `monthly` and `bank` say nothing). A h
 - **Negative sales amounts** are flagged when the file has no refund or return marker (a column or a category such as `refund`, `return`, `credit`, `cancelled`).
 - **A falling cumulative column** is flagged. A header such as `ytd`, `cumulative`, `year to date` or `accumulated` should not fall inside a year. Nothing is repaired or de-cumulated.
 - **Amounts are nominal.** A report that compares money across periods says that the amounts are not adjusted for inflation.
-- **December.** A finding that compares December with November carries a note that December is often a seasonal peak, to be compared with last year's December.
+- **December.** A finding that compares December with November carries a note that December often differs from other months because of the season, to be compared with last year's December.
 - **Recommendations.** If findings exist and no recommendation passed the checks, the report says so instead of leaving the section empty.
 
 ## What is not read yet

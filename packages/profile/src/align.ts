@@ -37,9 +37,12 @@ const MIN_KNOWN = 0.5;
 
 const values = (t: NormalizedTable, i: number): NormalizedValue[] => t.rows.filter((r) => !r.is_total).map((r) => r.values[i] ?? null);
 
+/** Number columns tried as a price or a quantity: every pair of them is, on every row. */
+const MAX_FACTORS = 12;
+
 /** Whether column `i` is the product of two other number columns on nearly every row. Returns their names. */
 function productOf(t: NormalizedTable, i: number): string | undefined {
-  const numbers = t.columns.flatMap((c, k) => (k !== i && isAmountType(c.type) ? [k] : []));
+  const numbers = t.columns.flatMap((c, k) => (k !== i && isAmountType(c.type) ? [k] : [])).slice(0, MAX_FACTORS);
   const rows = t.rows.filter((r) => !r.is_total && typeof r.values[i] === "number");
   if (rows.length < MIN_ROWS) return undefined;
   for (const [n, a] of numbers.entries())
@@ -153,8 +156,12 @@ export function alignHeaders(
   return { tables: out, renamed };
 }
 
+/** Longer text is no name. */
+const MAX_NAME = 300;
+
 /** A name without what people write differently: letter case, spaces, quotation marks, dots and commas, and its legal form apart. */
 function spelling(raw: string, kind: EntityKind): { base: string; form: string } {
+  if (raw.length > MAX_NAME) return { base: raw, form: "" };
   const words = raw
     .normalize("NFKC")
     .toLowerCase()

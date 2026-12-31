@@ -339,6 +339,10 @@ describe("HTTP API", () => {
     expect(await (await withViewer.request("/v1.2")).text()).toContain("<div id=root>");
     expect((await withViewer.request("/../../etc/passwd")).status).toBe(200);
     expect(await (await withViewer.request("/../../etc/passwd")).text()).toContain("<div id=root>");
+    // Backslashes are slashes to nobody but Windows: turned into slashes late, they climbed out of the folder.
+    writeFileSync(join(root, "secret.txt"), "s3cret");
+    for (const path of ["/x%5c..%5c..%5csecret.txt", "/..%5csecret.txt", "/%2e%2e%2fsecret.txt", "/assets%5c..%5c..%5csecret.txt"])
+      expect(await (await withViewer.request(path)).text()).toContain("<div id=root>");
     // The same files carried in memory (the standalone binary).
     const text = (s: string) => new TextEncoder().encode(s);
     const inside = createApp(manager, {

@@ -88,6 +88,11 @@ describe("config mistakes are named at startup (code-quality fix 11)", () => {
 });
 
 describe("hostedModelHosts: who receives parts of the data", () => {
+  it("names Ollama's own servers for its cloud models, which the local program passes on", () => {
+    for (const m of ["ollama:gpt-oss:120b-cloud", "ollama:kimi-k2:cloud"])
+      expect(hostedModelHosts(resolveModelConfig({ PLANNER_MODEL: m }))).toEqual(["ollama.com"]);
+  });
+
   it("is empty for local models and names each hosted provider once, fallbacks included", () => {
     expect(hostedModelHosts(resolveModelConfig({}))).toEqual([]);
     expect(hostedModelHosts(resolveModelConfig({ OLLAMA_BASE_URL: "http://ollama:11434" }))).toEqual([]);

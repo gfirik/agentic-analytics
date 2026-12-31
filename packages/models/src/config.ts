@@ -189,7 +189,10 @@ export function hostedModelHosts(config: Config): string[] {
     m.provider === "openai-compatible"
       ? config.providers["openai-compatible"]?.[m.endpoint ?? ""]?.base_url
       : m.provider === "ollama"
-        ? config.providers.ollama?.base_url
+        ? // Ollama runs its "cloud" models on its own servers, through the local program.
+          /[:-]cloud$/i.test(m.model)
+          ? "https://ollama.com"
+          : config.providers.ollama?.base_url
         : undefined,
   );
   const hosts = urls.flatMap((u) => (u && URL.canParse(u) ? [new URL(u).hostname] : []));

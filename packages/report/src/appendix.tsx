@@ -77,7 +77,8 @@ export function OpenQuestionsView({ report, ctx, noModel }: Props & { noModel: b
               <b>Connect an AI model</b>
             </p>
             <p className="muted">
-              It adds likely reasons and ideas for what to do next. The numbers are worked out without one either way.
+              It adds likely reasons and ideas for what to do next. The numbers are worked out without one either way. The guide's first
+              page shows how, for free.
             </p>
           </div>
         ) : null}

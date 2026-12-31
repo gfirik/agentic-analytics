@@ -114,6 +114,8 @@ export function documentDate(labels: readonly string[], columns: readonly (reado
 }
 
 const FULL_DATES = /(?<!\d)\d{1,2}\.\d{1,2}\.\d{4}(?!\d)|(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/g;
+/** A longer line is no title, and the patterns below take the square of its length. */
+const MAX_TITLE = 500;
 const NAMED_MONTH = /(\p{L}+)[ \u00a0]+(20\d{2})(?!\d)/gu;
 /** "Январь - Март 2026", "January to March 2026": the first month has no year of its own. */
 const FROM_MONTH = /(\p{L}+)[ \u00a0]*(?:[-–—,]|(?:to|and|по|и|dan)(?!\p{L}))[ \u00a0]*(?=\p{L}+[ \u00a0]+20\d{2})/giu;
@@ -125,7 +127,8 @@ const FROM_MONTH = /(\p{L}+)[ \u00a0]*(?:[-–—,]|(?:to|and|по|и|dan)(?!\p{
  */
 export function titleMonth(titles: readonly string[]): string | undefined {
   const months = new Set<string>();
-  for (const t of titles) {
+  for (const title of titles) {
+    const t = title.slice(0, MAX_TITLE);
     const days = (t.match(FULL_DATES) ?? []).map((d) => parseDate(d)?.iso);
     if (days.length === 2) for (const d of days) months.add(d?.slice(0, 7) ?? "");
     // A range of months is no month.

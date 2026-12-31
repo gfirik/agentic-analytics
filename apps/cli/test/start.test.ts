@@ -3,17 +3,16 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { dataDir } from "../src/home.ts";
-import { openCommand, runningVersion, start } from "../src/start.ts";
+import { dataDir, openedSettings } from "../src/home.ts";
+import { openCommand, ownRun, runningThere, start } from "../src/start.ts";
 
 const taken = () => Promise.reject(Object.assign(new Error("in use"), { code: "PORT_IN_USE" }));
-const setup = (busy: Record<number, string | undefined>) => {
+const setup = (busy: Record<number, boolean>) => {
   const opened: string[] = [];
   const lines: string[] = [];
   const deps = {
     serve: vi.fn((port: number) => (port in busy ? taken() : Promise.resolve(`http://127.0.0.1:${port}`))),
-    running: async (port: number) => busy[port],
-    version: "1.0.0",
+    mine: async (port: number) => busy[port] === true,
     open: (u: string) => void opened.push(u),
     print: (l: string) => void lines.push(l),
   };
@@ -22,23 +21,23 @@ const setup = (busy: Record<number, string | undefined>) => {
 
 describe("start", () => {
   it("serves on the first free port and opens it", async () => {
-    const { deps, opened, lines } = setup({ 8080: undefined });
+    const { deps, opened, lines } = setup({ 8080: false });
     expect(await start(deps)).toBe(true);
     expect(opened).toEqual(["http://127.0.0.1:8081"]);
     expect(lines[0]).toContain("http://127.0.0.1:8081");
   });
 
-  it("a second start opens the page of the one already running, but not another version's", async () => {
-    const same = setup({ 8080: "1.0.0" });
+  it("a second start opens the page of the one already running, but not somebody else's or another version's", async () => {
+    const same = setup({ 8080: true });
     expect(await start(same.deps)).toBe(false);
     expect(same.opened).toEqual(["http://127.0.0.1:8080"]);
-    const other = setup({ 8080: "0.1.0" });
+    const other = setup({ 8080: false });
     expect(await start(other.deps)).toBe(true);
     expect(other.opened).toEqual(["http://127.0.0.1:8081"]);
   });
 
   it("says so when every port is taken, and passes any other failure on", async () => {
-    const all = setup(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [8080 + i, undefined])));
+    const all = setup(Object.fromEntries(Array.from({ length: 10 }, (_, i) => [8080 + i, false])));
     await expect(start(all.deps)).rejects.toThrow("ports 8080 to 8089 are all in use");
     const { deps } = setup({});
     await expect(start({ ...deps, serve: () => Promise.reject(new Error("no permission")) })).rejects.toThrow("no permission");
@@ -54,9 +53,36 @@ describe("start", () => {
 
   it("only an agentic-analytics answer counts as running", async () => {
     const says = (body: unknown) => (async () => new Response(JSON.stringify(body))) as unknown as typeof fetch;
-    expect(await runningVersion(1, says({ version: "2", checks: { engine: { ok: true } } }))).toBe("2");
-    expect(await runningVersion(1, says({ version: "2" }))).toBeUndefined();
-    expect(await runningVersion(1, (async () => new Response("<html>")) as unknown as typeof fetch)).toBeUndefined();
+    expect(await runningThere(1, says({ version: "2", instance: "a", checks: { engine: { ok: true } } }))).toEqual({
+      version: "2",
+      instance: "a",
+    });
+    expect(await runningThere(1, says({ version: "2" }))).toBeUndefined();
+    expect(await runningThere(1, (async () => new Response("<html>")) as unknown as typeof fetch)).toBeUndefined();
+  });
+
+  it("knows its own run from another person's on the same computer", async () => {
+    const [ada, ben] = [mkdtempSync(join(tmpdir(), "aa-own-")), mkdtempSync(join(tmpdir(), "aa-own-"))];
+    let answers = "";
+    const f = (async () =>
+      new Response(JSON.stringify({ version: "2", instance: answers, checks: { engine: { ok: true } } }))) as unknown as typeof fetch;
+    const first = ownRun(ada, "2", f);
+    first.keep();
+    answers = first.id;
+    expect(await ownRun(ada, "2", f).mine(8080)).toBe(true);
+    expect(await ownRun(ada, "3", f).mine(8080)).toBe(false);
+    expect(await ownRun(ben, "2", f).mine(8080)).toBe(false);
+    for (const dir of [ada, ben]) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("the opened binary reads settings from the person's own folder only", () => {
+    const env = { AA_STANDALONE: "1" };
+    const o = { platform: "linux" as const, home: "/home/ada" };
+    const own = join("/home/ada", ".local", "share", "agentic-analytics");
+    expect(openedSettings([], env, o)).toBe(own);
+    expect(openedSettings(["start", "--port", "9000"], env, o)).toBe(own);
+    expect(openedSettings(["doctor"], env, o)).toBeUndefined();
+    expect(openedSettings([], {}, o)).toBeUndefined();
   });
 
   it("opens the browser without a shell on every system", () => {

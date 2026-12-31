@@ -1,6 +1,6 @@
 // Grouped reports with a single group (ingestion spec §3.6): one warehouse over its goods must not count twice.
 import { describe, expect, it } from "vitest";
-import { unnest } from "../src/nested.ts";
+import { splitJoined, unnest } from "../src/nested.ts";
 import type { Cell, TableRow } from "../src/types.ts";
 
 const cell = (v: string | number): Cell => (typeof v === "number" ? { v, t: "n" } : { v, t: "s" });
@@ -30,4 +30,15 @@ describe("one group over all the rows", () => {
     expect(read(one)).toMatchObject({ check: { kind: "possible_subtotals" } });
     expect(read(rowsOf(goods))).toBeUndefined();
   });
+});
+
+describe("a file made to keep the server busy", () => {
+  it("is read in seconds, whatever its figures and spaces", () => {
+    const zigzag = rowsOf(Array.from({ length: 40_000 }, (_, i) => (i % 2 ? ["B", -1, -1] : ["A", 1, 1])));
+    const spaces = Array.from({ length: 8 }, () => [`a${" ".repeat(40_000)}b`, 1, 1]);
+    const at = performance.now();
+    read(zigzag);
+    splitJoined(columns, rowsOf(spaces));
+    expect(performance.now() - at).toBeLessThan(5_000);
+  }, 60_000);
 });

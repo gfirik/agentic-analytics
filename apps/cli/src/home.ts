@@ -15,6 +15,19 @@ export function userDataDir(env: Env, platform: NodeJS.Platform, home: string): 
   return join(env.XDG_DATA_HOME ?? join(home, ".local", "share"), "agentic-analytics");
 }
 
+/**
+ * Where the opened binary (a double-click, or `aa start`) reads its settings: the person's own folder, never the one it
+ * was started in, where a downloaded file could change where the data and the key go. Undefined for every other command.
+ */
+export function openedSettings(
+  args: readonly string[] = process.argv.slice(2),
+  env: Env = process.env,
+  o: { readonly platform?: NodeJS.Platform; readonly home?: string } = {},
+): string | undefined {
+  if (!isStandalone(env) || (args.length > 0 && args[0] !== "start")) return undefined;
+  return env.AA_DATA_DIR ?? userDataDir(env, o.platform ?? process.platform, o.home ?? homedir());
+}
+
 export function dataDir(
   env: Env = process.env,
   o: { readonly cwd?: string; readonly platform?: NodeJS.Platform; readonly home?: string } = {},

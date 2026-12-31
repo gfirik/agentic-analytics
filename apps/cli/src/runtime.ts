@@ -2,7 +2,7 @@
 // lane and job manager built from the environment, the same way for every door.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createLogger, ENGINE_VERSION, type JobDeps, JobManager, jsonLines, type StoredOptions } from "@agentic-analytics/core";
 import { coffeePlanner } from "@agentic-analytics/core/testing";
 import {
@@ -18,12 +18,20 @@ import {
 import { type Embedder, hashEmbedder, transformersEmbedder } from "@agentic-analytics/retrieval";
 import { searxngProvider } from "@agentic-analytics/web";
 import { parse } from "yaml";
-import { dataDir } from "./home.ts";
+import { dataDir, openedSettings } from "./home.ts";
 import { modelProblem } from "./preflight.ts";
 import { embedderChoice } from "./standalone.ts";
 
 const CONFIG_FILE = "agentic-analytics.config.yaml";
-export const configFile = () => (existsSync(CONFIG_FILE) ? (parse(readFileSync(CONFIG_FILE, "utf8")) as unknown) : undefined);
+let named = false;
+/** The config file of the folder `aa` runs in, or of the person's own folder when the binary was opened (home.ts). Named once. */
+export const configFile = (): unknown => {
+  const path = resolve(openedSettings() ?? ".", CONFIG_FILE);
+  if (!existsSync(path)) return undefined;
+  if (!named) process.stderr.write(`aa: reading settings from ${JSON.stringify(path)}\n`);
+  named = true;
+  return parse(readFileSync(path, "utf8"));
+};
 export const jobsRoot = () => process.env.AA_JOBS_DIR ?? join(dataDir(), "jobs");
 /** The call log `aa usage` reads. */
 export const callLog = () => join(dataDir(), "logs", "model-calls.jsonl");

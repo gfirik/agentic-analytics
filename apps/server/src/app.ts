@@ -2,7 +2,7 @@
 // validate requests. Every route is a thin call into the job manager; no engine logic lives here.
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { extname, join, normalize } from "node:path";
+import { extname, normalize, resolve, sep } from "node:path";
 import { ENGINE_VERSION, type JobManager, ManagerError } from "@agentic-analytics/core";
 import { ConfirmView, CURRENCY_CODE, isCalendarDate, MAX_OBJECTIVE, SAME_COLUMNS } from "@agentic-analytics/schema";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
@@ -35,13 +35,16 @@ export interface ServerOptions {
   /** Upload limit in bytes (default 200 MB). */
   readonly maxUpload?: number;
   readonly version?: string;
+  /** What `/v1/health` names this run by: `aa start` knows its own server by it. */
+  readonly instance?: string;
   /** Receives an unexpected error; the client only gets a generic 500 (the message can name paths or SQL). */
   readonly onError?: (err: unknown) => void;
 }
 
 /** Reads the viewer's files from its build folder; a folder or a missing file is undefined. */
 const fromDir = (dir: string) => (name: string) => {
-  const file = join(dir, name);
+  const file = resolve(dir, name);
+  if (!file.startsWith(resolve(dir) + sep)) return undefined;
   return existsSync(file) && statSync(file).isFile() ? readFileSync(file) : undefined;
 };
 
@@ -451,6 +454,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
           z.object({
             ok: z.boolean(),
             version: z.string(),
+            instance: z.string().optional(),
             checks: z.record(z.string(), z.object({ ok: z.boolean(), detail: z.string().optional() })),
           }),
           "Health",
@@ -465,7 +469,15 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
         duckdb: { ok: true, detail: "in-process (the jobs use it; not probed here)" },
         ...(o.health && authorized(c) ? await o.health() : {}),
       };
-      return c.json({ ok: checks.engine?.ok === true && checks.duckdb?.ok === true, version: o.version ?? ENGINE_VERSION, checks }, 200);
+      return c.json(
+        {
+          ok: checks.engine?.ok === true && checks.duckdb?.ok === true,
+          version: o.version ?? ENGINE_VERSION,
+          ...(o.instance ? { instance: o.instance } : {}),
+          checks,
+        },
+        200,
+      );
     },
   );
 
@@ -508,7 +520,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
     } catch {
       return c.json({ error: { code: "BAD_REQUEST", message: "malformed path" } }, 400);
     }
-    const name = normalize(path).replaceAll("\\", "/").replace(/^\/+/, "");
+    const name = normalize(path.replaceAll("\\", "/")).replaceAll("\\", "/").replace(/^\/+/, "");
     const file = name && !name.startsWith("..") ? read(name) : undefined;
     return c.body(new Uint8Array(file ?? page), 200, {
       "content-type": file ? (TYPES[extname(name)] ?? "application/octet-stream") : "text/html; charset=UTF-8",

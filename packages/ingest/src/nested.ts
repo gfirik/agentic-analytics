@@ -138,6 +138,9 @@ function bySums(rows: readonly TableRow[], amounts: Amounts, printed: Amounts): 
   return undefined;
 }
 
+/** Rows added up at most while looking: figures that rise and fall forever must not hold the server. */
+const MAX_STEPS = 2_000_000;
+
 /**
  * Whether rows of a list that stays as it is equal the sum of the rows under them, in two or more columns and more than
  * a few times: groups that could not be told apart, whose amounts would be counted twice.
@@ -161,10 +164,12 @@ function sumsInside(amounts: Amounts): boolean {
   if (all) return true;
   if ((amounts[0]?.length ?? 0) < 2) return false;
   let found = 0;
+  let steps = 0;
   for (const [i, own] of amounts.entries()) {
     if (own.some((v) => v === undefined || v <= 0)) continue;
     const sum = own.map(() => 0);
     for (let k = i + 1; k < amounts.length; k++) {
+      if (++steps > MAX_STEPS) return found >= 3;
       for (const [j, v] of (amounts[k] ?? []).entries()) sum[j] = (sum[j] ?? 0) + (v ?? 0);
       if (k > i + 1 && sum.every((s, j) => near(s, own[j] ?? 0, k - i))) found++;
       if (sum.some((s, j) => s >= (own[j] ?? 0))) break;
@@ -243,7 +248,7 @@ export function unnest(input: NestedInput): Nested | { readonly check: TableChec
 /**
  * How one cell joins several names: "Notebook; Main warehouse" in 1C's universal report, a line each in its account card.
  */
-const JOINED = /\s*[;\n]\s*/;
+const JOINED = /[;\n]/;
 
 /**
  * Splits a text column in which every cell holds the same number of parts joined with ";" or line breaks into one column a part, named by
@@ -261,7 +266,10 @@ export function splitJoined(columns: readonly TableColumn[], rows: readonly Tabl
     columns: columns.flatMap((c, i) => {
       const n = parts[i] ?? 1;
       if (n === 1) return [c];
-      const own = c.name.split(/\s*[;,/]\s*/).filter(Boolean);
+      const own = c.name
+        .split(/[;,/]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
       return Array.from({ length: n }, (_, k) => ({
         name: own.length === n ? (own[k] ?? "") : k ? `${c.name} (${k + 1})` : c.name,
         letter: c.letter,

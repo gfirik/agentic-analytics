@@ -16,21 +16,23 @@ import { exitCode, formatReport, runDoctor } from "./doctor.ts";
 import { loadDotEnv } from "./env.ts";
 import { evalCmd } from "./eval-command.ts";
 import { askCommand, explainCommand, jobsList } from "./followup.ts";
-import { dataDir } from "./home.ts";
+import { dataDir, openedSettings } from "./home.ts";
 import { runMetricsCommand } from "./metrics.ts";
 import { lineReader } from "./prompt.ts";
 import { NO_NUMBERS_EXIT, runCommand } from "./run.ts";
 import { callLog, configFile, jobsRoot, logCall, print, runtime } from "./runtime.ts";
 import { isStandalone, runtimeVersion } from "./standalone.ts";
-import { openBrowser, runningVersion, start } from "./start.ts";
+import { openBrowser, ownRun, start } from "./start.ts";
 import { todayOf, todayProblem } from "./today.ts";
 import { UsageError, usageCommand } from "./usage.ts";
 import { viewerFiles } from "./viewer-files.ts";
 
-// .env from the folder `aa` runs in; one outside the repo is named (env.ts, security §6).
-loadDotEnv(import.meta.dirname);
-// A double-clicked binary runs in whatever folder the system picks, so its settings may also lie next to its data.
-if (isStandalone(process.env) && !existsSync(".env")) loadDotEnv(import.meta.dirname, dataDir());
+// .env from the folder `aa` runs in; one outside the repo is named (env.ts, security §6). The opened binary runs in
+// whatever folder the system picks, often Downloads, so it reads only the person's own.
+const opened = openedSettings(process.argv.slice(2));
+if (opened && existsSync(".env")) print(`The .env here is not read. Settings go in ${opened}`);
+loadDotEnv(import.meta.dirname, opened);
+if (!opened && isStandalone(process.env) && !existsSync(".env")) loadDotEnv(import.meta.dirname, dataDir());
 
 const doctor = defineCommand({
   meta: {
@@ -212,13 +214,25 @@ const startCmd = defineCommand({
     // The binary has one embedder, so there is nothing to tell a person who only clicked.
     const rt = runtime(isStandalone(process.env) ? "hash" : undefined);
     const manager = rt.manager();
+    const run = ownRun(dataDir(), ENGINE_VERSION);
     await start(
       {
-        // This computer only: no host option, and no token to type.
-        serve: async (port) =>
-          (await startServer(manager, { port, sendsTo: rt.sendsTo, onError: logInternal, version: ENGINE_VERSION, ...viewer() })).url,
-        running: (port) => runningVersion(port),
-        version: ENGINE_VERSION,
+        // This computer only: no host option, and no token to type unless the person set one.
+        serve: async (port) => {
+          const token = process.env.API_TOKEN;
+          const s = await startServer(manager, {
+            port,
+            sendsTo: rt.sendsTo,
+            onError: logInternal,
+            version: ENGINE_VERSION,
+            instance: run.id,
+            ...(token ? { token } : {}),
+            ...viewer(),
+          });
+          run.keep();
+          return s.url;
+        },
+        mine: run.mine,
         open: args.browser ? openBrowser : () => {},
         print,
       },
