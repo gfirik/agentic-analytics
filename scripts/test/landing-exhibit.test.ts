@@ -369,16 +369,16 @@ describe("hero proof chips (site v5 PR 1b)", () => {
   it("states each figure from its run, with the run's file as its source", () => {
     const chips = proofChips(base);
     expect(chips.map((c) => [c.id, c.figure, c.text, c.href])).toEqual([
-      ["real", "2/3", "checks passed on real public data", "#results"],
-      ["numbers", "0", "numbers differed on a second count", "#results"],
-      ["verifier", "8", "checks on every report", "how-it-works/verifier/"],
-      ["local", "", "runs on your own computer", "models/running-free/"],
+      ["real", "2/3", "public-data checks", "#results"],
+      ["numbers", "0", "mismatched numbers", "#results"],
+      ["verifier", "8", "checks per report", "how-it-works/verifier/"],
+      ["local", "", "runs on your computer", "models/running-free/"],
     ]);
     expect(chips[0]?.source).toContain("evals/results/r.json");
     expect(chips[1]?.source).toContain("evals/results/s.json");
     expect(chips[1]?.source).toContain("3/3 jobs");
     expect(chips[3]?.source).toContain("planner ollama:qwen3.5:9b");
-    expect(proofChips({ ...base, smoke: { ...base.smoke, mismatches: 1 } })[1]?.text).toBe("number differed on a second count");
+    expect(proofChips({ ...base, smoke: { ...base.smoke, mismatches: 1 } })[1]?.text).toBe("mismatched number");
   });
 
   it("leaves out a chip its data doesn't support, rather than soften it", () => {

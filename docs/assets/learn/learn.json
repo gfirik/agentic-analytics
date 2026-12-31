@@ -954,8 +954,8 @@
         ]
       }
     },
-    "N513": {
-      "id": "N513",
+    "N544": {
+      "id": "N544",
       "label": "external refund rate benchmark (low)",
       "value": 1,
       "unit": "percent",
@@ -967,8 +967,8 @@
         "inputs": []
       }
     },
-    "N514": {
-      "id": "N514",
+    "N545": {
+      "id": "N545",
       "label": "external refund rate benchmark (high)",
       "value": 2,
       "unit": "percent",
@@ -980,8 +980,8 @@
         "inputs": []
       }
     },
-    "N515": {
-      "id": "N515",
+    "N546": {
+      "id": "N546",
       "label": "benchmark N66 vs W1:gap",
       "value": 1.3999999999999981,
       "unit": "percent",
@@ -992,13 +992,13 @@
         "fn": "benchmark_gap.v1",
         "inputs": [
           "N66",
-          "N513",
-          "N514"
+          "N544",
+          "N545"
         ]
       }
     },
-    "N592": {
-      "id": "N592",
+    "N623": {
+      "id": "N623",
       "label": "scenario impact.v1:recover_share:param_low",
       "value": 50,
       "unit": "percent",
@@ -1010,8 +1010,8 @@
         "inputs": []
       }
     },
-    "N593": {
-      "id": "N593",
+    "N624": {
+      "id": "N624",
       "label": "scenario impact.v1:recover_share:param_high",
       "value": 90,
       "unit": "percent",
@@ -1023,8 +1023,8 @@
         "inputs": []
       }
     },
-    "N594": {
-      "id": "N594",
+    "N625": {
+      "id": "N625",
       "label": "scenario impact.v1:recover_share:param_cost",
       "value": 6,
       "unit": "percent",
@@ -1036,8 +1036,8 @@
         "inputs": []
       }
     },
-    "N595": {
-      "id": "N595",
+    "N626": {
+      "id": "N626",
       "label": "scenario impact.v1:recover_share:impact_low",
       "value": 3994.999999999999,
       "unit": "currency",
@@ -1048,13 +1048,13 @@
         "fn": "impact.v1:recover_share",
         "inputs": [
           "N220",
-          "N594",
-          "N592"
+          "N625",
+          "N623"
         ]
       }
     },
-    "N596": {
-      "id": "N596",
+    "N627": {
+      "id": "N627",
       "label": "scenario impact.v1:recover_share:impact_high",
       "value": 7190.999999999998,
       "unit": "currency",
@@ -1065,8 +1065,8 @@
         "fn": "impact.v1:recover_share",
         "inputs": [
           "N220",
-          "N594",
-          "N593"
+          "N625",
+          "N624"
         ]
       }
     }
@@ -1923,7 +1923,7 @@
       "quote": "Specialty coffee roasters typically see refunds of 1–2% of sales.",
       "url": "https://coffee-benchmarks.example/refunds"
     },
-    "gap": "N515"
+    "gap": "N546"
   },
   "agent": {
     "tools": [
@@ -1955,7 +1955,7 @@
           "period": "2026-04",
           "dimension": "customer"
         },
-        "output": "{\"metric\":\"revenue\",\"dimension\":\"customer\",\"from\":\"2026-03\",\"to\":\"2026-04\",\"facts\":{\"total\":{\"id\":\"N503\",\"value\":-7900,\"unit\":\"USD\",\"label\":\"drill_down revenue 2026-04 by customer:delta:total\"},\"change:Hotel Group LLC\":{\"id\":\"N487\",\"value\":-8500,\"unit\":\"USD\",\"label\":\"drill_down revenue 2026-04 by customer:delta:Hotel Group LLC\"},\"share:Hotel Group LLC\":{\"id\":\"N504\",\"value\":107.59,\"unit\":\"percent\",\"label\":\"drill_down…"
+        "output": "{\"metric\":\"revenue\",\"dimension\":\"customer\",\"from\":\"2026-03\",\"to\":\"2026-04\",\"facts\":{\"total\":{\"id\":\"N534\",\"value\":-7900,\"unit\":\"USD\",\"label\":\"drill_down revenue 2026-04 by customer:delta:total\"},\"change:Hotel Group LLC\":{\"id\":\"N518\",\"value\":-8500,\"unit\":\"USD\",\"label\":\"drill_down revenue 2026-04 by customer:delta:Hotel Group LLC\"},\"share:Hotel Group LLC\":{\"id\":\"N535\",\"value\":107.59,\"unit\":\"percent\",\"label\":\"drill_down…"
       },
       {
         "step": 11,
@@ -1980,7 +1980,7 @@
           "fact_id": "N66",
           "extract_id": "E7"
         },
-        "output": "{\"external\":true,\"low\":{\"id\":\"N513\",\"value\":1,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (low)\"},\"high\":{\"id\":\"N514\",\"value\":2,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (high)\"},\"gap\":{\"id\":\"N515\",\"value\":1.4,\"unit\":\"percent\",\"label\":\"benchmark N66 vs W1:gap\"}}"
+        "output": "{\"external\":true,\"low\":{\"id\":\"N544\",\"value\":1,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (low)\"},\"high\":{\"id\":\"N545\",\"value\":2,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (high)\"},\"gap\":{\"id\":\"N546\",\"value\":1.4,\"unit\":\"percent\",\"label\":\"benchmark N66 vs W1:gap\"}}"
       }
     ],
     "structured": {
@@ -2049,7 +2049,7 @@
       {
         "check": "V2",
         "name": "recompute",
-        "run": 295,
+        "run": 334,
         "failed": 0
       },
       {
@@ -2067,7 +2067,7 @@
       {
         "check": "V5",
         "name": "citations",
-        "run": 216,
+        "run": 248,
         "failed": 5
       },
       {
@@ -2124,7 +2124,7 @@
       }
     ],
     "summary": {
-      "numbers_checked": 286,
+      "numbers_checked": 325,
       "numbers_mismatched": 0,
       "citations_checked": 6,
       "claims_shipped": 14
@@ -2137,7 +2137,7 @@
       "title": "Revenue fell after March, driven by wholesale",
       "claims": [
         {
-          "text": "Revenue went from {{N13}} in 2026-03 to {{N12}} in 2026-04 (a change of {{N31}}, {{N32}}). It stood at {{N19}} in 2026-06.",
+          "text": "Revenue went from {{N13}} in 2026-03 to {{N12}} in 2026-04 ({{N31}}, {{N32}}). It stood at {{N19}} in 2026-06.",
           "facts": [
             "N13",
             "N12",
@@ -2159,7 +2159,7 @@
           "citations": []
         },
         {
-          "text": "By product, the price effect was {{N251}}, the volume effect {{N249}} and the mix effect {{N250}}.",
+          "text": "By product, {{N251}} of this came from prices, {{N249}} from the quantity sold and {{N250}} from which items were sold.",
           "facts": [
             "N251",
             "N249",
@@ -2199,11 +2199,11 @@
     "action": {
       "id": "R1",
       "text": "Offer wholesale accounts a volume-tier discount to win back paused standing orders",
-      "low": "N595",
-      "high": "N596",
+      "low": "N626",
+      "high": "N627",
       "horizon": "next quarter"
     },
-    "facts": 286
+    "facts": 325
   },
   "router": {
     "spec": "openai-compatible:groq:openai/gpt-oss-120b | openai-compatible:cerebras:gpt-oss-120b",
@@ -2385,17 +2385,18 @@
         "▸ Writing the report",
         "✓ Writing the report (… ms)",
         "",
+        "Revenue rose by 1,200 USD in June 2026",
         "Revenue fell after March, driven by wholesale (a change of −7,900 USD).",
         "",
         "Findings:",
         "• Revenue fell after March, driven by wholesale",
-        "  Revenue went from 44,100 USD in 2026-03 to 36,200 USD in 2026-04 (a change of −7,900 USD, −17.9%). It stood at 37,000 USD in 2026-06.",
+        "  Revenue went from 44,100 USD in Mar 2026 to 36,200 USD in Apr 2026 (−7,900 USD, −17.9%). It stood at 37,000 USD in Jun 2026.",
         "• Refund rate rose after the packaging supplier switch",
-        "  Refund rate went from 1.2% in 2026-03 to 1.3% in 2026-04 (a change of 0.1 pp, 8.3%). It stood at 3.4% in 2026-06.",
-        "• Revenue for “Green Leaf Bakery” fell in 2026-06",
-        "  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in 2026-05 to 1,966.87 USD in 2026-06 (a change of −778.99 USD, −28.4%).",
+        "  Refund rate went from 1.2% in Mar 2026 to 1.3% in Apr 2026 (0.1 pp, 8.3%). It stood at 3.4% in Jun 2026.",
+        "• Revenue for “Green Leaf Bakery” fell in Jun 2026",
+        "  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in May 2026 to 1,966.87 USD in Jun 2026 (−778.99 USD, −28.4%).",
         "",
-        "Note: Amounts are nominal, as in the files; they are not adjusted for inflation.",
+        "Note: Amounts are as written in the files; they are not adjusted for inflation.",
         "",
         "Recommendations:",
         "• Offer wholesale accounts a volume-tier discount to win back paused standing orders",
@@ -2405,7 +2406,7 @@
         "",
         "Note: some metric definitions were assumed, not confirmed. Check them in the report's Metrics section.",
         "",
-        "3 of 5 finding(s) shown; 283 number(s) checked against the data, 0 did not match.",
+        "3 of 5 finding(s) shown; 322 number(s) checked against the data, 0 did not match.",
         "6 statement(s) failed the checks and were left out.",
         "job <job-id>",
         "Ask about it:       aa ask <job-id> \"why did it change?\"",
@@ -2457,7 +2458,7 @@
       "command": "AA_DEMO_MODEL=scripted bun run aa ask <job-id> \"why did revenue fall in April?\"",
       "lines": [
         "Scripted demo model (no LLM): a deterministic replay for examples/coffee-roaster.",
-        "• Revenue went from 44,100 USD in 2026-03 to 36,200 USD in 2026-04 (a change of −7,900 USD, −17.9%). It stood at 37,000 USD in 2026-06.",
+        "• Revenue went from 44,100 USD in Mar 2026 to 36,200 USD in Apr 2026 (−7,900 USD, −17.9%). It stood at 37,000 USD in Jun 2026.",
         "(1 statement(s) failed verification and were left out)"
       ],
       "normalised": []
@@ -2618,23 +2619,24 @@
         "▸ Writing the report",
         "✓ Writing the report (… ms)",
         "",
+        "Revenue rose by 1,200 USD in June 2026",
         "Revenue fell after March, driven by wholesale (a change of −7,900 USD).",
         "",
         "Findings:",
         "• Revenue fell after March, driven by wholesale",
-        "  Revenue went from 44,100 USD in 2026-03 to 36,200 USD in 2026-04 (a change of −7,900 USD, −17.9%). It stood at 37,000 USD in 2026-06.",
-        "• Revenue for “Green Leaf Bakery” fell in 2026-06",
-        "  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in 2026-05 to 1,966.87 USD in 2026-06 (a change of −778.99 USD, −28.4%).",
+        "  Revenue went from 44,100 USD in Mar 2026 to 36,200 USD in Apr 2026 (−7,900 USD, −17.9%). It stood at 37,000 USD in Jun 2026.",
+        "• Revenue for “Green Leaf Bakery” fell in Jun 2026",
+        "  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in May 2026 to 1,966.87 USD in Jun 2026 (−778.99 USD, −28.4%).",
         "• Wholesale revenue fell sharply after March",
-        "  Wholesale revenue went from 15,900 USD in 2026-03 to 7,400 USD in 2026-04 (a change of −8,500 USD, −53.5%). It stood at 7,300 USD in 2026-06.",
+        "  Wholesale revenue went from 15,900 USD in Mar 2026 to 7,400 USD in Apr 2026 (−8,500 USD, −53.5%). It stood at 7,300 USD in Jun 2026.",
         "",
-        "Note: Amounts are nominal, as in the files; they are not adjusted for inflation.",
+        "Note: Amounts are as written in the files; they are not adjusted for inflation.",
         "",
         "Recommendations:",
         "• Offer wholesale accounts a volume-tier discount to win back paused standing orders",
         "  Expected impact: 3,995 USD to 7,191 USD next quarter",
         "",
-        "3 of 5 finding(s) shown; 243 number(s) checked against the data, 0 did not match.",
+        "3 of 5 finding(s) shown; 280 number(s) checked against the data, 0 did not match.",
         "6 statement(s) failed the checks and were left out.",
         "job <job-id>",
         "Ask about it:       aa ask <job-id> \"why did it change?\"",
@@ -2684,17 +2686,18 @@
         "▸ Writing the report",
         "✓ Writing the report (… ms)",
         "",
-        "Revenue fell after March, alongside wholesale (a change of −7,900 USD).",
+        "Revenue rose by 1,200 USD in June 2026",
+        "Revenue fell in Apr 2026, mostly “wholesale” (a change of −7,900 USD).",
         "",
         "Findings:",
-        "• Revenue fell after March, alongside wholesale",
-        "  Revenue went from 44,100 USD in 2026-03 to 36,200 USD in 2026-04 (a change of −7,900 USD, −17.9%). It stood at 37,000 USD in 2026-06.",
-        "• Refund rate rose in 2026-04",
-        "  Refund rate went from 1.2% in 2026-03 to 1.3% in 2026-04 (a change of 0.1 pp, 8.3%). It stood at 3.4% in 2026-06.",
-        "• Revenue for “Green Leaf Bakery” fell in 2026-06",
-        "  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in 2026-05 to 1,966.87 USD in 2026-06 (a change of −778.99 USD, −28.4%).",
+        "• Revenue fell in Apr 2026, mostly “wholesale”",
+        "  Revenue went from 44,100 USD in Mar 2026 to 36,200 USD in Apr 2026 (−7,900 USD, −17.9%). It stood at 37,000 USD in Jun 2026.",
+        "• Refund rate rose in Apr 2026",
+        "  Refund rate went from 1.2% in Mar 2026 to 1.3% in Apr 2026 (0.1 pp, 8.3%). It stood at 3.4% in Jun 2026.",
+        "• Revenue for “Green Leaf Bakery” fell in Jun 2026",
+        "  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in May 2026 to 1,966.87 USD in Jun 2026 (−778.99 USD, −28.4%).",
         "",
-        "Note: Amounts are nominal, as in the files; they are not adjusted for inflation.",
+        "Note: Amounts are as written in the files; they are not adjusted for inflation.",
         "",
         "Recommendations:",
         "• Offer wholesale accounts a volume-tier discount to win back paused standing orders",
@@ -2704,8 +2707,8 @@
         "",
         "Note: some metric definitions were assumed, not confirmed. Check them in the report's Metrics section.",
         "",
-        "3 of 5 finding(s) shown; 283 number(s) checked against the data, 0 did not match.",
-        "7 statement(s) failed the checks and were left out.",
+        "3 of 5 finding(s) shown; 322 number(s) checked against the data, 0 did not match.",
+        "2 statement(s) failed the checks and were left out.",
         "job <job-id>",
         "Ask about it:       aa ask <job-id> \"why did it change?\"",
         "Check any number:   aa explain <job-id> N13",
@@ -2725,8 +2728,8 @@
         "[1/1] coffee-roaster: 6/6 checks pass · … s",
         "",
         "coffee-roaster C1 pass: The job completes on the workbook — report with 5 findings, 2 data-quality items",
-        "coffee-roaster C2 pass: Every number re-computes — 286 numbers recomputed before the report shipped (a mismatch would have stopped the job), 0 claims dropped for breaking a definition",
-        "coffee-roaster C3 pass: Revenue fell in April (G1: 44,100 → 36,200) — F1: A change in revenue",
+        "coffee-roaster C2 pass: Every number re-computes — 325 numbers recomputed before the report shipped (a mismatch would have stopped the job), 0 claims dropped for breaking a definition",
+        "coffee-roaster C3 pass: Revenue fell in April (G1: 44,100 → 36,200) — F1: Revenue fell in 2026-04, mostly “wholesale”",
         "coffee-roaster C4 pass: March's rise (G1: 42,900 → 44,100, +2.8%) is too small to report — no finding at 2026-03",
         "coffee-roaster C5 pass: The ×1000 packaging cost in the Monthly sheet (G2) — Q2 unit_error cites rows 3…",
         "coffee-roaster C6 pass: Dates that read either day-first or month-first — Q1 date_format_ambiguity cites rows 40, 41, 42…",
@@ -2742,10 +2745,10 @@
   "tutorials": {
     "evidence": {
       "without": {
-        "title": "Revenue fell after March, alongside wholesale",
+        "title": "Revenue fell in 2026-04, mostly “wholesale”",
         "claims": [
           {
-            "text": "Revenue went from $44,100 in 2026-03 to $36,200 in 2026-04 (a change of −$7,900, −17.9%). It stood at $37,000 in 2026-06.",
+            "text": "Revenue went from $44,100 in 2026-03 to $36,200 in 2026-04 (−$7,900, −17.9%). It stood at $37,000 in 2026-06.",
             "grade": "observed",
             "sources": []
           },
@@ -2755,7 +2758,7 @@
             "sources": []
           },
           {
-            "text": "By product, the price effect was $1,181.91, the volume effect −$1,911.07 and the mix effect −$7,170.84.",
+            "text": "By product, $1,181.91 of this came from prices, −$1,911.07 from the quantity sold and −$7,170.84 from which items were sold.",
             "grade": "observed",
             "sources": []
           }
@@ -2765,7 +2768,7 @@
         "title": "Revenue fell after March, driven by wholesale",
         "claims": [
           {
-            "text": "Revenue went from $44,100 in 2026-03 to $36,200 in 2026-04 (a change of −$7,900, −17.9%). It stood at $37,000 in 2026-06.",
+            "text": "Revenue went from $44,100 in 2026-03 to $36,200 in 2026-04 (−$7,900, −17.9%). It stood at $37,000 in 2026-06.",
             "grade": "observed",
             "sources": []
           },
@@ -2775,7 +2778,7 @@
             "sources": []
           },
           {
-            "text": "By product, the price effect was $1,181.91, the volume effect −$1,911.07 and the mix effect −$7,170.84.",
+            "text": "By product, $1,181.91 of this came from prices, −$1,911.07 from the quantity sold and −$7,170.84 from which items were sold.",
             "grade": "observed",
             "sources": []
           },
@@ -2829,7 +2832,7 @@
             "currency": "USD",
             "wait": true
           },
-          "result": "<job-id>: done\n\nRevenue fell after March, driven by wholesale (a change of −7,900 USD).\n\nFindings:\n• Revenue fell after March, driven by wholesale\n  Revenue went from 44,100 USD in 2026-03 to 36,200 USD in 2026-04 (a change of −7,900 USD, −17.9%). It stood at 37,000 USD in 2026-06.\n• Refund rate rose after the packaging supplier switch\n  Refund rate went from 1.2% in 2026-03 to 1.3% in 2026-04 (a change of 0.1 pp, 8.3%). It stood at 3.4% in 2026-06.\n• Revenue for “Green Leaf Bakery” fell in 2026-06\n  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in 2026-05 to 1,966.87 USD in 2026-06 (a change of −778.99 USD, −28.4%).\n\nNote: Amounts are nominal, as in the files; they are not adjusted for inflation.\n\nRecommendations:\n• Offer wholesale accounts a volume-tier discount to win back paused standing orders\n  Expected impact: 3,995 USD to 7,191 USD next quarter\n• Return to the previous packaging supplier, or fix the new valve bags\n  Expected impact: 407 USD to 732.60 USD next two months\n\nNote: some metric definitions were assumed, not confirmed. Check them in the report's Metrics section."
+          "result": "<job-id>: done\n\nRevenue rose by 1,200 USD in June 2026\nRevenue fell after March, driven by wholesale (a change of −7,900 USD).\n\nFindings:\n• Revenue fell after March, driven by wholesale\n  Revenue went from 44,100 USD in Mar 2026 to 36,200 USD in Apr 2026 (−7,900 USD, −17.9%). It stood at 37,000 USD in Jun 2026.\n• Refund rate rose after the packaging supplier switch\n  Refund rate went from 1.2% in Mar 2026 to 1.3% in Apr 2026 (0.1 pp, 8.3%). It stood at 3.4% in Jun 2026.\n• Revenue for “Green Leaf Bakery” fell in Jun 2026\n  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in May 2026 to 1,966.87 USD in Jun 2026 (−778.99 USD, −28.4%).\n\nNote: Amounts are as written in the files; they are not adjusted for inflation.\n\nRecommendations:\n• Offer wholesale accounts a volume-tier discount to win back paused standing orders\n  Expected impact: 3,995 USD to 7,191 USD next quarter\n• Return to the previous packaging supplier, or fix the new valve bags\n  Expected impact: 407 USD to 732.60 USD next two months\n\nNote: some metric definitions were assumed, not confirmed. Check them in the report's Metrics section."
         },
         {
           "tool": "explain_number",
@@ -2845,7 +2848,7 @@
             "job_id": "<job-id>",
             "question": "Why did revenue drop in April?"
           },
-          "result": "{\n  \"answer\": [\n    \"Revenue went from 44,100 USD in 2026-03 to 36,200 USD in 2026-04 (a change of −7,900 USD, −17.9%). It stood at 37,000 USD in 2026-06.\"\n  ],\n  \"claims\": [\n    {\n      \"text\": \"Revenue went from {{N13}} in 2026-03 to {{N12}} in 2026-04 (a change of {{N31}}, {{N32}}). It stood at {{N19}} in 2026-06.\",\n      \"facts\": [\n        \"N13\",\n        \"N12\",\n        \"N31\",\n        \"N32\",\n        \"N19\"\n      ],\n      \"citations\": [],\n      \"causal_grade\": \"observed\",\n      \"verified\": true\n    }\n  ],\n  \"facts\": [\n    {\n      \"id\": \"N12\",\n      \"label\": \"revenue_2026-04\",\n      \"value\": 36200.00000000003,\n      \"unit\": \"currency\",\n      \"currency\": \"USD\",\n      \"metric_id\": \"revenue\",\n      \"computation\": {\n        \"kind\": \"sql\",\n        \"sql\": \"WITH m1 AS (SELECT strftime(\\\"date\\\", '%Y-%m') AS period, sum(\\\"amount\\\") AS value FROM \\\"t_t1\\\" WHERE NOT _is_total AND \\\"date\\\" IS NOT NULL AND ((\\\"status\\\" IS NULL) OR (\\\"status\\\" NOT IN ($1))) AND strftime(\\\"date\\\", '%Y-%m') BETWEEN $2 AND $3 GROUP BY ALL)\\nSELECT period, value FROM m1 ORDER BY period\",\n        \"params\": {\n          \"$1\": \"refunded\",\n          \"$2\": \"2026-04\",\n          \"$3\": \"2026-04\",\n          \"input_rows\": 1020\n        }\n      },\n      \"citations\": [\n        {\n          \"source_id\": \"T1\",\n          \"rows\": [\n            3095,\n            3096,\n            3097,\n            3098,\n            3099,\n         …"
+          "result": "{\n  \"answer\": [\n    \"Revenue went from 44,100 USD in Mar 2026 to 36,200 USD in Apr 2026 (−7,900 USD, −17.9%). It stood at 37,000 USD in Jun 2026.\"\n  ],\n  \"claims\": [\n    {\n      \"text\": \"Revenue went from {{N13}} in 2026-03 to {{N12}} in 2026-04 ({{N31}}, {{N32}}). It stood at {{N19}} in 2026-06.\",\n      \"facts\": [\n        \"N13\",\n        \"N12\",\n        \"N31\",\n        \"N32\",\n        \"N19\"\n      ],\n      \"citations\": [],\n      \"causal_grade\": \"observed\",\n      \"verified\": true\n    }\n  ],\n  \"facts\": [\n    {\n      \"id\": \"N12\",\n      \"label\": \"revenue_2026-04\",\n      \"value\": 36200.00000000003,\n      \"unit\": \"currency\",\n      \"currency\": \"USD\",\n      \"metric_id\": \"revenue\",\n      \"computation\": {\n        \"kind\": \"sql\",\n        \"sql\": \"WITH m1 AS (SELECT strftime(\\\"date\\\", '%Y-%m') AS period, sum(\\\"amount\\\") AS value FROM \\\"t_t1\\\" WHERE NOT _is_total AND \\\"date\\\" IS NOT NULL AND ((\\\"status\\\" IS NULL) OR (\\\"status\\\" NOT IN ($1))) AND strftime(\\\"date\\\", '%Y-%m') BETWEEN $2 AND $3 GROUP BY ALL)\\nSELECT period, value FROM m1 ORDER BY period\",\n        \"params\": {\n          \"$1\": \"refunded\",\n          \"$2\": \"2026-04\",\n          \"$3\": \"2026-04\",\n          \"input_rows\": 1020\n        }\n      },\n      \"citations\": [\n        {\n          \"source_id\": \"T1\",\n          \"rows\": [\n            3095,\n            3096,\n            3097,\n            3098,\n            3099,\n            3100,\n            …"
         }
       ]
     },
@@ -3233,7 +3236,7 @@
         },
         {
           "label": "benchmark gap",
-          "fact": "N515",
+          "fact": "N546",
           "note": "Specialty coffee roasters typically see refunds of 1–2% of sales."
         }
       ],
@@ -3296,7 +3299,7 @@
         },
         {
           "label": "drill_down",
-          "note": "{\"metric\":\"revenue\",\"dimension\":\"customer\",\"from\":\"2026-03\",\"to\":\"2026-04\",\"facts\":{\"total\":{\"id\":\"N503\",\"value\":-7900,\"unit\":\"USD\",\"label\"…"
+          "note": "{\"metric\":\"revenue\",\"dimension\":\"customer\",\"from\":\"2026-03\",\"to\":\"2026-04\",\"facts\":{\"total\":{\"id\":\"N534\",\"value\":-7900,\"unit\":\"USD\",\"label\"…"
         },
         {
           "label": "search_documents",
@@ -3308,7 +3311,7 @@
         },
         {
           "label": "compare_benchmark",
-          "note": "{\"external\":true,\"low\":{\"id\":\"N513\",\"value\":1,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (low)\"},\"high\":{\"id\":\"N514\",\"value\":…"
+          "note": "{\"external\":true,\"low\":{\"id\":\"N544\",\"value\":1,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (low)\"},\"high\":{\"id\":\"N545\",\"value\":…"
         }
       ],
       "source": "the planner's tool calls in the run (scripted planner)"
@@ -3322,7 +3325,7 @@
         },
         {
           "label": "facts to recompute",
-          "value": "286"
+          "value": "325"
         }
       ],
       "steps": [
@@ -3335,7 +3338,7 @@
         },
         {
           "label": "V2 recompute",
-          "detail": "295 checks, 0 failed",
+          "detail": "334 checks, 0 failed",
           "outputs": [
             1
           ]
@@ -3356,7 +3359,7 @@
         },
         {
           "label": "V5 citations",
-          "detail": "216 checks, 5 failed",
+          "detail": "248 checks, 5 failed",
           "outputs": [
             4
           ]
@@ -3391,7 +3394,7 @@
         },
         {
           "label": "V2",
-          "value": "295/295",
+          "value": "334/334",
           "note": "all passed"
         },
         {
@@ -3406,7 +3409,7 @@
         },
         {
           "label": "V5",
-          "value": "211/216",
+          "value": "243/248",
           "note": "5 failed"
         },
         {
@@ -3448,7 +3451,7 @@
         },
         {
           "label": "facts",
-          "value": "286"
+          "value": "325"
         }
       ],
       "steps": [
@@ -3490,8 +3493,8 @@
         },
         {
           "label": "R1 impact",
-          "fact": "N595",
-          "note": "to N596, next quarter"
+          "fact": "N626",
+          "note": "to N627, next quarter"
         }
       ],
       "source": "the verified report.json of the run"

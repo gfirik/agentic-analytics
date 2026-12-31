@@ -2,6 +2,7 @@
 /** @jsxImportSource react */
 // Everything behind the findings: data-quality notes, open questions, and how the report was made (report-schema §6).
 import type { Report, Source } from "@agentic-analytics/schema";
+import { issueName } from "./labels.ts";
 import { Chips, type Ctx, Text } from "./parts.tsx";
 import { NotRunView, SemanticsView } from "./sections.tsx";
 
@@ -23,7 +24,7 @@ function Issues({ issues, ctx }: { issues: Report["data_quality"]; ctx: Ctx }) {
   return issues.map((q) => (
     <div key={q.id} className="claim">
       <p>
-        <b>{q.kind.replace(/_/g, " ")}</b> <span className="muted">({q.severity})</span>: <Text text={q.description} ctx={ctx} />
+        <b>{issueName(q.kind)}.</b> <Text text={q.description} ctx={ctx} />
       </p>
       <Chips citations={q.citations} ctx={ctx} />
     </div>

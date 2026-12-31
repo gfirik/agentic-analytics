@@ -15,11 +15,11 @@
 @keyframes glow{0%,100%{opacity:.55}15%,60%{opacity:1}}
 }
 </style>
-<rect width="1200" height="420" rx="18" fill="#161614"/>
-<text x="24" y="40" class="cap" fill="#a3a29c">YOUR FILES</text>
-<text x="250" y="40" class="cap" fill="#a3a29c">THREE LANES</text>
-<text x="540" y="128" class="cap" fill="#a3a29c">COMPUTED FACTS ONLY</text>
-<text x="800" y="128" class="cap" fill="#a3a29c">NOTHING UNVERIFIED SHIPS</text>
+<rect width="1200" height="420" rx="18" fill="#0a201b"/>
+<text x="24" y="40" class="cap" fill="#9db8ad">YOUR FILES</text>
+<text x="250" y="40" class="cap" fill="#9db8ad">THREE LANES</text>
+<text x="540" y="128" class="cap" fill="#9db8ad">COMPUTED FACTS ONLY</text>
+<text x="800" y="128" class="cap" fill="#9db8ad">NOTHING UNVERIFIED SHIPS</text>
 <path id="l1" class="flow" d="M192 110 C220 110 222 97 250 97" fill="none" stroke="#7cb4f0" stroke-width="2.5" stroke-linecap="round"/>
 <path id="l2" class="flow" d="M192 168 C220 168 222 97 250 97" fill="none" stroke="#7cb4f0" stroke-width="2.5" stroke-linecap="round"/>
 <path id="l3" class="flow" d="M192 226 C220 226 222 210 250 210" fill="none" stroke="#f0b46c" stroke-width="2.5" stroke-linecap="round"/>
@@ -31,57 +31,57 @@
 <path id="l9" class="flow" d="M740 210 L800 210" fill="none" stroke="#74c69d" stroke-width="2.5" stroke-linecap="round"/>
 <path id="l10" class="flow" d="M970 210 L1020 210" fill="none" stroke="#f08a7c" stroke-width="2.5" stroke-linecap="round"/>
 <g class="file f0">
-  <rect x="24" y="70" width="168" height="40" rx="8" fill="#201f1c" stroke="#3a3934" stroke-width="1.5"/>
-  <text x="108" y="95" text-anchor="middle" class="s" fill="#ecebe6">sales.xlsx</text>
+  <rect x="24" y="70" width="168" height="40" rx="8" fill="#102b25" stroke="#24443b" stroke-width="1.5"/>
+  <text x="108" y="95" text-anchor="middle" class="s" fill="#e8f2ea">sales.xlsx</text>
 </g>
 <g class="file f1">
-  <rect x="24" y="128" width="168" height="40" rx="8" fill="#201f1c" stroke="#3a3934" stroke-width="1.5"/>
-  <text x="108" y="153" text-anchor="middle" class="s" fill="#ecebe6">export.csv</text>
+  <rect x="24" y="128" width="168" height="40" rx="8" fill="#102b25" stroke="#24443b" stroke-width="1.5"/>
+  <text x="108" y="153" text-anchor="middle" class="s" fill="#e8f2ea">export.csv</text>
 </g>
 <g class="file f2">
-  <rect x="24" y="186" width="168" height="40" rx="8" fill="#201f1c" stroke="#3a3934" stroke-width="1.5"/>
-  <text x="108" y="211" text-anchor="middle" class="s" fill="#ecebe6">price-list.pdf</text>
+  <rect x="24" y="186" width="168" height="40" rx="8" fill="#102b25" stroke="#24443b" stroke-width="1.5"/>
+  <text x="108" y="211" text-anchor="middle" class="s" fill="#e8f2ea">price-list.pdf</text>
 </g>
 <g class="file f3">
-  <rect x="24" y="244" width="168" height="40" rx="8" fill="#201f1c" stroke="#3a3934" stroke-width="1.5"/>
-  <text x="108" y="269" text-anchor="middle" class="s" fill="#ecebe6">notes.docx</text>
+  <rect x="24" y="244" width="168" height="40" rx="8" fill="#102b25" stroke="#24443b" stroke-width="1.5"/>
+  <text x="108" y="269" text-anchor="middle" class="s" fill="#e8f2ea">notes.docx</text>
 </g>
 <g class="file f4">
-  <rect x="24" y="302" width="168" height="40" rx="8" fill="#201f1c" stroke="#3a3934" stroke-width="1.5"/>
-  <text x="108" y="327" text-anchor="middle" class="s" fill="#ecebe6">email.eml</text>
+  <rect x="24" y="302" width="168" height="40" rx="8" fill="#102b25" stroke="#24443b" stroke-width="1.5"/>
+  <text x="108" y="327" text-anchor="middle" class="s" fill="#e8f2ea">email.eml</text>
 </g>
 <g class="stage s-tables">
-  <rect x="250" y="60" width="210" height="74" rx="14" fill="#201f1c" stroke="#7cb4f0" stroke-width="2"/>
+  <rect x="250" y="60" width="210" height="74" rx="14" fill="#102b25" stroke="#7cb4f0" stroke-width="2"/>
   <text x="355" y="84" text-anchor="middle" class="t" fill="#7cb4f0">Tables lane</text>
-  <text x="355" y="106" text-anchor="middle" class="s" fill="#a3a29c">DuckDB SQL · metrics</text>
+  <text x="355" y="106" text-anchor="middle" class="s" fill="#9db8ad">DuckDB SQL · metrics</text>
 </g>
 <g class="stage s-docs">
-  <rect x="250" y="173" width="210" height="74" rx="14" fill="#201f1c" stroke="#f0b46c" stroke-width="2"/>
+  <rect x="250" y="173" width="210" height="74" rx="14" fill="#102b25" stroke="#f0b46c" stroke-width="2"/>
   <text x="355" y="197" text-anchor="middle" class="t" fill="#f0b46c">Documents lane</text>
-  <text x="355" y="219" text-anchor="middle" class="s" fill="#a3a29c">BM25 + vectors · quotes</text>
+  <text x="355" y="219" text-anchor="middle" class="s" fill="#9db8ad">BM25 + vectors · quotes</text>
 </g>
 <g class="stage s-web">
-  <rect x="250" y="286" width="210" height="74" rx="14" fill="#201f1c" stroke="#c4a3f0" stroke-width="2"/>
+  <rect x="250" y="286" width="210" height="74" rx="14" fill="#102b25" stroke="#c4a3f0" stroke-width="2"/>
   <text x="355" y="310" text-anchor="middle" class="t" fill="#c4a3f0">Web lane</text>
-  <text x="355" y="332" text-anchor="middle" class="s" fill="#a3a29c">sanitized · external</text>
+  <text x="355" y="332" text-anchor="middle" class="s" fill="#9db8ad">sanitized · external</text>
 </g>
 <g class="stage s-analyst">
-  <rect x="540" y="150" width="200" height="120" rx="14" fill="#201f1c" stroke="#74c69d" stroke-width="2"/>
+  <rect x="540" y="150" width="200" height="120" rx="14" fill="#102b25" stroke="#74c69d" stroke-width="2"/>
   <text x="640" y="188" text-anchor="middle" class="t" fill="#74c69d">Analyst</text>
-  <text x="640" y="210" text-anchor="middle" class="s" fill="#a3a29c">detect · decompose</text>
-  <text x="640" y="228" text-anchor="middle" class="s" fill="#a3a29c">explain · decide</text>
+  <text x="640" y="210" text-anchor="middle" class="s" fill="#9db8ad">detect · decompose</text>
+  <text x="640" y="228" text-anchor="middle" class="s" fill="#9db8ad">explain · decide</text>
 </g>
 <g class="stage s-verifier">
-  <rect x="800" y="150" width="170" height="120" rx="14" fill="#201f1c" stroke="#f08a7c" stroke-width="2"/>
+  <rect x="800" y="150" width="170" height="120" rx="14" fill="#102b25" stroke="#f08a7c" stroke-width="2"/>
   <text x="885" y="188" text-anchor="middle" class="t" fill="#f08a7c">Verifier</text>
-  <text x="885" y="210" text-anchor="middle" class="s" fill="#a3a29c">recompute · re-derive</text>
-  <text x="885" y="228" text-anchor="middle" class="s" fill="#a3a29c">check every citation</text>
+  <text x="885" y="210" text-anchor="middle" class="s" fill="#9db8ad">recompute · re-derive</text>
+  <text x="885" y="228" text-anchor="middle" class="s" fill="#9db8ad">check every citation</text>
 </g>
 <g class="stage s-report">
-  <rect x="1020" y="150" width="150" height="120" rx="14" fill="#201f1c" stroke="#74c69d" stroke-width="2"/>
+  <rect x="1020" y="150" width="150" height="120" rx="14" fill="#102b25" stroke="#74c69d" stroke-width="2"/>
   <text x="1095" y="188" text-anchor="middle" class="t" fill="#74c69d">Report</text>
-  <text x="1095" y="210" text-anchor="middle" class="s" fill="#a3a29c">what changed, why,</text>
-  <text x="1095" y="228" text-anchor="middle" class="s" fill="#a3a29c">what to do · cited</text>
+  <text x="1095" y="210" text-anchor="middle" class="s" fill="#9db8ad">what changed, why,</text>
+  <text x="1095" y="228" text-anchor="middle" class="s" fill="#9db8ad">what to do · cited</text>
 </g>
-<text x="1095" y="300" text-anchor="middle" class="s" fill="#a3a29c">report.json + report.html</text>
+<text x="1095" y="300" text-anchor="middle" class="s" fill="#9db8ad">report.json + report.html</text>
 </svg>

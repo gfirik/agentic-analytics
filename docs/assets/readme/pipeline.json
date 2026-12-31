@@ -120,7 +120,7 @@
     "url": "https://coffee-benchmarks.example/refunds",
     "quote": "Specialty coffee roasters typically see refunds of 1–2% of sales.",
     "gap": {
-      "id": "N515",
+      "id": "N546",
       "value": 1.3999999999999981,
       "label": "benchmark N66 vs W1:gap",
       "text": "1.4 pp"
@@ -136,7 +136,7 @@
     {
       "check": "V2",
       "name": "recompute",
-      "run": 295,
+      "run": 334,
       "failed": 0
     },
     {
@@ -154,7 +154,7 @@
     {
       "check": "V5",
       "name": "citations",
-      "run": 216,
+      "run": 248,
       "failed": 5
     },
     {
@@ -177,7 +177,7 @@
     }
   ],
   "verification": {
-    "numbers_checked": 286,
+    "numbers_checked": 325,
     "numbers_mismatched": 0,
     "citations_checked": 6,
     "claims_dropped": 6,
@@ -190,13 +190,13 @@
     "of": 2,
     "text": "Offer wholesale accounts a volume-tier discount to win back paused standing orders",
     "low": {
-      "id": "N595",
+      "id": "N626",
       "value": 3994.999999999999,
       "label": "scenario impact.v1:recover_share:impact_low",
       "text": "$3,995"
     },
     "high": {
-      "id": "N596",
+      "id": "N627",
       "value": 7190.999999999998,
       "label": "scenario impact.v1:recover_share:impact_high",
       "text": "$7,191"

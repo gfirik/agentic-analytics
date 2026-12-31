@@ -85,3 +85,36 @@ export function plainLabel(f: Pick<Fact, "label">, metric: (id: string) => strin
   if (m) return `${metric(m[1] ?? "")}, ${formatPeriodLabel(m[2] ?? "")}`;
   return words(l);
 }
+
+// What a warning about the files is called: the kinds that the reader and the profiler give their issues.
+const ISSUES: Readonly<Record<string, string>> = {
+  ambiguous_number: "Numbers that can be read two ways",
+  archive: "Compressed file",
+  column_left_out: "Column left out",
+  date_format_ambiguity: "Dates that can be read two ways",
+  date_format_conflict: "Dates written in different ways",
+  duplicate_file: "File sent twice",
+  entity_link: "Names that look alike",
+  future_date: "Dates in the future",
+  hidden_sheet: "Hidden sheet",
+  missing_cached_value: "Formulas without a saved result",
+  missing_id: "Missing numbers of orders or customers",
+  missing_value: "Empty cells",
+  mixed_currency: "Several currencies",
+  needs_ocr: "Scanned file",
+  negative_amount: "Amounts below zero",
+  negative_quantity: "Quantities below zero",
+  no_tables_found: "No table in the file",
+  non_monotone_cumulative: "A running total that goes down",
+  possible_subtotals: "Totals among the rows",
+  prefixed_id: "Order numbers with letters",
+  repeated_period: "The same days in two files",
+  total_mismatch: "A total that doesn't add up",
+  unit_error: "Values in another unit",
+  unparseable_value: "Cells that couldn't be read",
+};
+
+export const issueName = (kind: string): string => {
+  const words = kind.replace(/_/g, " ");
+  return ISSUES[kind] ?? words.charAt(0).toUpperCase() + words.slice(1);
+};

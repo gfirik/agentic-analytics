@@ -9,6 +9,7 @@ import type { ReviewChoice } from "@agentic-analytics/metrics";
 import { hashEmbedder } from "@agentic-analytics/retrieval";
 import type { Report } from "@agentic-analytics/schema";
 import { afterAll, describe, expect, it } from "vitest";
+import type { ReviewPrompt } from "../src/analyze.ts";
 import { analyzeCommand, resumeCommand } from "../src/analyze.ts";
 import { askCommand, explainCommand, jobsList } from "../src/followup.ts";
 import { ReviewEndedError } from "../src/prompt.ts";
@@ -258,7 +259,7 @@ describe("how a run ends, and resuming", () => {
 
   const months = (customer: string, from: number) =>
     ["date,customer,amount", ...["01", "02", "03", "04"].map((m, i) => `2026-${m}-25,${customer},${from + i}`)].join("\n");
-  const askedAbout = async (jobId: string, second: string, answer: Partial<typeof review>) => {
+  const askedAbout = async (jobId: string, second: string, answer: Partial<ReviewPrompt>) => {
     const lines: string[] = [];
     const two = [months("City Mart", 100), second].map((text, i) => ({
       name: `sales-${i + 1}.csv`,
@@ -287,7 +288,7 @@ describe("how a run ends, and resuming", () => {
     const revenue = await askedAbout("cli-versions", corrected, {
       version: async (files: readonly string[]) => {
         names = files;
-        return 1;
+        return 1 as const;
       },
     });
     expect(names).toEqual(["sales-1.csv", "sales-2.csv"]);

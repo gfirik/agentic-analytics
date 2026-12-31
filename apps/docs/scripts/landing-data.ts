@@ -506,7 +506,7 @@ export function proofChips(s: ProofInputs): ProofChip[] {
     chips.push({
       id: "real",
       figure: `${checks.filter((c) => c.pass).length}/${checks.length}`,
-      text: "checks passed on real public data",
+      text: "public-data checks",
       href: "#results",
       source: `checks passed on real public datasets, ${s.real.file}`,
     });
@@ -514,7 +514,7 @@ export function proofChips(s: ProofInputs): ProofChip[] {
     chips.push({
       id: "numbers",
       figure: String(s.smoke.mismatches),
-      text: `number${s.smoke.mismatches === 1 ? "" : "s"} differed on a second count`,
+      text: s.smoke.mismatches === 1 ? "mismatched number" : "mismatched numbers",
       href: "#results",
       source: `numbers the verifier found wrong in the latest real-model run (${s.smoke.completed}/${s.smoke.datasets} jobs), ${s.smoke.file}`,
     });
@@ -524,7 +524,7 @@ export function proofChips(s: ProofInputs): ProofChip[] {
     chips.push({
       id: "verifier",
       figure: String(ids.length),
-      text: "checks on every report",
+      text: "checks per report",
       href: "how-it-works/verifier/",
       source: `${ids.length} checks on every report before it ships, the verifier's check table in the recorded run`,
     });
@@ -533,7 +533,7 @@ export function proofChips(s: ProofInputs): ProofChip[] {
     chips.push({
       id: "local",
       figure: "",
-      text: "runs on your own computer",
+      text: "runs on your computer",
       href: "models/running-free/",
       source: `the default install: ${roles.map(([role, m]) => `${role} ${m.provider}:${m.model}`).join(", ")}`,
     });

@@ -1727,6 +1727,145 @@
         "rows"
       ]
     },
+    "overview": {
+      "type": "object",
+      "properties": {
+        "metric_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "period": {
+          "type": "string"
+        },
+        "base": {
+          "type": "string"
+        },
+        "total": {
+          "type": "string",
+          "minLength": 1
+        },
+        "gaps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "total": {
+                "type": "string",
+                "minLength": 1
+              },
+              "first": {
+                "type": "string"
+              },
+              "last": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "source_id",
+              "total"
+            ]
+          }
+        },
+        "by": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "dimension": {
+                "type": "string"
+              },
+              "column": {
+                "type": "string"
+              },
+              "members": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "before": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "after": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "change": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "after"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "dimension",
+              "column",
+              "members"
+            ]
+          }
+        },
+        "call": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string",
+                "enum": [
+                  "stopped",
+                  "less"
+                ]
+              },
+              "last": {
+                "type": "string"
+              },
+              "now": {
+                "type": "string",
+                "minLength": 1
+              },
+              "usual": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "name",
+              "reason",
+              "last",
+              "now",
+              "usual"
+            ]
+          }
+        }
+      },
+      "required": [
+        "metric_id",
+        "period",
+        "by",
+        "call"
+      ]
+    },
     "concentration": {
       "type": "array",
       "items": {
