@@ -104,6 +104,28 @@ export function formatPeriodLabel(period: string): string {
   return week ? `week ${Number(week[2])} of ${week[1]}` : period;
 }
 
+/** The same with the month's whole name, for a title: "December 2026". */
+export function longPeriod(period: string): string {
+  const month = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!month) return formatPeriodLabel(period);
+  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${period}-01T00:00:00Z`));
+}
+
+/** A period's name along a chart: "Dec"; the year goes with the first one and with every January. */
+export function shortPeriod(period: string, withYear: boolean): string {
+  const month = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!month) return formatPeriodLabel(period);
+  return `${MONTH_NAMES[Number(month[2]) - 1]}${withYear || month[2] === "01" ? ` ${month[1]}` : ""}`;
+}
+
+/** A size in words, for a title: "5.3 million UZS"; below a million as elsewhere. The sentence around it says which way. */
+export function formatWords(f: Fact): string {
+  const v = Math.abs(f.value);
+  if (v < 1e6) return formatFact({ ...f, value: v });
+  const words = new Intl.NumberFormat("en-US", { notation: "compact", compactDisplay: "long", maximumFractionDigits: 1 }).format(v);
+  return `${words}${f.unit === "percent" ? "%" : f.unit === "currency" ? moneySuffix(f) : ""}`;
+}
+
 /** The periods of a sentence as a reader says them: "in 2026-03" → "in Mar 2026". What stands in “…” is data and stays as written. */
 export const plainPeriods = (text: string): string =>
   text.replace(/“[^”]*”|(?<![\w-])\d{4}-(?:\d{2}|Q[1-4]|W\d{2})(?![\w-])/g, (m) => (m.startsWith("“") ? m : formatPeriodLabel(m)));

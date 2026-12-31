@@ -3,7 +3,7 @@
 // Pieces every report section shares: the render context and numbers as clickable facts (report-schema §6: clicking a
 // number shows its computation). Formatting rounds for reading; the exact value stays in the fact.
 import type { AssumptionCaveat, Citation, Claim, Fact, Finding, ReportMetric, Source } from "@agentic-analytics/schema";
-import { formatFact, plainPeriods, rowLabel } from "./format.ts";
+import { formatFact, formatWords, plainPeriods, rowLabel } from "./format.ts";
 import { plainLabel } from "./labels.ts";
 
 export interface Ctx {
@@ -21,8 +21,19 @@ export interface Ctx {
 export const metricName = (id: string, ctx: Ctx): string => ctx.metrics.get(id)?.label ?? id.replace(/_/g, " ");
 export const factName = (f: Fact, ctx: Ctx): string => plainLabel(f, (id) => metricName(id, ctx));
 
-/** One fact as a clickable, formatted number; `signed` puts a plus before a rise. */
-export function Num({ id, ctx, signed }: { id: string; ctx: Ctx; signed?: boolean }) {
+interface NumProps {
+  readonly id: string;
+  readonly ctx: Ctx;
+  /** A plus before a rise. */
+  readonly signed?: boolean;
+  /** Without its sign, where the words around it say which way it went. */
+  readonly size?: boolean;
+  /** Short and in words, for a title: "5.3 million". */
+  readonly words?: boolean;
+}
+
+/** One fact as a clickable, formatted number. */
+export function Num({ id, ctx, signed, size, words }: NumProps) {
   const f: Fact | undefined = ctx.facts.get(id);
   if (!f) return <span>[missing {id}]</span>;
   return (
@@ -34,7 +45,7 @@ export function Num({ id, ctx, signed }: { id: string; ctx: Ctx; signed?: boolea
       title={`${factName(f, ctx)} — show how this was computed`}
     >
       {signed && f.value > 0 ? "+" : ""}
-      {formatFact(f)}
+      {words ? formatWords(f) : formatFact(size ? { ...f, value: Math.abs(f.value) } : f)}
     </button>
   );
 }

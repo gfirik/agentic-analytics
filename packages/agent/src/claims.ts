@@ -83,7 +83,7 @@ export function observedClaim(i: StoredInsight, defs: readonly MetricDef[], fact
   }
   if (i.template === "mix_shift.v1" && f.share_shift_pp)
     return make(
-      `The share of ${q(String(i.details.member))} in ${m} moved by ${ph(f.share_shift_pp)} percentage points from ${String(i.details.baseline)} to ${i.period}.`,
+      `The share of ${q(String(i.details.member))} in ${m} moved by ${ph(f.share_shift_pp)} from ${String(i.details.baseline)} to ${i.period}.`,
       [f.share_shift_pp],
     );
   if (i.template === "trend.v1" && f.slope && f.first && f.last && f.across) {

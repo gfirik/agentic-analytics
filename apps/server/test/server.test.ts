@@ -187,7 +187,7 @@ describe("HTTP API", () => {
     expect(h1.headers.get("content-type")).toMatch(/text\/html/);
     expect(await (await app.request(`/v1/jobs/${id}/report?format=html`)).text()).toMatch(/^<!doctype html>/i);
     // Untrusted text on the viewer's origin: the HTML report runs sandboxed (security §4).
-    expect(h1.headers.get("content-security-policy")).toBe("sandbox allow-scripts");
+    expect(h1.headers.get("content-security-policy")).toBe("sandbox allow-scripts allow-modals");
     expect(h1.headers.get("x-content-type-options")).toBe("nosniff");
   });
 

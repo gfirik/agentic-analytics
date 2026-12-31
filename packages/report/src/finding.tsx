@@ -13,6 +13,8 @@ function seriesOf(f: Finding, scorecard: Report["scorecard"]): FactSeries | unde
   return scorecard?.rows.find((r) => r.series?.some((s) => compared.has(s.fact)))?.series;
 }
 
+const CAME_OR_WENT = "new_lost.v1";
+
 function FindingChart({ f, scorecard, ctx }: { f: Finding; scorecard: Report["scorecard"]; ctx: Ctx }) {
   const points = chartPoints(seriesOf(f, scorecard), ctx);
   const first = points?.[0];
@@ -23,6 +25,8 @@ function FindingChart({ f, scorecard, ctx }: { f: Finding; scorecard: Report["sc
   // Of those two, the ones the chart reaches are marked: an older one is never stood in for by a later value.
   const onLine = new Set(points.map((p) => p.fact.id));
   const compared = (f.claims[0]?.facts ?? []).slice(0, 2).filter((id) => onLine.has(id));
+  // Who came and who went is about names: the total's line shows none of it.
+  if (f.method === CAME_OR_WENT && !compared.length) return null;
   return <TrendChart points={points} label={label} marks={new Set(compared)} ctx={ctx} />;
 }
 
@@ -112,54 +116,56 @@ export function FindingView({ f, scorecard, ctx }: { f: Finding; scorecard: Repo
         <h3>
           <Text text={f.title} ctx={ctx} />
         </h3>
-        <span className="kind">{KIND[f.type]}</span>
+        <span className="kind">{f.method === CAME_OR_WENT ? "Who came and went" : KIND[f.type]}</span>
       </div>
-      {lead ? <ClaimView claim={{ ...lead, text: afterTitle(f.title, lead.text) }} ctx={ctx} /> : null}
-      <FindingChart f={f} scorecard={scorecard} ctx={ctx} />
-      <Drivers f={f} ctx={ctx} />
-      {rest.map((c, i) => (
-        <ClaimView key={i} claim={c} ctx={ctx} />
-      ))}
-      {caveats.map((a) => (
-        <p key={a} className="note">
-          {ctx.assumptions.get(a)}
-        </p>
-      ))}
-      <details>
-        <summary className="hint">How sure is this? {CONFIDENCE[f.confidence]}</summary>
-        <dl className="kv">
-          {f.confidence_reasons.length ? (
-            <>
-              <dt>Why</dt>
-              <dd>
-                <ul className="reasons">
-                  {f.confidence_reasons.map((r) => (
-                    <li key={r}>
-                      <Text text={r} ctx={ctx} />
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </>
-          ) : null}
-          {others.length ? (
-            <>
-              <dt>Assumes</dt>
-              <dd>
-                <ul className="reasons">
-                  {others.map((a) => (
-                    <li key={a}>
-                      <Text text={ctx.assumptions.get(a) ?? a} ctx={ctx} />
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </>
-          ) : null}
-          <dt>Method</dt>
-          <dd className="mono">{f.method}</dd>
-        </dl>
-      </details>
+      <div className="told">
+        {lead ? <ClaimView claim={{ ...lead, text: afterTitle(f.title, lead.text) }} ctx={ctx} /> : null}
+        {rest.map((c, i) => (
+          <ClaimView key={i} claim={c} ctx={ctx} />
+        ))}
+        {caveats.map((a) => (
+          <p key={a} className="note">
+            {ctx.assumptions.get(a)}
+          </p>
+        ))}
+        <details>
+          <summary className="hint">How sure is this? {CONFIDENCE[f.confidence]}</summary>
+          <dl className="kv">
+            {f.confidence_reasons.length ? (
+              <>
+                <dt>Why</dt>
+                <dd>
+                  <ul className="reasons">
+                    {f.confidence_reasons.map((r) => (
+                      <li key={r}>
+                        <Text text={r} ctx={ctx} />
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </>
+            ) : null}
+            {others.length ? (
+              <>
+                <dt>Assumes</dt>
+                <dd>
+                  <ul className="reasons">
+                    {others.map((a) => (
+                      <li key={a}>
+                        <Text text={ctx.assumptions.get(a) ?? a} ctx={ctx} />
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </>
+            ) : null}
+          </dl>
+        </details>
+      </div>
+      <div className="shown">
+        <FindingChart f={f} scorecard={scorecard} ctx={ctx} />
+        <Drivers f={f} ctx={ctx} />
+      </div>
     </article>
   );
 }

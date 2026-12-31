@@ -120,6 +120,7 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
   ".json": "application/json",
   ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
 };
 
 export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHono {
@@ -334,7 +335,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
       // (an opaque origin, no storage or cookies of ours) so one escaping slip can't become token theft (security §4).
       if (html)
         return c.html(await manager.reportHtml(id), 200, {
-          "content-security-policy": "sandbox allow-scripts",
+          "content-security-policy": "sandbox allow-scripts allow-modals",
           "x-content-type-options": "nosniff",
         });
       return c.json(await manager.report(id), 200);

@@ -1,0 +1,182 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
+// What an owner asks first (report-schema §5b "Overview", §6): how much was sold and how that changed, which customers
+// and products moved the most money, and whom to call. All of it is worded here by code from facts the report holds.
+import type { Fact, Overview, Report, ScorecardRow } from "@agentic-analytics/schema";
+import type { ReactNode } from "react";
+import { chartPoints } from "./charts/charts.tsx";
+import { HeroChart } from "./charts/hero.tsx";
+import { formatPeriodLabel, formatWords, longPeriod } from "./format.ts";
+import { type Ctx, metricName, Num } from "./parts.tsx";
+
+/** Below this change, in percent, a period is told as the same as the one before. */
+const SAME_PCT = 1;
+/** "The lowest month" needs this many to be the lowest of. */
+const MIN_FOR_EXTREME = 6;
+const EACH: Readonly<Record<Report["period"]["grain"], string>> = {
+  day: "day",
+  week: "week",
+  month: "month",
+  quarter: "quarter",
+  year: "year",
+};
+
+interface Lead {
+  readonly overview: Overview;
+  readonly row: ScorecardRow;
+  readonly now: Fact;
+  readonly before?: { readonly fact: Fact; readonly period: string; readonly change: Fact; readonly pct?: Fact | undefined };
+}
+
+type Facts = ReadonlyMap<string, Fact>;
+
+/** The metric the report opens with, from the overview and its scorecard row; undefined in a report without them. */
+export function leadOf(report: Pick<Report, "overview" | "scorecard">, facts: Facts): Lead | undefined {
+  const overview = report.overview;
+  const row = report.scorecard?.rows.find((r) => r.metric_id === overview?.metric_id);
+  const now = row && facts.get(row.value);
+  if (!overview || !row || !now) return undefined;
+  const base = "na" in row.vs_base || row.vs_base.method !== "previous_period" ? undefined : row.vs_base;
+  const period = base?.periods[0] ?? "";
+  const fact = facts.get(row.series?.find((s) => s.period === period)?.fact ?? "");
+  const change = base && facts.get(base.change);
+  if (!fact || !change) return { overview, row, now };
+  return { overview, row, now, before: { fact, period, change, pct: base.change_pct ? facts.get(base.change_pct) : undefined } };
+}
+
+const isSame = (l: Lead) => l.before?.change.value === 0 || (l.before?.pct !== undefined && Math.abs(l.before.pct.value) < SAME_PCT);
+
+/** "Revenue fell by 5.3 million in December 2026": the report's first sentence. `amount` draws its number. */
+function say(l: Lead, name: string, amount: (f: Fact) => ReactNode): ReactNode[] {
+  const when = ` in ${longPeriod(l.overview.period)}`;
+  if (!l.before) return [`${name} was `, amount(l.now), when];
+  if (isSame(l)) return [`${name} stayed about the same${when}`];
+  return [`${name} ${l.before.change.value < 0 ? "fell" : "rose"} by `, amount(l.before.change), when];
+}
+
+/** The same sentence as text, for the doors that show no page. */
+export const leadText = (report: Report, facts: Facts): string | undefined => {
+  const l = leadOf(report, facts);
+  const name = report.metrics.find((m) => m.id === l?.overview.metric_id)?.label ?? "Revenue";
+  return l ? say(l, name, formatWords).join("") : undefined;
+};
+
+export function Hero({ lead, report, ctx, children }: { lead: Lead; report: Report; ctx: Ctx; children?: ReactNode }) {
+  const { overview, row, before } = lead;
+  const name = metricName(overview.metric_id, ctx);
+  const points = chartPoints(row.series, ctx, 2);
+  const values = (points ?? []).map((p) => p.value);
+  const each = EACH[report.period.grain];
+  const extreme =
+    values.length < MIN_FOR_EXTREME || values.filter((v) => v === lead.now.value).length > 1
+      ? undefined
+      : lead.now.value === Math.min(...values)
+        ? "lowest"
+        : lead.now.value === Math.max(...values)
+          ? "highest"
+          : undefined;
+  const falls = (before?.change.value ?? 0) < 0;
+  const yoy = "na" in row.yoy || !row.yoy.change_pct ? undefined : { period: row.yoy.period, id: row.yoy.change_pct };
+  return (
+    <>
+      <div className="say">
+        <h1>
+          {say(lead, name, (f) => (
+            <Num key="n" id={f.id} ctx={ctx} words />
+          ))}
+        </h1>
+        <div className="sub">
+          <p>
+            {before ? (
+              <>
+                <Num id={row.value} ctx={ctx} />, against <Num id={before.fact.id} ctx={ctx} /> in {formatPeriodLabel(before.period)}
+                {before.pct && !isSame(lead) ? (
+                  <>
+                    . That is <Num id={before.pct.id} ctx={ctx} size /> {falls ? "less" : "more"}
+                  </>
+                ) : null}
+                {extreme ? `, and the ${extreme} ${each} in this report` : ""}.
+              </>
+            ) : null}
+            {yoy ? (
+              <>
+                {" "}
+                Against {formatPeriodLabel(yoy.period)} it is <Num id={yoy.id} ctx={ctx} signed />.
+              </>
+            ) : null}
+          </p>
+          {overview.total ? (
+            <p>
+              The whole period adds up to <Num id={overview.total} ctx={ctx} />.
+            </p>
+          ) : null}
+          {children}
+        </div>
+      </div>
+      {points ? <HeroChart points={points} label={name} base={before?.period} /> : null}
+    </>
+  );
+}
+
+const HEADING: Readonly<Record<string, string>> = { customer: "By customer", product: "By product" };
+
+/** The largest moves in money on one scale, and the customers to call. */
+export function Movers({ overview, grain, ctx }: { overview: Overview; grain: Report["period"]["grain"]; ctx: Ctx }) {
+  const value = (id: string) => ctx.facts.get(id)?.value ?? 0;
+  const max = Math.max(...overview.by.flatMap((d) => d.members.map((m) => Math.abs(value(m.change)))), 0);
+  if (!overview.by.length && !overview.call.length) return null;
+  const each = EACH[grain];
+  return (
+    <div className="first">
+      {overview.by.map((d) => (
+        <section key={d.column} aria-label={HEADING[d.dimension] ?? d.dimension}>
+          <h2>{HEADING[d.dimension] ?? `By ${d.dimension}`}</h2>
+          <p className="hint">
+            {formatPeriodLabel(overview.period)} against {formatPeriodLabel(overview.base ?? "")}
+          </p>
+          <ul className="moves">
+            {d.members.map((m) => (
+              <li key={m.name}>
+                <span className="who">{m.name}</span>
+                <span className="amount">
+                  <Num id={m.change} ctx={ctx} signed />
+                </span>
+                <span className="track" aria-hidden="true">
+                  <i
+                    className={value(m.change) < 0 ? "down" : "up"}
+                    style={{ width: `${((Math.abs(value(m.change)) / max) * 100).toFixed(1)}%` }}
+                  />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      {overview.call.length ? (
+        <section aria-labelledby="call">
+          <h2 id="call">Call first</h2>
+          <p className="hint">Customers who used to buy more</p>
+          <ul className="calls">
+            {overview.call.map((c) => (
+              <li key={c.name}>
+                <span className="who">{c.name}</span>
+                <span className="why">
+                  Usually about <Num id={c.usual} ctx={ctx} words /> a {each}.{" "}
+                  {c.reason === "stopped" ? (
+                    `Nothing since ${formatPeriodLabel(c.last)}.`
+                  ) : value(c.now) === 0 ? (
+                    `Nothing in ${formatPeriodLabel(overview.period)}.`
+                  ) : (
+                    <>
+                      Only <Num id={c.now} ctx={ctx} words /> in {formatPeriodLabel(overview.period)}.
+                    </>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}

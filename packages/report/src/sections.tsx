@@ -56,9 +56,9 @@ function Tile({ r, ctx }: { r: ScorecardRow; ctx: Ctx }) {
         {r.material === null ? (
           "Too little history to say what is usual"
         ) : r.material ? (
-          <b>Bigger than its usual movement</b>
+          <b>More than its usual ups and downs</b>
         ) : (
-          "Within its usual movement"
+          "Its usual ups and downs"
         )}
       </p>
     </article>
@@ -66,12 +66,22 @@ function Tile({ r, ctx }: { r: ScorecardRow; ctx: Ctx }) {
 }
 
 /** The scorecard (analysis-library §12): each KPI's latest value, its changes by name, its history and materiality. */
-export function ScorecardView({ scorecard, ctx }: { scorecard: NonNullable<Report["scorecard"]>; ctx: Ctx }) {
-  return (
+/** `told` is the metric the report already opened with. */
+export function ScorecardView({
+  scorecard,
+  told,
+  ctx,
+}: {
+  scorecard: NonNullable<Report["scorecard"]>;
+  told?: string | undefined;
+  ctx: Ctx;
+}) {
+  const rows = scorecard.rows.filter((r) => r.metric_id !== told);
+  return rows.length === 0 ? null : (
     <section aria-labelledby="scorecard">
       <h2 id="scorecard">{formatPeriodLabel(scorecard.period)} at a glance</h2>
       <div className="tiles">
-        {scorecard.rows.map((r) => (
+        {rows.map((r) => (
           <Tile key={r.metric_id} r={r} ctx={ctx} />
         ))}
       </div>

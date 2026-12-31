@@ -16,6 +16,10 @@ const TOP_SHARE = /“([^”]*)” made up \{\{N\d+\}\} of (.+?) in (\d{4}(?:-[\
 /** How a stopped customer's claim opens (claims.ts). */
 const QUIET = /^(“[^”]*”) has bought nothing since (\d{4}(?:-[\dQW-]+)?)\./;
 
+/** How a claim about buyers or items that came or went opens (claims.ts): who, the metric, and the period with nothing in it. */
+const CAME_OR_WENT =
+  /^(“[^”]*”)((?:, “[^”]*”)*) brought \{\{N\d+\}\} of (.+?) in (\d{4}(?:-[\dQW-]+)?) and nothing in (\d{4}(?:-[\dQW-]+)?)/;
+
 /** A decomposition's fact for one member ("… by channel:delta:wholesale"). */
 const PART = / by [^:]+:delta:(.+)$/;
 const measuredMember = (label: string): string | undefined => MEMBERS.map((r) => r.exec(label)?.[1]).find((m) => m !== undefined);
@@ -46,6 +50,12 @@ export function codeTitle(
   if (share) return `${share[2]} depends heavily on ${q(share[1])} in ${share[3]}`;
   const quiet = QUIET.exec(first.text);
   if (quiet) return `${quiet[1]} has bought nothing since ${quiet[2]}`;
+  const moved = CAME_OR_WENT.exec(first.text);
+  if (moved) {
+    const [, who, more, metric, had = "", none = ""] = moved;
+    const from = `${metric} from ${who}${more ? " and others" : ""}`;
+    return had < none ? `No ${from} in ${none}` : `${from} in ${had}, after none in ${none}`;
+  }
   const list = first.facts.map((id) => facts.get(id)).filter((f): f is Fact => f !== undefined);
   const change = list.find((f) => f.computation.fn === "delta");
   const source = measured(change ?? list[0], facts);
@@ -60,8 +70,8 @@ export function codeTitle(
   if (change) {
     const direction = change.value < 0 ? "fell" : change.value > 0 ? "rose" : "did not change";
     const driver = finding.drivers?.find((d) => d.label !== "“(other)”");
-    const moved = driver ? facts.get(driver.fact)?.value : undefined;
-    const mostly = driver && moved !== undefined && Math.sign(moved) === Math.sign(change.value) ? `, mostly ${driver.label}` : "";
+    const by = driver ? facts.get(driver.fact)?.value : undefined;
+    const mostly = driver && by !== undefined && Math.sign(by) === Math.sign(change.value) ? `, mostly ${driver.label}` : "";
     return `${what} ${direction}${when}${mostly}`;
   }
   return `${what} changed${when}`;

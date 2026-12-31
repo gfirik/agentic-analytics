@@ -74,7 +74,6 @@ export function App() {
     <main>
       <header>
         <a href="#/">agentic-analytics</a>
-        <span className="muted">sales files in, a checked report out</span>
       </header>
       {job ? <JobPage key={job} api={api} jobId={job} /> : <UploadPage api={api} />}
     </main>
@@ -85,6 +84,7 @@ export function App() {
 function whereDataGoes(about: About, web: boolean): string {
   const here = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) ? "this computer" : "the computer that runs this page";
   const files = `Your files stay on ${here}.`;
+  if (!about.ai) return `${files} The report has every number checked, but no written reasons or advice: no AI model is connected.`;
   if (about.sends_to.length) return `${files} Names and numbers from them go to ${about.sends_to.join(" and ")} to write the text.`;
   return web ? `${files} Only search words go to the web.` : files;
 }
@@ -132,119 +132,144 @@ export function UploadPage({ api }: { api: Api }) {
   const noAi = about?.ai === false;
   return (
     <section className="upload">
-      <h1>See what changed in your sales{noAi ? "" : ", and why"}</h1>
-      <form onSubmit={submit}>
-        <label
-          className={over ? "drop over" : "drop"}
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={(e) => {
-            // Moving onto a child also fires this: only leaving the box itself counts.
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            setOver(false);
-            const dropped = [...e.dataTransfer.files];
-            if (dropped.length) setFiles(dropped);
-          }}
-        >
-          {files.length ? (
-            <span className="chosen">
-              {files.map((f) => (
-                <span key={f.name}>
-                  <strong>{f.name}</strong> <span className="muted">{size(f.size)}</span>
-                </span>
-              ))}
-            </span>
-          ) : (
-            <strong className="ask-file">Drop your sales files here</strong>
-          )}
-          <span className="button quiet">{files.length ? "Choose other files" : "Choose files"}</span>
-          <span className="muted">
-            Excel or CSV with a date and an amount on every row. Add customer and product columns to see who and what moved your sales.
-            {noAi ? "" : " PDF, Word and email files can add reasons."}
-          </span>
-          <input
-            className="unseen"
-            type="file"
-            multiple
-            onChange={(e) => {
-              // Closing the file window without a choice keeps the files chosen before.
-              if (e.target.files?.length) setFiles([...e.target.files]);
+      <div className="field">
+        <h1>See what changed in your sales{noAi ? "" : ", and why"}</h1>
+        <form onSubmit={submit}>
+          <label
+            className={over ? "drop over" : "drop"}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setOver(true);
             }}
-          />
-        </label>
-        {noAi ? (
-          <p className="notice">
-            No AI model is connected, so the report shows what changed, by how much and who moved it, with charts and every number checked.
-            It has no written reasons or advice.
-          </p>
-        ) : (
-          <>
-            <label>
-              What do you want to know? (optional)
-              <input
-                value={objective}
-                onChange={(e) => setObjective(e.target.value)}
-                placeholder="Why did sales fall this autumn?"
-                maxLength={500}
-              />
-            </label>
-            <label className="check">
-              <input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> Also search the web for outside reasons
-            </label>
-          </>
-        )}
-        <div className="actions">
-          <button type="submit" disabled={!files.length || busy} aria-busy={busy}>
-            {busy ? "Uploading…" : "Make my report"}
-          </button>
-          <button type="button" className="quiet" disabled={busy} onClick={() => start(noAi, [sampleFile()])}>
-            Try a sample
-          </button>
-        </div>
-        {about ? <p className="muted">{whereDataGoes(about, web && !noAi)}</p> : null}
-        {tried ? (
-          <div className="notice" role="alert">
-            <p>
-              <strong>The AI model did not answer.</strong> You can still have the report now: what changed, by how much and who moved it,
-              with charts and every number checked. It will have no written reasons or advice, and it won't read PDF, Word or email files.
-            </p>
-            <button type="button" onClick={() => start(true, tried)}>
-              Make the report without AI
+            onDragLeave={(e) => {
+              // Moving onto a child also fires this: only leaving the box itself counts.
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              setOver(false);
+              const dropped = [...e.dataTransfer.files];
+              if (dropped.length) setFiles((had) => together(had, dropped));
+            }}
+          >
+            <strong className="ask-file">{files.length ? "Drop more files here" : "Drop your sales files here"}</strong>
+            <span className="button">{files.length ? "Add more files" : "Choose files"}</span>
+            <span className="muted">Excel, CSV or a sales report from 1C{noAi ? "." : ". PDF, Word and email files can add reasons."}</span>
+            <input
+              className="unseen"
+              type="file"
+              multiple
+              onChange={(e) => {
+                // Closing the file window without a choice keeps the files chosen before.
+                const more = [...(e.target.files ?? [])];
+                if (more.length) setFiles((had) => together(had, more));
+                // So the same file can be picked again after it was taken off the list.
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {files.length ? (
+            <ul className="chosen" aria-label="Chosen files">
+              {files.map((f) => (
+                <li key={f.name}>
+                  <span>
+                    {f.name} <span className="muted">{size(f.size)}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="off"
+                    aria-label={`Take ${f.name} off`}
+                    onClick={() => setFiles(files.filter((x) => x !== f))}
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {noAi ? null : (
+            <>
+              <label>
+                What do you want to know? (optional)
+                <input
+                  value={objective}
+                  onChange={(e) => setObjective(e.target.value)}
+                  placeholder="Why did sales fall this autumn?"
+                  maxLength={500}
+                />
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} /> Also search the web for outside reasons
+              </label>
+            </>
+          )}
+          <div className="actions">
+            <button type="submit" disabled={!files.length || busy} aria-busy={busy}>
+              {busy ? "Uploading…" : "Make my report"}
+            </button>
+            <button type="button" className="quiet" disabled={busy} onClick={() => start(noAi, [sampleFile()])}>
+              Try a sample
             </button>
           </div>
+          {about ? <p className="muted">{whereDataGoes(about, web && !noAi)}</p> : null}
+          {tried ? (
+            <div className="notice" role="alert">
+              <p>
+                <strong>The AI model did not answer.</strong> You can still have the report now: what changed, by how much and who moved it,
+                with charts and every number checked. It will have no written reasons or advice, and it won't read PDF, Word or email files.
+              </p>
+              <button type="button" onClick={() => start(true, tried)}>
+                Make the report without AI
+              </button>
+            </div>
+          ) : null}
+          {error ? (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          ) : null}
+        </form>
+      </div>
+      <div className="earlier">
+        {listError ? <Failure error={listError} /> : null}
+        {jobs.length ? (
+          <>
+            <h2>Earlier reports</h2>
+            <ul className="jobs">
+              {jobs.map((j) => (
+                <li key={j.job_id}>
+                  <a href={`#/jobs/${j.job_id}`}>{j.headline ?? (j.files?.length ? filesName(j.files) : j.job_id)}</a>
+                  <span className="muted">
+                    {j.headline && j.files?.length ? `${filesName(j.files)} · ` : ""}
+                    {j.status === "done" ? "" : `${(STATUS_WORDS as Record<string, string>)[j.status] ?? j.status} · `}
+                    {j.created_at ? ago(j.created_at, Date.now()) : ""}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
         ) : null}
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
-      </form>
-      {listError ? <Failure error={listError} /> : null}
-      {jobs.length ? (
-        <>
-          <h2>Earlier reports</h2>
-          <ul className="jobs">
-            {jobs.map((j) => (
-              <li key={j.job_id}>
-                <a href={`#/jobs/${j.job_id}`}>{j.files?.length ? j.files.join(", ") : j.job_id}</a>{" "}
-                <span className="muted">
-                  {(STATUS_WORDS as Record<string, string>)[j.status] ?? j.status}
-                  {j.created_at ? ` · ${ago(j.created_at, Date.now())}` : ""}
-                </span>
-                {j.headline ? <p>{j.headline}</p> : null}
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
+      </div>
     </section>
   );
 }
+
+/** What a downloaded report is called: its own title, "What changed in your business · Jan–Dec 2026". */
+export const reportName = (html: string): string =>
+  (/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? "Sales report")
+    .replaceAll("&amp;", "&")
+    .replace(/ · /g, ", ")
+    .replace(/[\\/:*?"<>|&]+/g, " ")
+    .trim();
+
+/** The files of a report as one short name: "sales-2026-01.xlsx and 11 more files". */
+const filesName = (files: readonly string[]) => (files.length > 2 ? `${files[0]} and ${files.length - 1} more files` : files.join(", "));
+
+/** Files picked in turns add up; the same file picked again takes its place. */
+export const together = (had: readonly File[], more: readonly File[]) => [
+  ...had.filter((f) => !more.some((m) => m.name === f.name)),
+  ...more,
+];
 
 /** "340 KB", "2.1 MB": enough to tell files apart. */
 const size = (bytes: number) => (bytes < 1e6 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`);
@@ -366,6 +391,7 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
     setRound((r) => r + 1);
   }, []);
   const { phase } = view;
+  const making = phase === "running" || phase === "failed";
   // The state's code is for a bug report; the sentence is for the person.
   const [, code, said] = /^([A-Z_]+): ([\s\S]*)$/.exec(view.error ?? "") ?? [undefined, undefined, view.error];
   const plain = said?.replace(/^[A-Z_]+ failed: /, "");
@@ -373,52 +399,54 @@ export function JobPage({ api, jobId }: { api: Api; jobId: string }) {
   const inside = /^(STAGE_FAILED|INVALID_|UNKNOWN_|UNVERIFIABLE|CALC_|NO_VALUE|MISSING_PROMPT|EXTERNAL_FACT)/.test(code ?? "");
   const past = STAGES.filter((s) => view.stages[s] === "done" || view.stages[s] === "skipped").length;
   return (
-    <section className={phase === "done" ? "job finished" : "job"}>
-      <div className="job-head">
-        {phase === "done" ? <a href="#/">All reports</a> : null}
-        <h1>{files.length > 2 ? `${files[0]} and ${files.length - 1} more files` : files.length ? files.join(", ") : `Job ${jobId}`}</h1>
-        {phase === "done" && html ? <ReportLinks html={html} jobId={jobId} /> : null}
-        {phase === "done" || phase === "awaiting_confirmation" ? (
-          <JobActions api={api} jobId={jobId} failed={false} onResumed={again} />
+    <section className={phase === "done" ? "job finished" : making ? "job making" : "job"}>
+      <div className={making ? "field" : undefined}>
+        <div className="job-head">
+          {phase === "done" ? <a href="#/">All reports</a> : null}
+          <h1>{files.length ? filesName(files) : `Job ${jobId}`}</h1>
+          {phase === "done" && html ? <ReportLinks html={html} name={reportName(html)} /> : null}
+          {phase === "done" || phase === "awaiting_confirmation" ? (
+            <JobActions api={api} jobId={jobId} failed={false} onResumed={again} />
+          ) : null}
+        </div>
+        {phase === "running" ? <progress max={STAGES.length} value={past} aria-label="Progress" /> : null}
+        <p className={phase === "running" || phase === "failed" ? "standing" : "unseen"} role="status">
+          {standing(view, queued)}
+        </p>
+        {view.warnings.map((w) => (
+          <p key={w} className="warning">
+            {w}
+          </p>
+        ))}
+        {phase === "failed" ? (
+          <p className="error" role="alert">
+            {inside
+              ? "Something went wrong inside the program. Your files are fine and still here. Press Try again; if it stops again, send us the details below."
+              : plain}
+          </p>
+        ) : null}
+        {failure ? <Failure error={failure} /> : null}
+        {phase === "failed" ? <JobActions api={api} jobId={jobId} failed onResumed={again} /> : null}
+        {phase === "running" || phase === "failed" ? (
+          <details>
+            <summary>{phase === "failed" ? "Details" : "All steps"}</summary>
+            <Pipeline view={view} />
+            {code ? (
+              <p className="muted">
+                {code}
+                {inside ? `: ${said}` : ""}
+              </p>
+            ) : null}
+          </details>
         ) : null}
       </div>
-      {phase === "running" ? <progress max={STAGES.length} value={past} aria-label="Progress" /> : null}
-      <p className={phase === "running" || phase === "failed" ? "standing" : "unseen"} role="status">
-        {standing(view, queued)}
-      </p>
-      {view.warnings.map((w) => (
-        <p key={w} className="warning">
-          {w}
-        </p>
-      ))}
-      {phase === "failed" ? (
-        <p className="error" role="alert">
-          {inside
-            ? "Something went wrong inside the program. Your files are fine and still here. Press Try again; if it stops again, send us the details below."
-            : plain}
-        </p>
-      ) : null}
-      {failure ? <Failure error={failure} /> : null}
-      {phase === "failed" ? <JobActions api={api} jobId={jobId} failed onResumed={again} /> : null}
-      {phase === "running" || phase === "failed" ? (
-        <details>
-          <summary>{phase === "failed" ? "Details" : "All steps"}</summary>
-          <Pipeline view={view} />
-          {code ? (
-            <p className="muted">
-              {code}
-              {inside ? `: ${said}` : ""}
-            </p>
-          ) : null}
-        </details>
-      ) : null}
       {phase === "awaiting_confirmation" ? (
         <CheckForm api={api} jobId={jobId} onConfirmed={again} advanced={<MetricsForm api={api} jobId={jobId} onConfirmed={again} />} />
       ) : null}
       {phase === "done" && html ? (
         <>
           {canAsk ? <AskBox api={api} jobId={jobId} /> : null}
-          <iframe title="report" className="report" srcDoc={html} sandbox="allow-scripts" />
+          <iframe title="report" className="report" srcDoc={html} sandbox="allow-scripts allow-modals" />
         </>
       ) : null}
     </section>

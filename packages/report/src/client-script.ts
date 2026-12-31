@@ -129,6 +129,11 @@ export const CLIENT_SCRIPT = String.raw`(function () {
   document.addEventListener("click", function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
+    // Scrolled here, not followed: the app shows the report in a frame, where following a link to a part of the page
+    // loads an empty one.
+    var link = t.closest("a[href^='#']");
+    if (link) { e.preventDefault(); reveal(link.getAttribute("href"), true); return; }
+    if (t.closest("[data-print]")) { window.print(); return; }
     var cite = t.closest(".cite");
     if (cite) { highlightCitation(cite); return; }
     if (back && t.closest("#aa-ev-back")) {
@@ -153,13 +158,15 @@ export const CLIENT_SCRIPT = String.raw`(function () {
   });
   document.addEventListener("scroll", hideTip, { passive: true });
   // A link to a section inside a closed part opens it first.
-  function reveal() {
-    var target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
-    var closed = target && target.closest("details:not([open])");
-    if (closed) { closed.open = true; target.scrollIntoView(); }
+  function reveal(hash, go) {
+    var target = hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+    if (!target) return;
+    var closed = target.closest("details:not([open])");
+    if (closed) closed.open = true;
+    if (closed || go) target.scrollIntoView();
   }
-  window.addEventListener("hashchange", reveal);
-  reveal();
+  window.addEventListener("hashchange", function () { reveal(location.hash); });
+  reveal(location.hash);
 
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") { closeFact(); clearHighlights(); }

@@ -153,7 +153,7 @@ describe("JobPage actions", () => {
     const page = await render(createElement(JobPage, { api, jobId: "j" }));
     await vi.waitFor(() => expect(page.querySelector("iframe.report")).not.toBeNull());
     expect(page.querySelector('[role="status"]')?.textContent).toBe("Done. The report is below.");
-    expect(page.querySelector("a[download]")?.getAttribute("download")).toBe("report-j.html");
+    expect(page.querySelector("a[download]")?.getAttribute("download")).toBe("Sales report.html");
     expect(button(page, "Open in a new tab")).toBeDefined();
     const input = page.querySelector("#question") as HTMLInputElement;
     await act(async () => {
@@ -207,7 +207,7 @@ describe("without an AI model", () => {
   it("a page that knows there is no model says what is missing first, and one press makes the report", async () => {
     const createJob = vi.fn(async (_files: readonly File[], _options: Record<string, unknown>) => "j4");
     const page = await render(createElement(UploadPage, { api: fakeApi({ createJob, about: async () => ({ ai: false, sends_to: [] }) }) }));
-    expect(page.textContent).toContain("It has no written reasons or advice.");
+    expect(page.textContent).toContain("no written reasons or advice: no AI model is connected");
     // What only a model can use is not asked for.
     expect(page.querySelector('input[type="checkbox"]')).toBeNull();
     await click(page, "Try a sample");

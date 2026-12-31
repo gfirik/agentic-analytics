@@ -11,7 +11,9 @@ import { Appendix, DataQualityWarning, OpenQuestionsView } from "./appendix.tsx"
 import { CLIENT_SCRIPT } from "./client-script.ts";
 import { EvidenceView } from "./evidence.tsx";
 import { FindingView } from "./finding.tsx";
+import { FONT_CSS } from "./font.gen.ts";
 import { formatExact, formatFact, formatPeriod, metricLine, recommendationsNote } from "./format.ts";
+import { Hero, leadOf, Movers } from "./overview.tsx";
 import { afterTitle, ClaimView, type Ctx, citeData, factName, quoteKey, Text } from "./parts.tsx";
 import { RecommendationView } from "./recommendation.tsx";
 import { ConcentrationView, ScorecardView } from "./sections.tsx";
@@ -113,17 +115,41 @@ function ReportPage({ report, ctx }: { report: Report; ctx: Ctx }) {
   // Without a model there is nothing to say under "What to do next"; the note goes with what would add to the report.
   const noModel = report.recommendations_note === "no_model" && !report.recommendations.length;
   const verifiedOk = v.numbers_mismatched === 0 && v.rederivation_mismatches === 0;
+  const lead = report.summary.no_numbers ? undefined : leadOf(report, ctx.facts);
+  // With the overview above, the findings follow at once; the headline is said only when it is a sentence of its own.
+  const headline = !lead || !report.findings.some((f) => f.title === report.summary.headline);
   // The same sentence for every finding that compares money, so it is said once, under all of them.
   const nominal = report.assumptions.find((a) => a.caveat === "nominal" && a.affects.length);
   return (
-    <div className="wrap">
-      <main>
-        <header className="head">
+    <>
+      <header className="hero">
+        <div className="bar">
           <Coverage report={report} />
-          <h1>
-            <Text text={report.summary.headline} ctx={ctx} />
-          </h1>
-          <Summary report={report} ctx={ctx} />
+          <button type="button" className="print" data-print="">
+            Print or save as PDF
+          </button>
+        </div>
+        {lead ? (
+          <Hero lead={lead} report={report} ctx={ctx}>
+            {headline ? (
+              <p>
+                <Text text={report.summary.headline} ctx={ctx} />
+              </p>
+            ) : null}
+          </Hero>
+        ) : (
+          <div className="say">
+            <h1>
+              <Text text={report.summary.headline} ctx={ctx} />
+            </h1>
+            <Summary report={report} ctx={ctx} />
+          </div>
+        )}
+      </header>
+      <div className="wrap">
+        <main>
+          <DataQualityWarning report={report} ctx={ctx} />
+          {lead ? <Movers overview={lead.overview} grain={report.period.grain} ctx={ctx} /> : null}
           {v.numbers_checked ? (
             <p className={`checked ${verifiedOk ? "ok" : "warn"}`}>
               <Check ok={verifiedOk} />
@@ -135,69 +161,68 @@ function ReportPage({ report, ctx }: { report: Report; ctx: Ctx }) {
               </span>
             </p>
           ) : null}
-        </header>
 
-        <DataQualityWarning report={report} ctx={ctx} />
-        {report.scorecard?.rows.length ? <ScorecardView scorecard={report.scorecard} ctx={ctx} /> : null}
+          {report.scorecard?.rows.length ? <ScorecardView scorecard={report.scorecard} told={lead?.overview.metric_id} ctx={ctx} /> : null}
 
-        {report.findings.length ? (
-          <section aria-labelledby="findings">
-            <h2 id="findings">What changed</h2>
-            {report.findings.map((f) => (
-              <FindingView key={f.id} f={f} scorecard={report.scorecard} ctx={ctx} />
-            ))}
-            {nominal ? <p className="hint">{nominal.text}</p> : null}
-          </section>
-        ) : null}
+          {report.findings.length ? (
+            <section aria-labelledby="findings">
+              <h2 id="findings">What changed</h2>
+              {report.findings.map((f) => (
+                <FindingView key={f.id} f={f} scorecard={report.scorecard} ctx={ctx} />
+              ))}
+              {nominal ? <p className="hint">{nominal.text}</p> : null}
+            </section>
+          ) : null}
 
-        {report.recommendations.length || (recNote && !noModel) ? (
-          <section aria-labelledby="recs">
-            <h2 id="recs">What to do next</h2>
-            {report.recommendations.map((r) => (
-              <RecommendationView key={r.id} r={r} ctx={ctx} />
-            ))}
-            {report.recommendations.length === 0 ? <p className="muted">{recNote}</p> : null}
-          </section>
-        ) : null}
+          {report.recommendations.length || (recNote && !noModel) ? (
+            <section aria-labelledby="recs">
+              <h2 id="recs">What to do next</h2>
+              {report.recommendations.map((r) => (
+                <RecommendationView key={r.id} r={r} ctx={ctx} />
+              ))}
+              {report.recommendations.length === 0 ? <p className="muted">{recNote}</p> : null}
+            </section>
+          ) : null}
 
-        {report.concentration?.length ? (
-          <ConcentrationView
-            entries={report.concentration}
-            at={{ latest: report.scorecard?.period ?? report.period.to, grain: report.period.grain }}
-            ctx={ctx}
-          />
-        ) : null}
+          {report.concentration?.length ? (
+            <ConcentrationView
+              entries={report.concentration}
+              at={{ latest: report.scorecard?.period ?? report.period.to, grain: report.period.grain }}
+              ctx={ctx}
+            />
+          ) : null}
 
-        <OpenQuestionsView report={report} ctx={ctx} noModel={noModel} />
-        <Appendix report={report} ctx={ctx} />
-      </main>
+          <OpenQuestionsView report={report} ctx={ctx} noModel={noModel} />
+          <Appendix report={report} ctx={ctx} />
+        </main>
 
-      <aside id="aa-evidence" className="evidence panel" aria-labelledby="evidence" hidden>
-        <h2 id="evidence">Where this comes from</h2>
-        <p id="aa-ev-note" className="hint" hidden />
-        {(report.evidence ?? []).map((e) => (
-          <EvidenceView key={e.source_id} e={e} ctx={ctx} />
-        ))}
-        <button type="button" id="aa-ev-back" className="close" hidden>
-          Back to where you were
-        </button>
-      </aside>
+        <aside id="aa-evidence" className="evidence panel" aria-labelledby="evidence" hidden>
+          <h2 id="evidence">Where this comes from</h2>
+          <p id="aa-ev-note" className="hint" hidden />
+          {(report.evidence ?? []).map((e) => (
+            <EvidenceView key={e.source_id} e={e} ctx={ctx} />
+          ))}
+          <button type="button" id="aa-ev-back" className="close" hidden>
+            Back to where you were
+          </button>
+        </aside>
 
-      <div
-        id="aa-fact-panel"
-        className="panel fact-panel"
-        role="dialog"
-        aria-modal="false"
-        aria-label="How this number was worked out"
-        hidden
-      >
-        <button type="button" className="close" data-close="">
-          Close
-        </button>
-        <div className="fp-body" />
+        <div
+          id="aa-fact-panel"
+          className="panel fact-panel"
+          role="dialog"
+          aria-modal="false"
+          aria-label="How this number was worked out"
+          hidden
+        >
+          <button type="button" className="close" data-close="">
+            Close
+          </button>
+          <div className="fp-body" />
+        </div>
+        <div id="aa-tip" className="tip" aria-hidden="true" hidden />
       </div>
-      <div id="aa-tip" className="tip" aria-hidden="true" hidden />
-    </div>
+    </>
   );
 }
 
@@ -238,6 +263,7 @@ const CSP = [
   "style-src 'unsafe-inline'",
   `script-src 'sha256-${createHash("sha256").update(CLIENT_SCRIPT).digest("base64")}'`,
   "img-src data:",
+  "font-src data:",
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");
@@ -262,7 +288,7 @@ export function renderReportHtml(report: Report): string {
     `<meta http-equiv="Content-Security-Policy" content="${CSP}">`,
     `<meta name="generator" content="agentic-analytics ${escapeHtml(report.engine.version)}">`,
     `<title>${escapeHtml(title)}</title>`,
-    `<style>${STYLES}</style>`,
+    `<style>${FONT_CSS}${STYLES}</style>`,
     // Without the script no citation can open its source, so every source is shown.
     "<noscript><style>.ev[hidden],.evidence[hidden]{display:grid!important}.hint-click{display:none}</style></noscript>",
     "</head><body>",

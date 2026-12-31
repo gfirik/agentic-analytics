@@ -26,18 +26,26 @@ function contrast(a: string, b: string): number {
 }
 
 describe("colour tokens", () => {
-  const themes = {
-    light: tokens(block(":root{")),
-    dark: tokens(block(':root:not([data-theme="light"]){')),
-    "chosen dark": tokens(block(':root[data-theme="dark"]{')),
-  };
-  for (const [theme, t] of Object.entries(themes))
-    it(`${theme}: white text on every segment colour, and every mark on paper, can be read`, () => {
-      expect(t.size).toBeGreaterThan(10);
-      for (const s of ["s0", "s1", "s2"]) expect(contrast("#ffffff", t.get(s) ?? ""), s).toBeGreaterThanOrEqual(4.5);
-      for (const m of ["up", "down", "ago", "s0", "s1", "s2"])
-        expect(contrast(t.get(m) ?? "", t.get("paper") ?? ""), m).toBeGreaterThanOrEqual(3);
-    });
+  const t = tokens(block(":root{"));
+
+  it("there is one light look, whatever the computer is set to", () => {
+    expect(STYLES).toContain("color-scheme:light");
+    expect(STYLES).not.toMatch(/prefers-color-scheme|data-theme/);
+  });
+
+  it("white text on every segment colour, and every mark on paper, can be read", () => {
+    expect(t.size).toBeGreaterThan(10);
+    for (const s of ["s0", "s1", "s2"]) expect(contrast("#ffffff", t.get(s) ?? ""), s).toBeGreaterThanOrEqual(4.5);
+    for (const m of ["up", "down", "ago", "s0", "s1", "s2"])
+      expect(contrast(t.get(m) ?? "", t.get("paper") ?? ""), m).toBeGreaterThanOrEqual(3);
+  });
+
+  it("text reads on the field, the page and the paper", () => {
+    for (const on of ["field", "bg", "paper"]) expect(contrast(t.get("ink") ?? "", t.get(on) ?? ""), on).toBeGreaterThanOrEqual(7);
+    for (const text of ["muted", "accent", "bad", "good"])
+      for (const on of ["bg", "paper"])
+        expect(contrast(t.get(text) ?? "", t.get(on) ?? ""), `${text} on ${on}`).toBeGreaterThanOrEqual(4.5);
+  });
 });
 
 describe("print", () => {

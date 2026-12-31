@@ -64,7 +64,7 @@ export function JobActions({ api, jobId, failed, onResumed }: { api: Api; jobId:
  * A full-window view of the report and a download. The full view is a blank page holding the same sandboxed frame:
  * the report holds text from the person's files, so it never runs on this page's origin, where the token is kept.
  */
-export function ReportLinks({ html, jobId }: { html: string; jobId: string }) {
+export function ReportLinks({ html, name }: { html: string; name: string }) {
   const [url, setUrl] = useState<string>();
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
@@ -77,10 +77,10 @@ export function ReportLinks({ html, jobId }: { html: string; jobId: string }) {
     setBlocked(!w);
     if (!w) return;
     w.opener = null;
-    w.document.title = `Report ${jobId}`;
+    w.document.title = name;
     const frame = w.document.createElement("iframe");
     frame.title = "report";
-    frame.setAttribute("sandbox", "allow-scripts");
+    frame.setAttribute("sandbox", "allow-scripts allow-modals");
     frame.srcdoc = html;
     frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff";
     w.document.body.append(frame);
@@ -91,7 +91,7 @@ export function ReportLinks({ html, jobId }: { html: string; jobId: string }) {
         Open in a new tab
       </button>
       {url ? (
-        <a href={url} download={`report-${jobId}.html`}>
+        <a href={url} download={`${name}.html`}>
           Download
         </a>
       ) : null}
@@ -126,7 +126,7 @@ export function AskBox({ api, jobId }: { api: Api; jobId: string }) {
           id="question"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Why did revenue change?"
+          placeholder="Which customers bought less?"
           minLength={3}
           maxLength={500}
           required
