@@ -2,7 +2,7 @@
 // with their logging. Only what other packages use is exported.
 
 export { confirmJobMetrics } from "./confirm.ts";
-export { confirmScreenLines, rolesScreenLines } from "./confirm-text.ts";
+export { confirmScreenLines, filesQuestionLines, rolesScreenLines } from "./confirm-text.ts";
 export { type Answer, askJob } from "./followup.ts";
 export { DRAFTED_METRICS, type JobDeps, type JobOptions, runJob } from "./job.ts";
 export { acquireLock, LOCK_FILE } from "./lock.ts";

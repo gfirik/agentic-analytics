@@ -30,7 +30,7 @@ const table = (columns: NormalizedTable["columns"], rows: (string | number | nul
 });
 
 describe("mixed currencies stay separate per row (spec §6)", () => {
-  it("adds a companion currency column and never converts", async () => {
+  it("adds a companion currency column and leaves the rarer currency out of the sums", async () => {
     const region: TableRegion = {
       id: "T1",
       file_id: "F1",
@@ -61,10 +61,10 @@ describe("mixed currencies stay separate per row (spec §6)", () => {
     const n = normalizeTable(region).table;
     expect(n.columns.map((c) => c.name)).toEqual(["client", "paid", "paid_currency"]);
     const ws = await loaded(n);
-    // USD: 1,200 + 300 + 40 = 1,540; UZS: 900 — grouped, never added together
+    // USD: 1,200 + 300 + 40 = 1,540; the 900 UZS are left out, never added to them
     expect(await ws.all(sql`SELECT paid_currency AS c, sum(paid) AS s FROM ${ident("t_t1")} GROUP BY 1 ORDER BY 1`)).toEqual([
       { c: "USD", s: 1540 },
-      { c: "UZS", s: 900 },
+      { c: "UZS", s: null },
     ]);
   });
 });

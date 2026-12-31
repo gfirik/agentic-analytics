@@ -136,7 +136,7 @@ describe("HTTP API: a review with no metrics drafted (pre-tag B3)", () => {
     expect(res.status).toBe(202);
     expect((await sse(id)).at(-1)?.event).toBe("done");
     const report = (await (await app.request(`/v1/jobs/${id}/report`)).json()) as Report;
-    expect(report.summary.no_numbers).toBe("headers_not_recognised");
+    expect(report.summary.no_numbers).toBe("no_dates");
   }, 120_000);
 });
 
@@ -187,7 +187,7 @@ describe("HTTP API", () => {
     expect(h1.headers.get("content-type")).toMatch(/text\/html/);
     expect(await (await app.request(`/v1/jobs/${id}/report?format=html`)).text()).toMatch(/^<!doctype html>/i);
     // Untrusted text on the viewer's origin: the HTML report runs sandboxed (security §4).
-    expect(h1.headers.get("content-security-policy")).toBe("sandbox allow-scripts");
+    expect(h1.headers.get("content-security-policy")).toBe("sandbox allow-scripts allow-modals");
     expect(h1.headers.get("x-content-type-options")).toBe("nosniff");
   });
 
@@ -298,6 +298,7 @@ describe("HTTP API", () => {
       ok: true,
       checks: { engine: { ok: true }, duckdb: { ok: true } },
     });
+    expect(await (await app.request("/v1/about")).json()).toEqual({ ai: true, sends_to: [] });
     const spec = (await (await app.request("/openapi.json")).json()) as { paths: Record<string, unknown> };
     for (const p of [
       "/v1/jobs",
@@ -307,6 +308,7 @@ describe("HTTP API", () => {
       "/v1/jobs/{id}/report",
       "/v1/jobs/{id}/ask",
       "/v1/jobs/{id}/facts/{factId}",
+      "/v1/about",
       "/v1/health",
     ])
       expect(Object.keys(spec.paths), p).toContain(p);
@@ -337,7 +339,25 @@ describe("HTTP API", () => {
     expect(await (await withViewer.request("/v1.2")).text()).toContain("<div id=root>");
     expect((await withViewer.request("/../../etc/passwd")).status).toBe(200);
     expect(await (await withViewer.request("/../../etc/passwd")).text()).toContain("<div id=root>");
-    // A viewer folder without a build points at the build command; no viewer folder at all (the standalone binary)
+    // Backslashes are slashes to nobody but Windows: turned into slashes late, they climbed out of the folder.
+    writeFileSync(join(root, "secret.txt"), "s3cret");
+    for (const path of ["/x%5c..%5c..%5csecret.txt", "/..%5csecret.txt", "/%2e%2e%2fsecret.txt", "/assets%5c..%5c..%5csecret.txt"])
+      expect(await (await withViewer.request(path)).text()).toContain("<div id=root>");
+    // The same files carried in memory (the standalone binary).
+    const text = (s: string) => new TextEncoder().encode(s);
+    const inside = createApp(manager, {
+      viewerFiles: new Map([
+        ["index.html", text("<!doctype html><div id=root></div>")],
+        ["assets/app.js", text("console.log(1)")],
+      ]),
+    });
+    expect((await inside.request("/assets/app.js")).headers.get("content-type")).toBe("text/javascript");
+    expect(await (await inside.request("/assets/app.js")).text()).toBe("console.log(1)");
+    const shell = await inside.request("/jobs/x");
+    expect(shell.headers.get("content-type")).toContain("text/html");
+    expect(shell.headers.get("x-frame-options")).toBe("DENY");
+    expect(await shell.text()).toContain("<div id=root>");
+    // A viewer folder without a build points at the build command; no viewer at all
     // points at a job's report.html instead.
     expect(await (await createApp(manager, { viewerDir: join(root, "no-build") }).request("/")).text()).toContain(
       "The viewer is not built",
@@ -393,6 +413,19 @@ describe("HTTP API", () => {
     expect((await guarded.request("/v1/jobs", { headers: { authorization: "Bearer s3cret" } })).status).toBe(200);
     expect((await guarded.request("/mcp", { method: "POST" })).status).toBe(401);
     expect((await guarded.request("/v1/health")).status).toBe(200);
+  });
+
+  it("leaves the runtime's Response alone, so a library that checks what fetch returned still works", async () => {
+    // The document model's downloader does `response instanceof Response`: with a replaced global it can't save the
+    // model, and every job with a document fails inside `aa serve`.
+    const s = await startServer(manager, { port: 0 });
+    try {
+      const res = await fetch(`${s.url}/openapi.json`);
+      await res.arrayBuffer();
+      expect(res).toBeInstanceOf(Response);
+    } finally {
+      await s.close();
+    }
   });
 
   it("security review: health details need the token, 500s are generic, a network bind needs a token", async () => {

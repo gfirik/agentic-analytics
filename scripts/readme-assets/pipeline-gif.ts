@@ -24,7 +24,7 @@ const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: proces
 try {
   for (const theme of ["light", "dark"] as const) {
     const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: PIPELINE_SCALE });
-    const bg = theme === "dark" ? "#161614" : "#fbfaf7";
+    const bg = theme === "dark" ? "#0a201b" : "#f0f5ee";
     await page.setContent(
       `<!doctype html><html><body style="margin:0;background:${bg}"><div id="s" style="width:${WIDTH}px;height:${HEIGHT}px"></div></body></html>`,
     );

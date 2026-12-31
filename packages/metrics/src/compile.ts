@@ -16,6 +16,8 @@ export interface MetricQuery {
   readonly groupBy?: readonly string[];
   /** Extra filter in the metric language, e.g. "channel = 'wholesale'". */
   readonly where?: string;
+  /** One file of a table made of several: its table id. */
+  readonly member?: string;
 }
 
 export type MetricCompileCode =
@@ -119,6 +121,7 @@ function tableCte(
     `${timeExpr(t, time)} IS NOT NULL`,
     ...filters.map((f) => compileFilter(parseFilter(f), ctx.b, col)),
     ...(ctx.query.where ? [compileFilter(parseFilter(ctx.query.where), ctx.b, col)] : []),
+    ...(ctx.query.member ? [`_member = ${ctx.b.param(ctx.query.member)}`] : []),
     `${periodOf(timeExpr(t, time), ctx.grain)} BETWEEN ${ctx.b.param(ctx.query.from)} AND ${ctx.b.param(ctx.query.to)}`,
     ...(cohort ? cohortConditions(ctx, cohort, time, table) : []),
   ];
@@ -333,6 +336,8 @@ export interface RowsQuery {
 /** One table a metric reads: its time column and the filters that apply. */
 interface MetricTerm {
   readonly table: string;
+  /** The file's table the rows are cited in: another than `table` when that one is read from several files. */
+  readonly source: string;
   readonly time: string;
   readonly filters: readonly string[];
 }
@@ -344,7 +349,7 @@ function metricTerms(id: string, defs: readonly MetricDef[], catalog: Catalog): 
   const term = (table: string, time: string, filters: readonly string[]) => {
     if (!catalog.get(table)) throw new MetricCompileError("UNKNOWN_TABLE", `unknown table ${table}`);
     const key = JSON.stringify([table, time, filters]);
-    if (!out.has(key)) out.set(key, { table, time, filters });
+    for (const source of catalog.get(table)?.members ?? [table]) out.set(`${key}${source}`, { table, source, time, filters });
   };
   const walk = (def: MetricDef, depth: number) => {
     if (depth > 20) throw new MetricCompileError("UNSUPPORTED_TYPE", "metric references are too deep");
@@ -389,6 +394,7 @@ function termRows(t: MetricTerm, catalog: Catalog, b: SqlBuilder, extra?: string
   const where = [
     "NOT _is_total",
     `${time} IS NOT NULL`,
+    ...(t.source === t.table ? [] : [`_member = ${b.param(catalog.get(t.source)?.id ?? t.source)}`]),
     ...[...t.filters, ...(extra ? [extra] : [])].map((f) => compileFilter(parseFilter(f), b, col)),
   ];
   return { col, time, where };
@@ -424,7 +430,7 @@ export function compileMetricRows(
       const lim = limit !== undefined ? ` LIMIT ${b.param(limit)}` : "";
       return { text: `SELECT ${select} FROM ${q(t.table)} WHERE ${where.join(" AND ")}${tail}${lim}`, params: b.params };
     };
-    return { table: t.table, rows: build("_row", " ORDER BY _row", query.limit ?? 50), count: build("count(*) AS n", "") };
+    return { table: t.source, rows: build("_row", " ORDER BY _row", query.limit ?? 50), count: build("count(*) AS n", "") };
   });
 }
 
@@ -445,7 +451,7 @@ export function compileMetricRowGroups(
     const member = query.dimension === undefined ? "NULL" : `CAST(${col(query.dimension)} AS VARCHAR)`;
     const select = `${periodOf(time, query.grain)} AS period, ${member} AS member, count(*) AS n, min(_row, ${b.param(query.limit)}::BIGINT) AS rows`;
     return {
-      table: t.table,
+      table: t.source,
       groups: { text: `SELECT ${select} FROM ${q(t.table)} WHERE ${where.join(" AND ")} GROUP BY 1, 2`, params: b.params },
     };
   });

@@ -15,6 +15,7 @@ Every confirmed metric is measured per period and per dimension member in SQL. *
 | `anomaly.v1` | An unusual period | Robust z of the residual > 3.5 |
 | `top_contributors.v1` | Which members drove a change | Additive contribution |
 | `concentration.v1` | Dependence on few customers or products | Top-1 share ≥ 30% or HHI ≥ 0.25 |
+| `gone_quiet.v1` | A customer who used to buy and has stopped | Quiet for more than twice its longest earlier gap |
 | `new_lost.v1` | Members that appeared or disappeared | Presence by period; value at risk |
 | `mix_shift.v1` | Share changes between members | Δ share ≥ 3 pp |
 | `ratio_shift.v1` | A change in a rate | Two-proportion z-test, else the noise band |

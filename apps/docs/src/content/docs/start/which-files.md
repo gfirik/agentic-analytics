@@ -1,18 +1,19 @@
 ---
-title: Which files work in v0.1
+title: Which files work
 description: What the engine reads as numbers, what it only searches and quotes, and what it does not read yet.
 sidebar:
   order: 3
 ---
 
-v0.1 is built for **tidy tables** in CSV or Excel. Documents are evidence: they are searched and quoted, never read as numbers. This page says exactly what that means, so you can shape your files before the first run. It comes from a backtest on public company-report, tourism, retail, SEC filing and rental-listing files, where files as published often did not work and the same files, tidied, did.
+Sales in CSV or Excel are read as numbers, a plain list or a report as 1C saves it. Documents are evidence: they are searched and quoted, never read as numbers. This page says exactly what that means, so you can shape your files before the first run. It comes from a backtest on public company-report, tourism, retail, SEC filing and rental-listing files, where files as published often did not work and the same files, tidied, did.
 
 ## What works
 
 **For the numbers: CSV, TSV, XLSX and XLS**
 
-- One tidy table per file, or per sheet: **one header row, then one row per transaction or per period**.
-- At least 3 data rows (a smaller table is not registered), a **date column** and an **amount column**. Without both, no metric can be drafted and nothing is measured.
+- Best is a plain list: **one header row, then one row for each sale or each period**. One file, or one for each month: files with the same columns are added together, and the same sales in two files count once.
+- **Sales reports from 1C and similar programs**: the universal report, gross profit by customer and product, sales with documents, a list of documents, the account card. The groups inside them are taken apart, so nothing is counted twice. A report without dates needs its month in the title, so export one file for each month.
+- At least 3 data rows (a smaller table is not registered), a **date column** and an **amount column**. Without both, nothing can be measured.
 - Dates are safest as `YYYY-MM-DD` or `YYYY-MM`. The reader also understands `dd.mm.yyyy`, `dd/mm/yyyy`, `mm/dd/yyyy`, Excel date serials and month names in English, Russian and Uzbek. A year column plus a month-number column also works as the period.
 - Amounts may use `1 234,56`, `1,234.56` or `(123)` for negatives. The currency is read from symbols and codes in the cells, or set with `--currency`.
 - A sheet may hold titles, notes, several tables, merged header cells and total rows. These are tested on fixtures: titles and notes are skipped, merged headers are flattened, total rows are kept out of sums. A sheet with month labels across the top and one text label column down the left (at least three month columns) is turned into a long table.
@@ -53,7 +54,7 @@ date,region,product,amount_mln_uzs,quantity
 2023-11-15,Tashkent,tea,455.3,86
 ```
 
-**Columns it cannot use as an amount.** A header it does not recognise, such as `trips_thousand` or `expenditure`, is kept as a plain number column but is not used to draft a metric. Rename it to one of the words above, for example `amount`.
+**A header it does not recognise** (`F2`, `expenditure`) is asked about: you pick which column is the money, the customer or the product. When quantity × price gives a column, that column is read as the amount without asking for its name. With an AI model connected, the AI may suggest the customer and the product from the headers and the shape of a few values; it never sees a name or an amount, and you are always asked.
 
 ### Units and scale
 
@@ -74,14 +75,14 @@ A word counts only as a whole word (`kg`, `monthly` and `bank` say nothing). A h
 - **Negative sales amounts** are flagged when the file has no refund or return marker (a column or a category such as `refund`, `return`, `credit`, `cancelled`).
 - **A falling cumulative column** is flagged. A header such as `ytd`, `cumulative`, `year to date` or `accumulated` should not fall inside a year. Nothing is repaired or de-cumulated.
 - **Amounts are nominal.** A report that compares money across periods says that the amounts are not adjusted for inflation.
-- **December.** A finding that compares December with November carries a note that December is often a seasonal peak, to be compared with last year's December.
+- **December.** A finding that compares December with November carries a note that December often differs from other months because of the season, to be compared with last year's December.
 - **Recommendations.** If findings exist and no recommendation passed the checks, the report says so instead of leaving the section empty.
 
 ## What is not read yet
 
-- **Other wide layouts**: years as column headers, or more than one label column before the periods (a code and a name column, as in portal exports). Their period columns are read as separate number columns, not as time. Unpivot them first into `date, region, amount`.
+- **Other wide layouts**: years as column headers, or a code and a name column before the periods, as in portal exports. Their period columns are read as separate number columns, not as time. Unpivot them first into `date, region, amount`.
 - **Counts-only tables** with no money column (trips, visits, reviews). With no amount column there is no metric, and a `quantity` column alone does not make one. Naming the count `amount` makes it readable, but the report then calls it "revenue", so read it with that in mind.
-- **Descriptive headers** that do not end in one of the words above (`trips_thousand`, `expenditure`).
+- **A turnover sheet** (what each customer owed and paid) is not a list of sales.
 - **Annual or quarterly data is labelled by month.** A year of `2023-12-31` rows is read as the month `2023-12`.
 - **Long statements** with a line code and a value (`line_code, line_name, value`). Pivot them to one column per line (`revenue`, `cost_of_sales`, ...).
 - **Archives and compressed files.** `.gz` and `.zip` files are not unpacked. Unzip them, for example with `gunzip`, and add the file inside.
@@ -95,7 +96,7 @@ A word counts only as a whole word (`kg`, `monthly` and `bank` say nothing). A h
 
 ## How far to trust the report
 
-In v0.1 the numbers and citations are reliable, but the recommendations are weak: treat them as suggestions. In the real-data backtest, 1 of the 5 recommendations that came out was partly borne out the next year and 4 were wrong ([the backtest report](https://github.com/gfirik/agentic-analytics/blob/main/data/backtests/REPORT.md)).
+The numbers and citations are checked, but the recommendations are weak: treat them as suggestions. In the real-data backtest, 1 of the 5 recommendations that came out was partly borne out the next year and 4 were wrong ([the backtest report](https://github.com/gfirik/agentic-analytics/blob/main/data/backtests/REPORT.md)).
 
 ## When nothing could be read
 
@@ -103,9 +104,9 @@ If no number could be computed, the report no longer says "No material changes w
 
 | Reason | What to do |
 |---|---|
-| `every file was rejected (see Files not read)` | Fix each file as its line says: unzip, make it smaller, save it as UTF-8. |
+| `none of them could be opened` | Fix each file as its line says: unzip, make it smaller, save it as UTF-8. |
 | `no table was found (add a spreadsheet or CSV with one header row)` | Add a table. Documents alone give no numbers. |
-| `no column was recognised as a date and an amount (name them, for example, date and amount)` | Rename the headers to the words above. |
+| `no column was recognised as a date and an amount (name them, for example, date and amount)` | Pick the columns on the page, or rename the headers to the words above. |
 | `no date falls in a whole period before today's date (check the date the job ran as, or the dates)` | Check the `--today` value and the dates in the file. |
 
 If you are unsure, start from the example in `examples/coffee-roaster`, or run `aa metrics <folder>`: it reads and profiles your files, prints the metrics it drafts, and needs no model. See [the quickstart](../quickstart/) and [your first report](../first-report/).

@@ -53,7 +53,7 @@ export default defineConfig({
         { tag: "meta", attrs: { property: "og:image:width", content: "1200" } },
         { tag: "meta", attrs: { property: "og:image:height", content: "630" } },
         { tag: "meta", attrs: { name: "twitter:image", content: OG_IMAGE } },
-        { tag: "meta", attrs: { name: "theme-color", content: "#f8f8f6" } },
+        { tag: "meta", attrs: { name: "theme-color", content: "#f0f5ee" } },
       ],
       social: [{ icon: "github", label: "GitHub", href: "https://github.com/gfirik/agentic-analytics" }],
       expressiveCode: {

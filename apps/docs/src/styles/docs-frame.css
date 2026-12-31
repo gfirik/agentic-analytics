@@ -42,11 +42,9 @@
   gap: 0.125rem;
 }
 .sidebar-content .large {
-  font-family: var(--aa-font-mono);
+  font-family: var(--aa-font-sans);
   font-size: var(--aa-text-label);
   font-weight: 500;
-  letter-spacing: var(--aa-label-tracking);
-  text-transform: uppercase;
   color: var(--aa-ink-3);
 }
 .sidebar-content summary {

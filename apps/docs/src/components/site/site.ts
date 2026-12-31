@@ -2,7 +2,7 @@
 export const SITE_NAME = "agentic-analytics";
 export const SITE_URL = "https://gfirik.github.io/agentic-analytics";
 export const SITE_DESCRIPTION =
-  "An AI analyst you can audit. Open-source and self-hosted: give it a business's files and get back what changed, why, and what to do next, with every number computed by SQL, recomputed by a verifier, and cited.";
+  "An AI analyst you can audit. Free, open source and on your own computer: give it your sales files and see what changed, by how much, and who or what moved it, with every number worked out twice.";
 export const GITHUB_URL = "https://github.com/gfirik/agentic-analytics";
 export const RELEASES_URL = `${GITHUB_URL}/releases`;
 export const FHSYSTEMS_URL = "https://fhsystems.dev";

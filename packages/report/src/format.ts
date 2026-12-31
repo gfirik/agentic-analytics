@@ -85,6 +85,7 @@ export function formatPeriod(from: string, to: string): string {
   if (from === "0000" && to === "9999") return "no period";
   const a = /^(\d{4})-(\d{2})$/.exec(from);
   const b = /^(\d{4})-(\d{2})$/.exec(to);
+  if (from === to) return formatPeriodLabel(from);
   if (a && b) {
     const ma = MONTH_NAMES[Number(a[2]) - 1];
     const mb = MONTH_NAMES[Number(b[2]) - 1];
@@ -103,8 +104,31 @@ export function formatPeriodLabel(period: string): string {
   return week ? `week ${Number(week[2])} of ${week[1]}` : period;
 }
 
-/** "monthly", "daily": how often the report's periods come. */
-export const grainWord = (grain: string): string => (grain === "day" ? "daily" : `${grain}ly`);
+/** The same with the month's whole name, for a title: "December 2026". */
+export function longPeriod(period: string): string {
+  const month = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!month) return formatPeriodLabel(period);
+  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${period}-01T00:00:00Z`));
+}
+
+/** A period's name along a chart: "Dec"; the year goes with the first one and with every January. */
+export function shortPeriod(period: string, withYear: boolean): string {
+  const month = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!month) return formatPeriodLabel(period);
+  return `${MONTH_NAMES[Number(month[2]) - 1]}${withYear || month[2] === "01" ? ` ${month[1]}` : ""}`;
+}
+
+/** A size in words, for a title: "5.3 million UZS"; below a million as elsewhere. The sentence around it says which way. */
+export function formatWords(f: Fact): string {
+  const v = Math.abs(f.value);
+  if (v < 1e6) return formatFact({ ...f, value: v });
+  const words = new Intl.NumberFormat("en-US", { notation: "compact", compactDisplay: "long", maximumFractionDigits: 1 }).format(v);
+  return `${words}${f.unit === "percent" ? "%" : f.unit === "currency" ? moneySuffix(f) : ""}`;
+}
+
+/** The periods of a sentence as a reader says them: "in 2026-03" → "in Mar 2026". What stands in “…” is data and stays as written. */
+export const plainPeriods = (text: string): string =>
+  text.replace(/“[^”]*”|(?<![\w-])\d{4}-(?:\d{2}|Q[1-4]|W\d{2})(?![\w-])/g, (m) => (m.startsWith("“") ? m : formatPeriodLabel(m)));
 
 /** Spreadsheet cell values for the evidence viewer, shown as the owner typed them. */
 export function formatCell(v: string | number | null, header: string): string {
@@ -119,6 +143,7 @@ export function formatCell(v: string | number | null, header: string): string {
 const RECOMMENDATIONS_NOTE_TEXT: Record<RecommendationsNote, string> = {
   step_failed:
     "No recommendation could be produced: the step that drafts actions did not return a valid result. The findings above still stand.",
+  no_model: "This report was made without an AI model, so it has no recommendations. The findings above are computed and checked by code.",
   none_passed: "Recommendations were drafted but none passed the checks. The findings above still stand.",
 };
 

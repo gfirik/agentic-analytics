@@ -70,9 +70,7 @@ function explanation(r: FakeRequest, small: boolean): unknown {
       extract_ids: [e.id],
       causal_grade: grade(e.quote),
     })),
-    alternatives_rejected: [],
     confidence: "medium",
-    confidence_reasons: [relevant.length ? "A document mentions an event at the time of the change." : "No document explains this change."],
   };
 }
 

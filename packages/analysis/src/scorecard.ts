@@ -4,7 +4,7 @@
 // `Calc` over measured points, and `scorecardFacts` turns the plan into facts with the fixed labels of §14.
 import { COSTED_REVENUE_METRIC, type Grain } from "@agentic-analytics/metrics";
 import type { MetricDef, NotRunReason, Scorecard, ScorecardRow } from "@agentic-analytics/schema";
-import { chooseBaseline, materiality, noiseBand, relativeChangePct } from "./baselines.ts";
+import { chooseBaseline, countWobble, materiality, noiseBand, relativeChangePct } from "./baselines.ts";
 import { type FactBook, factOf } from "./factbook.ts";
 import { mean } from "./stats.ts";
 import { type Calc, calcRef, type Point, point, type Ref, type Series } from "./types.ts";
@@ -136,7 +136,7 @@ export function planRow(s: Series, period: string, grain: Grain, first: string):
       calcs.push(cell("band", band, "noise_band", refs));
       // A negative base has no stated %, so the test reads the change against its size.
       const relative = changePct[0]?.value ?? relativeChangePct(change.value, base.value);
-      material = materiality(change.value, relative, band, m).material;
+      material = materiality(change.value, relative, band, m, { minAbs: countWobble(s.unit, base.value) }).material;
     }
     vsBase = { method: base.method === "trailing_mean_3" ? "trailing_mean_3" : "previous_period", periods: [...base.periods] };
   }

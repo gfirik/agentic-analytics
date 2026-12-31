@@ -57,6 +57,8 @@ export interface OpenQuestionDraft {
   readonly finding?: string;
 }
 
+const NO_MODEL = "this job was made without an AI model";
+
 export interface ToolContext {
   readonly ws: Workspace;
   readonly defs: readonly MetricDef[];
@@ -64,7 +66,8 @@ export interface ToolContext {
   readonly range: { readonly from: string; readonly to: string; readonly grain: Grain };
   readonly insights: readonly StoredInsight[];
   readonly decompositions: readonly StoredDecomposition[];
-  readonly model: ModelClient;
+  /** Absent in a job made without an AI model: the tools that read text with one then refuse. */
+  readonly model?: ModelClient;
   readonly embedder: Embedder;
   readonly reranker?: Reranker;
   /** The web lane, when the job has `--web` and a search provider (agent-and-verifier §4). */
@@ -209,6 +212,7 @@ export function buildTools(ctx: ToolContext, budget: Budget): ToolSet {
       if (!t.ok) return { error: t.error };
       const [from, to] = [f.date, t.date];
       if (from && to && from > to) return { error: `from ${from} is after to ${to}` };
+      if (!ctx.model) return { error: NO_MODEL };
       const r = await searchDocuments(ctx.ws, query, {
         embedder: ctx.embedder,
         ...(ctx.reranker ? { reranker: ctx.reranker } : {}),
@@ -245,6 +249,7 @@ export function buildTools(ctx: ToolContext, budget: Budget): ToolSet {
     budget,
     async ({ query }) => {
       if (!ctx.webLane) return { error: "web search is off for this job (enable it with --web)" };
+      if (!ctx.model) return { error: NO_MODEL };
       const { result, hits } = await searchAndStore(ctx.ws, ctx.webLane, query);
       if (!ctx.found.webQueries) ctx.found.webQueries = [];
       ctx.found.webQueries.push(result.query);

@@ -37,8 +37,8 @@ describe("site assets", () => {
     expect(ico.readUInt16LE(4)).toBeGreaterThanOrEqual(2);
   });
 
-  it("the engine machine's stills are a WebP and a PNG each, at the width and height the page gives them", () => {
-    expect(MACHINE_STILLS).toHaveLength(4);
+  it("the engine machine's stills are at the width and height the page gives them", () => {
+    expect(MACHINE_STILLS).toHaveLength(10);
     for (const name of ["wide", "tall"] as const) {
       const [w, h] = STILLS[name];
       const png = readFileSync(join(DOCS_DIR, "public", `machine-${name}.png`));
@@ -49,6 +49,12 @@ describe("site assets", () => {
       // The WebP is what browsers fetch; shaded faces cost more than the old line drawing, so the budget is 80 KB (the
       // PNG is the fallback for the rest).
       expect(webp.length, name).toBeLessThan(80_000);
+    }
+    // One small picture per tour stop, for the story shown where nothing may move.
+    for (const name of ["files", "read", "count", "reasons", "check", "report"]) {
+      const webp = readFileSync(join(DOCS_DIR, "public", `machine-${name}.webp`));
+      expect(webpSize(webp), name).toEqual([...STILLS.stop]);
+      expect(webp.length, name).toBeLessThan(40_000);
     }
   });
 });

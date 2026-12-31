@@ -3,7 +3,7 @@
 // with its own DuckDB file. Inputs are copied into the folder, so a killed job resumes with nothing but the folder:
 // completed stages are skipped, the interrupted one is reset and re-run. The model is used only by METRICS_DRAFT
 // (optional), EXPLAIN and DECIDE; everything numeric is deterministic code.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type AnalysisSections,
@@ -33,7 +33,16 @@ import {
 } from "@agentic-analytics/agent";
 import { analyzeJob, loadAnalysis, readFacts, type StoredInsight } from "@agentic-analytics/analysis";
 import { type IngestResult, type InputFile, ingest } from "@agentic-analytics/ingest";
-import { draftMetrics, draftRecord, type Grain, loadCatalog, measuredAlone, saveMetricDefs } from "@agentic-analytics/metrics";
+import {
+  draftMetrics,
+  draftRecord,
+  type Grain,
+  heldBack,
+  loadCatalog,
+  measuredAlone,
+  notCounted,
+  saveMetricDefs,
+} from "@agentic-analytics/metrics";
 import type { ModelClient } from "@agentic-analytics/models";
 import {
   cutoffPeriod,
@@ -47,15 +56,25 @@ import {
 } from "@agentic-analytics/profile";
 import { renderReportHtml } from "@agentic-analytics/report";
 import { type Embedder, indexDocuments, type Reranker } from "@agentic-analytics/retrieval";
-import { type JobEvent, type MetricDef, type Recommendation, type Report, validateReport } from "@agentic-analytics/schema";
-import { sql, Workspace } from "@agentic-analytics/store";
+import {
+  type JobEvent,
+  type MetricDef,
+  type Recommendation,
+  type Report,
+  type SameColumnsChoice,
+  type VersionChoice,
+  validateReport,
+} from "@agentic-analytics/schema";
+import { sql, tableName, Workspace } from "@agentic-analytics/store";
 import { persistChecks, VerifyError, verifyReport } from "@agentic-analytics/verify";
 import type { FetchedPage, SearchProvider } from "@agentic-analytics/web";
+import { namedByModel } from "./columns.ts";
 import { EventBus } from "./events.ts";
 import { cleanFileName, MAX_NAME_BYTES } from "./file-name.ts";
-import { CONFIRMED_KEY, currentNotDrafted, currentSemantics, DB, type MetricsOutput, meta, setMeta } from "./jobmeta.ts";
+import { CONFIRMED_KEY, currentNotDrafted, currentSemantics, DB, filesRead, type MetricsOutput, meta, setMeta } from "./jobmeta.ts";
 import { type Logger, silentLogger } from "./log.ts";
 import { type RunResult, runPipeline, type StageContext, type StageDef, StagePause } from "./pipeline.ts";
+import { doubt } from "./plain.ts";
 import { ENGINE_VERSION } from "./version.ts";
 
 export class JobError extends Error {
@@ -76,13 +95,26 @@ export interface JobOptions {
   readonly objective?: string;
   /** Small-model mode (agent-and-verifier §8): halved budgets, ≤ 3 findings, ≤ 2 recommendations, form-filling. */
   readonly smallModel?: boolean;
+  /**
+   * No model is called: the report has every number, driver and chart, written by code, and no explanations,
+   * recommendations or document evidence. For a machine with no model; the person asks for it, a job never falls back to it.
+   */
+  readonly numbersOnly?: boolean;
+  /**
+   * The person's answer about files with the same columns (ingestion spec §7a): `add` reads them as one table, `separate`
+   * measures one of them and says so. Absent: added when nothing speaks against it, else nothing is measured and the
+   * report asks.
+   */
+  readonly sameColumns?: SameColumnsChoice;
+  /** With `add`: which file the person believes where two tell the same days differently. */
+  readonly versions?: readonly VersionChoice[];
   /** The web lane (off by default; built in M8). */
   readonly web?: boolean;
   /**
    * Keep drafted metrics as assumptions and go on (default true). When false the job pauses at AWAIT_CONFIRM (unless no table was found, then there is nothing to review) until
    * `confirmJobMetrics` stores the confirmed definitions and roles (metric-layer §3, interfaces §1).
    */
-  readonly autoConfirm?: boolean;
+  readonly autoConfirm?: boolean | "when_plain";
   /**
    * Tool calls per job and per finding (default 25 and 8; halved in small-model mode), and small-model mode's input
    * budget for the DECIDE request in estimated tokens (default SMALL_MODEL_INPUT_BUDGET, 6,500; agent-and-verifier §8.1).
@@ -154,16 +186,44 @@ interface PriorRun {
 async function priorRun(path: string): Promise<PriorRun> {
   const ws = await Workspace.open(path);
   try {
-    const r = await ws.one<{ n: number }>(sql`SELECT count(*) AS n FROM job_stages WHERE stage = 'PROFILE' AND status = 'completed'`);
+    const profiled = await filesRead(ws);
     const options = await meta<JobOptions>(ws, "options");
     const jobId = await meta<string>(ws, "job_id");
     const events = await ws.all<PriorRun["events"][number]>(
       sql`SELECT seq, job_id, occurred_at::VARCHAR AS occurred_at, type, payload::VARCHAR AS payload FROM events ORDER BY seq`,
     );
-    return { profiled: (r?.n ?? 0) > 0, ...(options ? { options } : {}), ...(jobId ? { jobId } : {}), events };
+    return { profiled, ...(options ? { options } : {}), ...(jobId ? { jobId } : {}), events };
   } finally {
     ws.close();
   }
+}
+
+/** An empty workspace with the job's id, options and events, put in the old one's place only once it is whole. */
+async function startOver(path: string, prior: PriorRun): Promise<void> {
+  const fresh = `${path}.new`;
+  const drop = (p: string) => {
+    rmSync(p, { force: true });
+    rmSync(`${p}.wal`, { force: true });
+  };
+  drop(fresh);
+  const ws = await Workspace.open(fresh);
+  try {
+    if (prior.options) await setMeta(ws, "options", prior.options);
+    if (prior.jobId) await setMeta(ws, "job_id", prior.jobId);
+    for (const e of prior.events)
+      await ws.run(sql`INSERT INTO events VALUES (${e.seq}, ${e.job_id}, ${e.occurred_at}::TIMESTAMP, ${e.type}, ${e.payload}::JSON)`);
+    await ws.run(sql`CHECKPOINT`);
+  } finally {
+    ws.close();
+  }
+  rmSync(`${path}.wal`, { force: true });
+  renameSync(fresh, path);
+}
+
+/** Whether the job was given a document or an email. */
+async function hasDocuments(ws: Workspace): Promise<boolean> {
+  const r = await ws.one<{ n: number }>(sql`SELECT count(*)::INTEGER AS n FROM sources WHERE kind IN ('document', 'email')`);
+  return (r?.n ?? 0) > 0;
 }
 
 /** The definitions later stages use: the confirmed ones when the job paused for review, else the drafted ones. */
@@ -195,18 +255,9 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
   // A job that never finished PROFILE has no data worth keeping: start its workspace from scratch. Its options and id
   // are kept, so the resume command printed after the failure still works (the inputs stay in input/).
   const prior = existsSync(path) ? await priorRun(path) : undefined;
-  if (prior && !prior.profiled) {
-    rmSync(path, { force: true });
-    rmSync(`${path}.wal`, { force: true });
-  }
+  if (prior && !prior.profiled) await startOver(path, prior);
   const ws = await Workspace.open(path);
   try {
-    if (prior && !prior.profiled) {
-      if (prior.options) await setMeta(ws, "options", prior.options);
-      if (prior.jobId) await setMeta(ws, "job_id", prior.jobId);
-      for (const e of prior.events)
-        await ws.run(sql`INSERT INTO events VALUES (${e.seq}, ${e.job_id}, ${e.occurred_at}::TIMESTAMP, ${e.type}, ${e.payload}::JSON)`);
-    }
     let options = await meta<JobOptions>(ws, "options");
     let jobId = await meta<string>(ws, "job_id");
     if (!options) {
@@ -238,6 +289,8 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
     const bus = await EventBus.open(ws, id, deps.now);
     if (deps.onEvent) bus.subscribe(deps.onEvent);
     const small = opts.smallModel === true;
+    /** The model the stages may call: none in a numbers-only job. */
+    const model = opts.numbersOnly ? undefined : deps.model;
     const total = opts.budget?.total ?? 25;
     const perFinding = opts.budget?.perFinding ?? 8;
     const budget = new Budget(small ? Math.floor(total / 2) : total, small ? Math.floor(perFinding / 2) : perFinding);
@@ -259,7 +312,11 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
       {
         stage: "PROFILE",
         run: async (ctx) => {
-          const summary = await profileJob(ws, ingested ?? (await ingest(readInputs(dir))), { today: opts.today });
+          const summary = await profileJob(ws, ingested ?? (await ingest(readInputs(dir))), {
+            today: opts.today,
+            ...(opts.sameColumns ? { sameColumns: opts.sameColumns } : {}),
+            ...(opts.versions ? { versions: opts.versions } : {}),
+          });
           // Tables are screened now, before METRICS_DRAFT shows cell samples to a model (security §3).
           const t = await screenTables(ws);
           if (t.quarantined.length)
@@ -269,7 +326,10 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               code: "QUARANTINED",
               message: `${t.quarantined.length} table(s) quarantined for text addressed to a model`,
             });
-          return summary;
+          // A guess is for a person to look at: where nobody will, a column the code can't name stays unnamed.
+          return model && opts.autoConfirm !== true
+            ? { ...summary, semantics: await namedByModel(ws, model, summary, new Set(t.quarantined), ctx.log) }
+            : summary;
         },
       },
       {
@@ -282,7 +342,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const catalog = await loadCatalog(ws);
           const draft = await draftMetrics(summary, catalog, {
             ...(opts.currency ? { defaultCurrency: opts.currency } : {}),
-            model: deps.model,
+            ...(model ? { model } : { noModelReason: "the job runs without a model" }),
             suspicious: screen,
           });
           // Saved before anything can fail on these definitions, so a later failure can be traced to the draft.
@@ -315,23 +375,29 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
       },
       {
         stage: "AWAIT_CONFIRM",
-        skip: () => (opts.autoConfirm === false ? undefined : "metrics kept as assumptions (auto-confirm)"),
+        skip: () =>
+          opts.autoConfirm === false || opts.autoConfirm === "when_plain" ? undefined : "metrics kept as assumptions (auto-confirm)",
         run: async (ctx) => {
           const confirmed = await meta<MetricDef[]>(ws, CONFIRMED_KEY);
           // No table at all (documents only): no roles and no metrics, so there is nothing to review and a pause would
           // never end. The job goes on to the report that says no table was found.
           const summary = (await ctx.output<ProfileSummary>("PROFILE")) as ProfileSummary;
-          if (!confirmed && summary.tables.length === 0) {
+          if (!confirmed && summary.tables.length === 0 && !heldBack(summary)) {
             ctx.log.info("review skipped", { reason: "no table was found, so there are no roles or metrics to review" });
             return { defs: [], reviewSkipped: "no table was found" };
+          }
+          const drafted = (await ctx.output<MetricsOutput>("METRICS_DRAFT")) as MetricsOutput;
+          if (!confirmed && opts.autoConfirm === "when_plain") {
+            const why = await doubt(ws, summary, await currentSemantics(ws), drafted.defs);
+            ctx.log.info(why ? "review needed" : "review skipped", { reason: why ?? "the files can be read in only one way" });
+            if (!why) return { defs: drafted.defs, reviewSkipped: "the files can be read in only one way" };
           }
           if (!confirmed) {
             await ctx.bus.emit({ type: "awaiting_confirmation", stage: "AWAIT_CONFIRM" });
             throw new StagePause("AWAIT_CONFIRM", "waiting for the metric definitions to be confirmed");
           }
-          const m = (await ctx.output<MetricsOutput>("METRICS_DRAFT")) as MetricsOutput;
           await ws.run(sql`DELETE FROM metric_defs`);
-          await saveMetricDefs(ws, confirmed, await loadCatalog(ws), m.range);
+          await saveMetricDefs(ws, confirmed, await loadCatalog(ws), drafted.range);
           return { defs: confirmed };
         },
       },
@@ -346,7 +412,12 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           // analyzeJob measures, detects and decomposes in one deterministic pass and stores the results; the
           // DETECT and DECOMPOSE stages below checkpoint and report what it stored.
           const r = await analyzeJob(ws, m.defs, await loadCatalog(ws), { ...m.range, notDrafted: await currentNotDrafted(ws) });
-          const sections = { ...(r.scorecard ? { scorecard: r.scorecard } : {}), concentration: r.concentration, notRun: r.notRun };
+          const sections = {
+            ...(r.scorecard ? { scorecard: r.scorecard } : {}),
+            ...(r.overview ? { overview: r.overview } : {}),
+            concentration: r.concentration,
+            notRun: r.notRun,
+          };
           return { top: r.top, openQuestions: r.openQuestions, sections } satisfies MeasureOutput;
         },
       },
@@ -380,6 +451,8 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               code: "QUARANTINED",
               message: `${screened.quarantined.length} source(s) quarantined for text addressed to a model`,
             });
+          // The index serves the planner's searches only: without a model nothing would read it.
+          if (!model) return { quarantined: screened.quarantined, skipped: "the job runs without a model" };
           // The first run of an in-process embedder downloads and loads its model, which can take minutes.
           await ctx.progress(0, "indexing documents (an in-process embedding model, if used, is downloaded on its first use)");
           return { ...(await indexDocuments(ws, deps.embedder)), quarantined: screened.quarantined };
@@ -388,7 +461,13 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
       {
         stage: "WEB_CONTEXT",
         skip: () =>
-          !opts.web ? "web lane off (enable with --web)" : !deps.web ? "web lane on, but no search provider is configured" : undefined,
+          !model
+            ? "the job runs without a model"
+            : !opts.web
+              ? "web lane off (enable with --web)"
+              : !deps.web
+                ? "web lane on, but no search provider is configured"
+                : undefined,
         run: async (ctx) => {
           // What must never leave the machine; the planner's web searches are sanitized against it in EXPLAIN.
           const terms = await privateTerms(ws);
@@ -439,7 +518,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             range: m.range,
             insights: analysis.insights,
             decompositions: analysis.decompositions,
-            model: deps.model,
+            ...(model ? { model } : {}),
             embedder: deps.embedder,
             ...(deps.reranker ? { reranker: deps.reranker } : {}),
             ...(opts.web && deps.web
@@ -453,7 +532,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               : {}),
             found: { extracts: [], quarantined: [], questions: [] },
           };
-          if (opts.web && !deps.web)
+          if (model && opts.web && !deps.web)
             // The job asked for the web lane but this run has no search provider (e.g. resumed without --web).
             await ctx.bus.emit({
               type: "warning",
@@ -462,8 +541,9 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               message: "the job has web on, but no search provider is configured for this run",
             });
           const tools = buildTools(toolCtx, budget);
-          const r = await explainFindings(toolCtx, tools, budget, deps.model, top, analysis.decompositions, sheet, factMap, {
+          const r = await explainFindings(toolCtx, tools, budget, model, top, analysis.decompositions, sheet, factMap, {
             small,
+            ...(!opts.web && !(await hasDocuments(ws)) ? { nothingToRead: true } : {}),
             ...(deps.strictModel ? { strict: true } : {}),
             maxFindings: small ? 3 : 5,
             log: ctx.log,
@@ -503,7 +583,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             defs: m.defs,
             catalog: await loadCatalog(ws),
             grain: m.range.grain,
-            model: deps.model,
+            ...(model ? { model } : {}),
             objective: objectiveText(opts),
             findings: ex.findings,
             factsheet: sheet,
@@ -522,12 +602,22 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               steps: d.request.steps,
             });
           // No metric was computed: the report says so, from what the job knows, instead of an all-clear.
-          const counts = await noNumbersInput(ws, (await factMap()).values());
+          const profile = (await ctx.output<ProfileSummary>("PROFILE")) as ProfileSummary;
+          const read = new Set(m.defs.map((x) => x.table));
+          // A held-back group that a person's own definitions read has its answer.
+          const fileGroups = (profile.file_groups ?? []).filter(
+            (g) => g.decision === "added" || !g.files.some((f) => read.has(tableName(f.table_id))),
+          );
+          const counts = {
+            ...(await noNumbersInput(ws, (await factMap()).values())),
+            filesNotAdded: fileGroups.some((g) => g.decision === "asked"),
+          };
           const noNumbers = noNumbersReason(counts);
           const headline = noNumbers
             ? noNumbersHeadline(noNumbers, counts.filesNotRead > 0)
-            : await writeHeadline(deps.model, ex.findings, small, {
+            : await writeHeadline(model, ex.findings, small, {
                 ...(deps.strictModel ? { strict: true } : {}),
+                onePeriod: m.range.from === m.range.to,
                 onFail: async (code) => {
                   await ctx.bus.emit({
                     type: "warning",
@@ -539,11 +629,12 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               });
           // The roles as they stand after the confirm step (the person's edits), else PROFILE's proposals.
           const semantics = await currentSemantics(ws);
-          const alone = measuredAlone((await ctx.output<ProfileSummary>("PROFILE")) as ProfileSummary, m.defs);
+          const alone = measuredAlone(profile, m.defs);
           const report = await buildDraft(ws, {
             jobId: id,
             generatedAt: (deps.now ?? (() => new Date()))().toISOString(),
-            engine: deps.engine ?? { version: ENGINE_VERSION, models: [] },
+            // A report names only the models that could have written it.
+            engine: { version: ENGINE_VERSION, models: [], ...deps.engine, ...(model ? {} : { models: [] }) },
             period: m.range,
             objective: { text: objectiveText(opts), source: opts.objective ? "user" : "default" },
             defs: m.defs,
@@ -561,6 +652,10 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
             codeClaims: codeClaimsOf(ex.insightOf, analysis.insights, analysis.decompositions, m.defs, await factMap()),
             ...(m.partialPeriod ? { partialPeriod: m.partialPeriod } : {}),
             ...(alone ? { measuredAlone: alone } : {}),
+            notCounted: noNumbers ? [] : notCounted(profile, m.defs),
+            ...(fileGroups.length ? { fileGroups } : {}),
+            ...(profile.read_as ? { readAs: profile.read_as } : {}),
+            ...(!model && (await hasDocuments(ws)) ? { documentsNotRead: true } : {}),
             ...(semantics ? { semantics: await reportSemantics(ws, semantics) } : {}),
             ...(measured.sections ? { sections: reportSections(measured.sections, ex.insightOf) } : {}),
           });
@@ -585,6 +680,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
           const draft = JSON.parse(readFileSync(join(dir, "report.draft.json"), "utf8")) as Report;
           // Outputs of an earlier attempt must not outlive this one.
           rmSync(join(dir, "report.json"), { force: true });
+          rmSync(join(dir, "report.html"), { force: true });
           rmSync(join(dir, "diagnostics.json"), { force: true });
           try {
             const r = await verifyReport(draft, {
@@ -593,7 +689,7 @@ export async function runJob(input: RunJobInput, deps: JobDeps): Promise<JobOutc
               catalog: await loadCatalog(ws),
               grain: m.range.grain,
               periodEnd: m.periodEnd,
-              judge: deps.model,
+              ...(model ? { judge: model } : {}),
               ...(deps.strictModel ? { strict: true } : {}),
             });
             if (r.unjudged)

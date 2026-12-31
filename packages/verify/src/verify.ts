@@ -190,10 +190,15 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
   // date only if it is one of them (findFreeNumerals).
   const jobYears = periodYears([...[...all.values()].map((f) => f.label), ctx.periodEnd.slice(0, 7)]);
   const metricNames = ctx.defs.flatMap((d) => [d.label, d.id]);
+  // A question may name the job's files and sheets, whatever digits their names have; a claim must cite the one it names.
+  const sourceNames = new Set(
+    draft.sources.flatMap((s) => (s.external ? [] : [s.file, "sheet" in s.locator ? (s.locator.sheet ?? "") : ""].map(flat))),
+  );
   const ruleBreak = (
     text: string,
     facts: readonly string[],
     citations: Claim["citations"],
+    names: ReadonlySet<string> = new Set(),
   ): readonly [CheckRow["check"], string] | undefined => {
     // V1: numbers only as placeholders, each a known fact listed by the claim.
     const free = findFreeNumerals(text, jobYears);
@@ -210,6 +215,7 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
     if (spelled) return ["V1", `number word “${spelled}” (write numbers as fact placeholders)`];
     // Quoted text may hold a number only when it really is quoted: from a cited source, or a name from the data.
     for (const span of quotedSpans(text).filter(statesNumber)) {
+      if (names.has(span)) continue;
       // From a cited source: its text, the quote, or the source's own file name ("“email-0412.eml” says: …", which
       // code writes in small-model mode).
       const fromSource = citations.some(
@@ -578,7 +584,9 @@ export async function verifyReport(draft: Report, ctx: VerifyContext): Promise<V
   const assumptions = liveAssumptions(draft.assumptions, findings, new Map(draft.facts.map((f) => [f.id, f])), live);
   const citations = findings.flatMap((f) => f.claims.flatMap((c) => c.citations));
   const openQuestions = draft.open_questions
-    .filter((x) => !ruleBreak(x.question, [...surviving], citations) && !ruleBreak(x.why_it_matters, [...surviving], citations))
+    .filter(
+      (x) => !ruleBreak(x.question, [...surviving], citations, sourceNames) && !ruleBreak(x.why_it_matters, [...surviving], citations),
+    )
     .map((x) => ({ ...x, would_change: x.would_change.filter((id) => live.has(id)) }));
   const { recommendations_note: _draftNote, ...draftRest } = draft;
   const report: Report = {

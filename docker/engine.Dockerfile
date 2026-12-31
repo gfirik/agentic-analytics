@@ -11,8 +11,10 @@ COPY evals ./evals
 RUN bun install --frozen-lockfile
 COPY . .
 RUN bun run --filter @agentic-analytics/viewer build
-ENV AA_JOBS_DIR=/data/jobs
+# Jobs, logs and downloaded models all live in the volume, so a rebuilt container keeps them.
+ENV AA_DATA_DIR=/data AA_MODELS_DIR=/data/models
 VOLUME ["/data"]
+ENTRYPOINT ["sh", "/app/docker/entrypoint.sh"]
 EXPOSE 8080
 # Inside the container the API listens on all interfaces; compose publishes it on the host's localhost only.
 # 0.0.0.0 inside the container, so the server refuses to start without API_TOKEN. docker-compose sets

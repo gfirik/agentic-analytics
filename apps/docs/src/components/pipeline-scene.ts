@@ -139,10 +139,10 @@ export const LOOP_SECONDS = 14.8;
 export const POSTER_SECONDS = 14.3;
 
 export const THEME_CSS = `
-.pp{--pp-bg:#fbfaf7;--pp-card:#ffffff;--pp-ink:#1d1d1b;--pp-muted:#6b6a66;--pp-line:#d9d5cc;--pp-accent:#2d6a4f;
+.pp{--pp-bg:#f0f5ee;--pp-card:#ffffff;--pp-ink:#09352e;--pp-muted:#486860;--pp-line:#cfddd0;--pp-accent:#0b5c43;
 --pp-accent-ink:#ffffff;--pp-bad:#b42318;--pp-web:#6c3fa0;--pp-hl:#f6d77a;--pp-warn:#8a4f0f}
-.pp.dark,:root[data-theme="dark"] .pp:not(.light){--pp-bg:#161614;--pp-card:#201f1c;--pp-ink:#ecebe6;--pp-muted:#a3a29c;
---pp-line:#3a3934;--pp-accent:#74c69d;--pp-accent-ink:#10140f;--pp-bad:#f08a7c;--pp-web:#c4a3f0;--pp-hl:#6b5418;--pp-warn:#f0b46c}
+.pp.dark,:root[data-theme="dark"] .pp:not(.light){--pp-bg:#0a201b;--pp-card:#102b25;--pp-ink:#e8f2ea;--pp-muted:#9db8ad;
+--pp-line:#24443b;--pp-accent:#74c69d;--pp-accent-ink:#10140f;--pp-bad:#f08a7c;--pp-web:#c4a3f0;--pp-hl:#6b5418;--pp-warn:#f0b46c}
 .pp text{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--pp-ink)}
 .pp .mono{font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace}
 .pp .muted{fill:var(--pp-muted)}

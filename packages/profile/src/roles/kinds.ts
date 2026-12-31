@@ -36,8 +36,8 @@ export interface KindContext {
 }
 
 /** Budget, plan, target and forecast in English, Russian and Uzbek (§3 rule 5), as whole words. */
-const PLAN_WORD =
-  /(^|[^\p{L}])(budget|budgets|plan|plans|planned|target|targets|forecast|forecasts|бюджет\p{L}*|план\p{L}*|reja|byudjet)([^\p{L}]|$)/iu;
+export const PLAN_WORD =
+  /(^|[^\p{L}])(budget|budgets|plan|plans|planned|target|targets|forecast|forecasts|бюджет\p{L}*|план\p{L}*|прогноз\p{L}*|reja\p{L}*|byudjet\p{L}*)([^\p{L}]|$)/iu;
 
 /** The roles that make a column a dimension of an aggregated row (the key of a summary, §3 rule 6). */
 const DIMENSION_ROLES: ReadonlySet<Role> = new Set([

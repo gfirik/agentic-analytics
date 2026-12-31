@@ -4,7 +4,7 @@
 import type { Concentration } from "@agentic-analytics/schema";
 import { statLabel } from "./concentration-facts.ts";
 import type { ConcentrationSetup } from "./concentration-pack.ts";
-import { CLASSES, TOP_NS } from "./pareto.ts";
+import { CLASSES, RANKS, TOP_NS } from "./pareto.ts";
 
 /** A section entry as the analysis stores it: the dependence finding is still the insight (`I…`) it will become. */
 export type ConcentrationEntry = Omit<Concentration, "dependence"> & { readonly dependence_insight?: string };
@@ -17,6 +17,8 @@ export function concentrationSection(
   setup: ConcentrationSetup,
   byLabel: ReadonlyMap<string, string>,
   dependence: ReadonlyMap<string, string>,
+  /** Who a rank fact is about, by fact id. */
+  memberOf: (fact: string) => string | undefined,
 ): ConcentrationEntry[] {
   const pack = setup.pack;
   if (!pack) return [];
@@ -33,6 +35,11 @@ export function concentrationSection(
         const [count, value, share] = [at(`${c}_count`, window), at(`${c}_value`, window), at(`${c}_share`, window)];
         return count && value && share ? [{ class: c.toUpperCase() as "A" | "B" | "C", count, value, share }] : [];
       });
+      const largest = RANKS.flatMap((n) => {
+        const [value, share] = [at(`rank${n}_value`, window), at(`rank${n}_share`, window)];
+        const name = value && memberOf(value);
+        return name && share ? [{ name, value, share }] : [];
+      });
       const extra = (part: "nonpositive_count" | "nonpositive_value" | "unkeyed_value") => {
         const id = at(part, window);
         return id ? { [part]: id } : {};
@@ -44,6 +51,7 @@ export function concentrationSection(
           to: w.to,
           classes,
           members,
+          ...(largest.length ? { largest } : {}),
           ...extra("nonpositive_count"),
           ...extra("nonpositive_value"),
           ...extra("unkeyed_value"),

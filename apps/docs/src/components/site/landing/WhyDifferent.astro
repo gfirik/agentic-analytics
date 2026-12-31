@@ -24,15 +24,15 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
 <section id="why" class="aa-sheet" data-reveal aria-labelledby="aa-why-title">
   <div class="aa-cell aa-band">
     <SectionHead n={2} label="Why it's different" id="aa-why-title" title="Built so you don't have to take its word for it.">
-      Three rules the engine can't break.
+      Three rules every report is checked against.
     </SectionHead>
     <ul class="aa-proofs">
       <li class="aa-proof">
         <p class="aa-label">01 · Arithmetic</p>
-        <h3 class="aa-h3">The model never does arithmetic</h3>
-        <p>The model writes placeholders; every figure is a fact computed by SQL or a deterministic function, then recomputed.</p>
+        <h3 class="aa-h3">The AI never does the maths</h3>
+        <p>The AI writes the words and leaves a gap for each number. The numbers come from your files, by a database query or a fixed calculation, and are worked out a second time.</p>
         <div class="aa-proof-ex">
-          <p class="aa-label aa-proof-cap">The model writes</p>
+          <p class="aa-label aa-proof-cap">The AI writes</p>
           <code class="aa-proof-raw">{placeholders(sentence)}</code>
           <p class="aa-label aa-proof-cap">You read</p>
           <p class="aa-proof-out">
@@ -50,24 +50,24 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
             }
           </p>
         </div>
-        <a class="aa-more" href={withBase("how-it-works/pipeline/")}>The pipeline</a>
+        <a class="aa-more" href={withBase("how-it-works/pipeline/")}>How a report is made</a>
       </li>
       <li class="aa-proof">
         <p class="aa-label">02 · Definitions</p>
         <h3 class="aa-h3">Definitions you confirm</h3>
-        <p>Each metric is drafted in plain words and YAML before anything is measured. You accept, edit or drop it.</p>
+        <p>Each measure, such as revenue, is written down in plain words before anything is counted. You accept, change or drop it.</p>
         <div class="aa-proof-ex">
           <p class="aa-proof-def">
-            <code>{metric.id}</code>: {metric.formula}, per {metric.grain} · {metric.status} · compiles to
+            <code>{metric.id}</code>: {metric.formula}, per {metric.grain} · {metric.status} · becomes this query
           </p>
           <pre class="aa-proof-code" data-language="sql"><code>{compiled.lines.join("\n")}</code></pre>
         </div>
-        <a class="aa-more" href={withBase("how-it-works/metrics/")}>The metric layer</a>
+        <a class="aa-more" href={withBase("how-it-works/metrics/")}>How measures work</a>
       </li>
       <li class="aa-proof">
         <p class="aa-label">03 · Citations</p>
-        <h3 class="aa-h3">Every claim is cited</h3>
-        <p>Causes come from your documents, quoted exactly and checked against the source, and graded by how strong they are.</p>
+        <h3 class="aa-h3">Every reason has a source</h3>
+        <p>Reasons come from your own documents. Each is quoted word for word, checked against the document, and graded by how strong it is.</p>
         <div class="aa-proof-ex">
           {
             cause ? (
@@ -82,14 +82,14 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
             ) : null
           }
         </div>
-        <a class="aa-more" href={withBase("how-it-works/verifier/")}>The verifier</a>
+        <a class="aa-more" href={withBase("how-it-works/verifier/")}>How the checking works</a>
       </li>
     </ul>
   </div>
 </section>
 
 <style>
-  /* §2: three proofs. Stacked under 52rem; from there three cells side by side across the band, their five parts on
+  /* §2: three proofs, each on its own white panel. Stacked under 52rem; from there side by side across the band, their five parts on
      rows shared across the cells (subgrid), so the example boxes line up and match in height (site v3, finding 13).
      Site v5: the wide row's three ruled rows beside the head are gone with the head column. */
   .aa-proofs {
@@ -98,39 +98,28 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
     padding: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    border-top: 1px solid var(--aa-rule);
+    gap: var(--aa-space-4);
   }
   .aa-proof {
     display: grid;
     gap: var(--aa-space-3);
-    padding: var(--aa-space-6) 0;
-  }
-  .aa-proof + .aa-proof {
-    border-top: 1px solid var(--aa-rule);
+    padding: var(--aa-space-5);
+    border-radius: var(--aa-radius-panel);
+    background: var(--aa-raised);
   }
   @media (min-width: 52rem) {
     .aa-proofs {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+      row-gap: 0;
     }
     .aa-proof {
       grid-row: span 5;
       grid-template-rows: subgrid;
-      padding: var(--aa-space-6) var(--aa-space-5);
-    }
-    .aa-proof:first-child {
-      padding-left: 0;
-    }
-    .aa-proof:last-child {
-      padding-right: 0;
-    }
-    .aa-proof + .aa-proof {
-      border-top: 0;
-      border-left: 1px solid var(--aa-rule);
     }
   }
   @media (min-width: 68.75rem) {
     .aa-proof {
-      padding-inline: var(--aa-space-6);
+      padding: var(--aa-space-6);
     }
   }
   .aa-proofs p:not(.aa-label) {
@@ -141,10 +130,9 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
     display: grid;
     align-content: start;
     gap: var(--aa-space-2);
-    padding: var(--aa-space-3);
-    border: 1px solid var(--aa-rule);
+    padding: var(--aa-space-4);
     border-radius: var(--aa-radius);
-    background: var(--aa-raised);
+    background: var(--aa-page);
   }
   .aa-proofs .aa-proof-ex > * {
     margin: 0;
@@ -170,7 +158,7 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
   .aa-proof-src {
     display: block;
     margin-top: var(--aa-space-1);
-    font: 400 var(--aa-text-label) / 1.4 var(--aa-font-mono);
+    font: 400 var(--aa-text-label) / 1.4 var(--aa-font-sans);
     color: var(--aa-ink-3);
   }
   .aa-proofs p.aa-proof-def {
@@ -179,10 +167,8 @@ const compiled = (exhibit as unknown as { compiled: { fact: string; lines: strin
   }
   .aa-proof-code {
     margin: 0;
-    padding: var(--aa-space-3);
-    border: 1px solid var(--aa-rule);
-    border-radius: var(--aa-radius);
-    background: var(--aa-page);
+    padding: var(--aa-space-3) 0 0;
+    border-top: 1px solid var(--aa-rule);
     font-size: var(--aa-text-code);
     line-height: 1.6;
     white-space: pre-wrap;

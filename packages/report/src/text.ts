@@ -1,15 +1,22 @@
 // Plain-text views of a verified report for chat-like doors (MCP, Telegram, the CLI): placeholders are filled with
 // the formatted fact values, never with recomputed numbers. Interfaces §3–§4.
 import { type Assumption, type Fact, FILE_NOT_READ_KINDS, type Report } from "@agentic-analytics/schema";
-import { formatFact, recommendationsNote } from "./format.ts";
+import { formatFact, plainPeriods, recommendationsNote } from "./format.ts";
+import { leadText } from "./overview.tsx";
 
 /** Replaces each `{{N…}}` with its fact's formatted value (an unknown id stays as written). */
 export function fillPlaceholders(text: string, facts: ReadonlyMap<string, Fact> | readonly Fact[]): string {
   const byId = facts instanceof Map ? facts : new Map((facts as readonly Fact[]).map((f) => [f.id, f]));
-  return text.replace(/\{\{(N\d+)\}\}/g, (m, id: string) => {
+  return plainPeriods(text).replace(/\{\{(N\d+)\}\}/g, (m, id: string) => {
     const f = byId.get(id);
     return f ? formatFact(f) : m;
   });
+}
+
+/** The one line a list of reports shows: how the lead metric moved, else the report's own headline. */
+export function reportHeadline(report: Report): string {
+  const facts = new Map(report.facts.map((f) => [f.id, f]));
+  return leadText(report, facts) ?? fillPlaceholders(report.summary.headline, facts);
 }
 
 export interface SummaryOptions {
@@ -24,11 +31,16 @@ export interface SummaryOptions {
 export function reportSummaryText(report: Report, o: SummaryOptions = {}): string {
   const facts = new Map(report.facts.map((f) => [f.id, f]));
   const fill = (t: string) => fillPlaceholders(t, facts);
-  const lines = [fill(report.summary.headline), ""];
+  const lead = leadText(report, facts);
+  // How sales moved, then the finding the report leads with (said below, when it is a finding's own title).
+  const own = !lead || !report.findings.some((f) => f.title === report.summary.headline);
+  const lines = [...(lead ? [lead] : []), ...(own ? [fill(report.summary.headline)] : []), ""];
   // A job that read no numbers names what it did read (file names and kinds only: a count would be a free numeral).
   if (report.summary.no_numbers) {
     const read = [...new Set(report.sources.filter((s) => !s.external).map((s) => `${s.file} (${s.kind})`))];
     lines.push(read.length ? `Read: ${read.join(", ")}` : "Read: nothing", "");
+    // The question is what stands between the person and the numbers.
+    if (report.summary.no_numbers === "files_not_added") lines.push(...report.open_questions.map((x) => fill(x.question)), "");
   }
   const findings = report.findings.slice(0, o.findings ?? 3);
   if (findings.length) lines.push("Findings:");

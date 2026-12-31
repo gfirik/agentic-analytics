@@ -90,7 +90,10 @@ export async function checkFactRows(
       compiled.add(once);
       for (const q of compileMetricRows(def.id, defs, catalog, { period, grain, ...(where ? { where } : {}), limit: 10_000_000 })) {
         const key = inputKey(measured, catalog.get(q.table)?.id ?? q.table);
-        const wanted = JSON.stringify([...(wantedOf.get(key) ?? [])]);
+        // A table read from several files has a query per file, and a month is in one of them: only cited rows are asked for.
+        const cited = wantedOf.get(key);
+        if (!cited?.size) continue;
+        const wanted = JSON.stringify([...cited]);
         queries.push({ q: sql`SELECT DISTINCT _row FROM (${fragment(q.rows)}) WHERE list_contains(${wanted}::INTEGER[], _row)`, key });
       }
     } else

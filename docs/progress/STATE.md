@@ -11,6 +11,12 @@ Since 2026-10-16 (maintainer's instruction, from PR #15 on): post the spec-revie
 
 Since 2026-10-21 (maintainer's standing instruction): work through the whole plan without stopping (3D PR → code-quality review and fixes → M14 → M15 → M16 onwards). From then on every milestone's human gate is `notify`: merge when the gate, reviewer, QA and CI pass, then Telegram; rows before that date keep the gate they had. Where the plan asks the maintainer to review or decide something, the agent chooses the most spec-consistent option and records it under "Decisions made by agents". Still need the maintainer's explicit yes (noted under Blockers and skipped): a v* release tag or publishing a release, public announcements, repo settings and visibility, anything that costs money or needs their private credentials. A daily Telegram summary runs from the system crontab (`scripts/daily-summary.sh`).
 
+## Handoff (2026-12-31)
+
+Ready to install and use (branch `plug-and-play/first-run`, see CHANGELOG "Unreleased", D19 and D20). For the owner of a company that buys and sells: one download that opens in the browser, monthly files read as one table (`docs/specs/ingestion-and-profiling.md` §7a, §7b), the layouts accounting programs export, up to three plain questions or none, a full report without a model, about a tenth of the tokens with one, one light look. The diff went through simplify, architecture, code and security reviews. No milestone is attached to it.
+
+Left for later, decided by the maintainer: a saved company, adding a month to an earlier report, AI settings on the page, backup, an update check, a login.
+
 ## Handoff (2026-12-30)
 
 An enhancement pass over what v0.1.0 shipped (branch `enhance/accuracy-charts`, see CHANGELOG "Unreleased"): how files are read, comparisons and level shifts, the report's charts, the verifier's rules on wording, titles and periods, job locking and the viewer's actions, and speed. The whole diff went through simplify, architecture, code and security reviews. No milestone is attached to it. The release (merge to `main`, tag) waits for the maintainer's yes. No real model was run; the nightly measures the new prompts (`explain-write` and `summary` version 4).

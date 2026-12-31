@@ -4,10 +4,11 @@
 import { fragment, type NormalizedTable, type Sql, type SqlValue, sql, tableName, type Workspace } from "@agentic-analytics/store";
 import type { TableProfile } from "../stats.ts";
 import { type PeriodParts, periodPartCandidate, periodParts } from "./period.ts";
-import { dateOrder, lineIdentity, marginIdentity } from "./roles.sql.ts";
+import { dateOrder, lineCost, lineIdentities, lineIdentity, marginIdentity, valuesWithin } from "./roles.sql.ts";
 import {
   columnCandidates,
   type Evidence,
+  isAmountType,
   isDateType,
   isNumeric,
   PROPOSE_AT,
@@ -25,6 +26,8 @@ export const IDENTITY_PERCENT = 95;
 export const MIN_IDENTITY_ROWS = 5;
 /** Candidates considered per role when pairing columns for an identity. */
 const PER_ROLE = 2;
+/** Number columns looked at when no header names an amount, a quantity or a price: every pair of them is one query. */
+const MAX_UNNAMED = 6;
 
 export type IdentityCheck = "gross_line" | "net_line" | "margin" | "dates";
 
@@ -206,6 +209,70 @@ export async function detectRoles(
       q,
     };
   };
+
+  // Headers that say nothing ("F6", a word of the shop's own): a column that is the product of two others on nearly every
+  // row is the amount, and of the two the one a text column decides (each product has its price) is the price.
+  if (!top("amount").length) {
+    const numbers = cols.filter((c) => isAmountType(c.type) && c.distinct > 1).slice(0, MAX_UNNAMED);
+    const triples = numbers.flatMap((amount) =>
+      numbers.flatMap((x, i) =>
+        numbers.slice(i + 1).flatMap((y) => (x === amount || y === amount ? [] : [{ x, y, amount, half: halfMinorUnit(amount.currency) }])),
+      ),
+    );
+    const counts = triples.length
+      ? await ws.one<Record<string, number>>(
+          lineIdentities(
+            name,
+            triples.map((t) => ({ q: t.x.name, p: t.y.name, a: t.amount.name, half: t.half })),
+          ),
+        )
+      : undefined;
+    let best: { x: RoleColumn; y: RoleColumn; amount: RoleColumn; share: number } | undefined;
+    for (const [i, t] of triples.entries()) {
+      const [matched, total] = [Number(counts?.[`m${i}`] ?? 0), Number(counts?.[`t${i}`] ?? 0)];
+      // Only to choose between the triples; no report states this share.
+      if (identityHolds(matched, total) && matched / total > (best?.share ?? 0)) best = { ...t, share: matched / total };
+    }
+    if (best) {
+      const found = (c: RoleColumn, role: Role, text: string) =>
+        cands.set(c.name, withEvidence(cands.get(c.name) ?? [], role, { signal: "identity", text, weight: WEIGHTS.identity }, c));
+      const texts = cols.filter((c) => (c.type === "category" || c.type === "text") && c.distinct > 1 && c.distinct < c.non_null);
+      const decided = async (c: RoleColumn) => {
+        for (const t of texts) if (Number((await ws.one<{ most: number }>(valuesWithin(name, c.name, t.name)))?.most) === 1) return true;
+        return false;
+      };
+      found(best.amount, "amount", "the product of two other columns on nearly every row");
+      const [x, y] = [await decided(best.x), await decided(best.y)];
+      const named = [best.x, best.y].some((c) => ["quantity", "unit_price"].includes(cands.get(c.name)?.[0]?.role ?? ""));
+      if (x !== y && !named) {
+        found(x ? best.x : best.y, "unit_price", "one value for each value of a text column");
+        found(x ? best.y : best.x, "quantity", "times the price it gives the amount");
+      }
+    }
+  }
+
+  // "Себестоимость" and "Cost" name the cost of one or of the whole line. Times the quantity it would pass the amount on
+  // most rows, while on its own it does not: the whole line's.
+  for (const c of top("unit_cost"))
+    for (const q of top("quantity").slice(0, 1))
+      for (const a of top("amount").slice(0, 1)) {
+        if (new Set([c, q, a]).size < 3) continue;
+        const n = await count(lineCost(name, q, c, a));
+        if (!identityHolds(n.matched, n.total)) continue;
+        const col = byName.get(c);
+        if (col) {
+          const text = "the cost of the whole line: times the quantity it would pass the amount";
+          cands.set(
+            c,
+            withEvidence(
+              (cands.get(c) ?? []).filter((x) => x.role !== "unit_cost"),
+              "cost_amount",
+              { signal: "identity", text, weight: WEIGHTS.identity },
+              col,
+            ),
+          );
+        }
+      }
 
   // Gross and net line identities: quantity × unit price (− discount) ≈ amount.
   const [qs, ps, as, ds, cs] = [top("quantity"), top("unit_price"), top("amount"), top("discount"), top("unit_cost")];

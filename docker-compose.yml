@@ -17,9 +17,17 @@ services:
       # The port below is published on 127.0.0.1 only, so the engine may listen without a token inside the container.
       AA_ALLOW_NO_AUTH: "1"
       SEARXNG_URL: http://searxng:8080
+      # The `ollama` profile below. For an Ollama installed on this computer set
+      # AA_DOCKER_OLLAMA_URL=http://host.docker.internal:11434 (on Linux it must also listen on Docker's
+      # own address, usually OLLAMA_HOST=172.17.0.1; not on 0.0.0.0, since Ollama has no password). `localhost` would be the container itself.
+      OLLAMA_BASE_URL: ${AA_DOCKER_OLLAMA_URL:-http://ollama:11434}
       DOCLING_URL: http://docling:5001
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./data:/data
+    # Back after a reboot, until you stop it.
+    restart: unless-stopped
 
   searxng:
     image: searxng/searxng:latest

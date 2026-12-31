@@ -90,6 +90,21 @@ describe("intake", () => {
     ]);
   });
 
+  it("tells an empty file, a picture and a false workbook apart; a table saved as text under .xls is still read", async () => {
+    const res = await ingest([
+      { name: "empty.xlsx", bytes: new Uint8Array() },
+      { name: "photo.jpg", bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 1]) },
+      { name: "broken.xlsx", bytes: text("not a workbook\n") },
+      { name: "export.xls", bytes: text("Customer\tAmount\nAli\t20\nVali\t40\nGani\t50\n") },
+    ]);
+    expect(res.issues.map((i) => [i.file, i.kind, i.cause])).toEqual([
+      ["empty.xlsx", "unsupported_type", "empty"],
+      ["photo.jpg", "unsupported_type", "picture"],
+      ["broken.xlsx", "unreadable_file", "not_a_workbook"],
+    ]);
+    expect(res.tables).toHaveLength(1);
+  });
+
   it("says which size limit a file went over", async () => {
     const a = { name: "a.txt", bytes: text("x".repeat(100)) };
     const b = { name: "b.txt", bytes: text("y".repeat(100)) };

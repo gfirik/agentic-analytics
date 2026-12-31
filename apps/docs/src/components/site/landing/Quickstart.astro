@@ -1,26 +1,31 @@
 ---
-// §4 Quickstart (DESIGN.md §5): a band. The head, then the three steps (install, model, analyze), then the
-// standalone binaries with the Docker line beside the four doors (CLI, HTTP API, MCP, Telegram).
+// §4 Quickstart (DESIGN.md §5): a band. The head, then the three steps an owner takes (download, open, add files), then
+// the developer's install with the Docker line beside the four doors (CLI, HTTP API, MCP, Telegram).
 import { GITHUB_URL, RELEASES_URL, withBase } from "../site.ts";
 import SectionHead from "./SectionHead.astro";
 
-const binaries = ["aa-linux-x64", "aa-linux-arm64", "aa-macos-arm64", "aa-windows-x64.exe", "SHA256SUMS"];
+const downloads = [
+  { name: "Windows", file: "aa-windows-x64.exe" },
+  { name: "Mac (Apple chip)", file: "aa-macos-arm64" },
+  { name: "Linux", file: "aa-linux-x64" },
+  { name: "Linux (ARM)", file: "aa-linux-arm64" },
+];
 const doors = [
   {
     name: "CLI",
-    does: "Analyze files, ask follow-ups, open the working behind any number.",
+    does: "Type commands: analyze files, ask follow-up questions, see how a number was worked out.",
     cmd: "aa analyze ./exports --open",
     href: "use-it/cli/",
   },
   {
     name: "HTTP API",
-    does: "Upload files, stream progress over SSE, fetch the report as JSON or HTML.",
+    does: "For your own software: send files, follow the progress, fetch the report.",
     cmd: "aa serve",
     href: "use-it/http-api/",
   },
   {
     name: "MCP",
-    does: "Claude Desktop, Cursor or any MCP client analyzes files and quotes verified numbers.",
+    does: "For AI apps such as Claude Desktop or Cursor: they analyze files and quote checked numbers.",
     cmd: "aa mcp",
     href: "use-it/mcp/",
   },
@@ -35,49 +40,40 @@ const doors = [
 
 <section id="quickstart" class="aa-sheet" data-reveal aria-labelledby="aa-quick-title">
   <div class="aa-cell aa-band aa-quick-row">
-    <SectionHead n={4} label="Quickstart" id="aa-quick-title" title="Run it on the example, then on your files.">
-      Install, pick a free model, analyze the example, then see <a href={withBase("start/which-files/")}>which files work</a>.
+    <SectionHead n={4} label="Quickstart" id="aa-quick-title" title="Download it, open it, add your files.">
+      No account and no AI model needed; see <a href={withBase("start/which-files/")}>which files work</a>.
     </SectionHead>
     <ol class="aa-steps">
       <li class="aa-step">
-        <p class="aa-label">Step 1 · Install</p>
-        <div class="aa-code" data-copy-host>
-          <pre tabindex="0" aria-label="Install"><code>git clone {GITHUB_URL}
-cd agentic-analytics
-bun install
-bun run aa doctor</code></pre>
-        </div>
-        <p class="aa-small">Node 22 and Bun. <code>doctor</code> says what this machine has.</p>
+        <p class="aa-label">Step 1 · Download</p>
+        <ul class="aa-binaries">
+          {downloads.map((d) => <li><a href={`${RELEASES_URL}/latest/download/${d.file}`}>{d.name}</a></li>)}
+        </ul>
+        <p class="aa-small">One file, nothing else to install. <a href={RELEASES_URL}>All releases and checksums</a></p>
       </li>
       <li class="aa-step">
-        <p class="aa-label">Step 2 · Model</p>
-        <div class="aa-code" data-copy-host>
-          <pre tabindex="0" aria-label="Choose a model"><code><span class="c"># Ollama, or a free endpoint in .env</span>
-cp .env.example .env</code></pre>
-        </div>
+        <p class="aa-label">Step 2 · Open it</p>
         <p class="aa-small">
-          Free and local only: Ollama or a free OpenAI-compatible endpoint. <a href={withBase("models/running-free/")}>Running free</a>
+          It opens a page in your browser and runs on your computer only. The file isn't signed yet, so Windows or Mac may ask if you trust it, and
+          Mac and Linux need one command first: <a href={withBase("start/quickstart/")}>how to open it</a>.
         </p>
       </li>
       <li class="aa-step">
-        <p class="aa-label">Step 3 · Analyze</p>
-        <div class="aa-code" data-copy-host>
-          <pre tabindex="0" aria-label="Analyze the example"><code>bun run aa analyze examples/coffee-roaster --open
-<span class="c"># no model yet? replay it offline</span>
-AA_DEMO_MODEL=scripted bun run aa analyze examples/coffee-roaster --yes --embedder hash</code></pre>
-        </div>
-        <p class="aa-small">The report opens with every number linked to its working.</p>
+        <p class="aa-label">Step 3 · Add your files</p>
+        <p class="aa-small">
+          Drop in your sales files, or press <strong>Try a sample</strong>. Check three things, and the report opens. For reasons and ideas, connect an AI
+          model later: <a href={withBase("models/running-free/")}>free ones work</a>.
+        </p>
       </li>
     </ol>
     <div class="aa-quick-bins">
-      <p class="aa-label">Standalone binaries · Docker</p>
-      <p class="aa-small">
-        No Node or Bun needed: attached to each tagged release, from v0.1.0 on, with a checksum file. <a href={RELEASES_URL}
-          >Releases</a
-        >
-      </p>
-      <ul class="aa-binaries">{binaries.map((b) => <li><code data-copy>{b}</code></li>)}</ul>
-      <p class="aa-small"><code data-copy>docker compose up</code> · API, viewer and MCP on <code data-copy>http://127.0.0.1:8080</code></p>
+      <p class="aa-label">For developers</p>
+      <div class="aa-code" data-copy-host>
+        <pre tabindex="0" aria-label="Install from source"><code>git clone {GITHUB_URL}
+cd agentic-analytics && bun install
+bun aa analyze examples/coffee-roaster --numbers-only --open</code></pre>
+      </div>
+      <p class="aa-small">Node 22 and Bun. <code data-copy>docker compose up</code> · the same page on <code data-copy>http://127.0.0.1:8080</code></p>
     </div>
     <div class="aa-quick-doors">
       <p class="aa-label">Four doors, one engine</p>
@@ -100,12 +96,14 @@ AA_DEMO_MODEL=scripted bun run aa analyze examples/coffee-roaster --yes --embedd
 
 <style>
   /* §4: a full-width band (site v5). The head across the top, the three steps side by side under it (from 56rem), then
-     the binaries and the four doors side by side (from 1100px). Stacked: head, steps, binaries, doors. */
+     the developer's install and the four doors side by side (from 80rem). Stacked: head, steps, install, doors. */
   .aa-quick-row {
+    row-gap: var(--aa-space-4);
     grid-template-areas: "head" "steps" "bins" "doors";
   }
   .aa-quick-row > :global(.aa-cell-head) {
     grid-area: head;
+    margin-bottom: var(--aa-space-6);
   }
   .aa-steps {
     grid-area: steps;
@@ -114,51 +112,40 @@ AA_DEMO_MODEL=scripted bun run aa analyze examples/coffee-roaster --yes --embedd
     padding: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    border-top: 1px solid var(--aa-rule);
+    gap: var(--aa-space-4);
   }
   .aa-step {
     display: grid;
     align-content: start;
     gap: var(--aa-space-3);
-    padding: var(--aa-space-6) 0;
+    padding: var(--aa-space-5);
+    border-radius: var(--aa-radius-panel);
+    background: var(--aa-raised);
   }
-  .aa-step + .aa-step {
-    border-top: 1px solid var(--aa-rule);
-  }
-  /* From 56rem a step is a row: its label and note on the left, its commands on the right at the band's width, so a
-     long command fits on one line instead of the three steps sharing one row. */
+  /* From 56rem the three steps stand side by side. */
   @media (min-width: 56rem) {
+    .aa-steps {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
     .aa-step {
-      grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
-      column-gap: var(--aa-space-6);
-      align-items: start;
-      grid-template-rows: auto 1fr; /* the note sits under its label, not centred against the command */
-    }
-    .aa-step > .aa-label {
-      grid-column: 1;
-      grid-row: 1;
-    }
-    .aa-step > .aa-small {
-      grid-column: 1;
-      grid-row: 2;
-    }
-    .aa-step > .aa-code {
-      grid-column: 2;
-      grid-row: 1 / span 2;
+      padding: var(--aa-space-6);
     }
   }
-  /* From 80rem the binaries (a short list) and the doors (commands that need the room) share the row under the steps,
-     about 1:3; below that the doors take the full width under the binaries. */
+  .aa-doors li:last-child,
+  .aa-binaries li:last-child {
+    border-bottom: 0;
+  }
+  /* From 80rem the developer's install and the doors share the row under the steps; below that they stack. */
   @media (min-width: 80rem) {
     /* Two classes: these override the page's band grid (index.astro, a global rule later in the CSS). */
     .aa-band.aa-quick-row {
-      grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
+      grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
       grid-template-areas: "head head" "steps steps" "bins doors";
-      column-gap: var(--aa-space-8);
+      column-gap: var(--aa-space-4);
     }
   }
   /* Commands are one line each; the block scrolls where the column is narrower than the command (site.css). */
-  .aa-steps .aa-code pre {
+  .aa-quick-bins .aa-code pre {
     font-size: var(--aa-text-code);
   }
   .aa-quick-bins {
@@ -173,13 +160,16 @@ AA_DEMO_MODEL=scripted bun run aa analyze examples/coffee-roaster --yes --embedd
     align-content: start;
     gap: var(--aa-space-3);
     min-width: 0;
+    padding: var(--aa-space-5);
+    border-radius: var(--aa-radius-panel);
+    background: var(--aa-raised);
   }
   .aa-binaries {
     list-style: none;
     margin: 0;
     padding: 0;
     font-size: var(--aa-text-small);
-    border-top: 1px solid var(--aa-rule-strong);
+    border-top: 1px solid var(--aa-rule);
   }
   .aa-binaries li {
     padding: var(--aa-space-1) 0;
@@ -189,7 +179,7 @@ AA_DEMO_MODEL=scripted bun run aa analyze examples/coffee-roaster --yes --embedd
     list-style: none;
     margin: 0;
     padding: 0;
-    border-top: 1px solid var(--aa-rule-strong);
+    border-top: 1px solid var(--aa-rule);
   }
   .aa-doors li {
     display: grid;

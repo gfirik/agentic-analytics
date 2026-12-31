@@ -8,8 +8,8 @@ import type { StoredDecomposition, StoredInsight } from "@agentic-analytics/anal
 import type { Assumption, AssumptionCaveat, Claim, Fact, Finding, MetricDef } from "@agentic-analytics/schema";
 import { decompositionClaims, observedClaim, periodOf } from "./claims.ts";
 
-export const NOMINAL_TEXT = "Amounts are nominal, as in the files; they are not adjusted for inflation.";
-export const DECEMBER_TEXT = "December is often a seasonal peak; compare it with December of last year.";
+export const NOMINAL_TEXT = "Amounts are as written in the files; they are not adjusted for inflation.";
+export const DECEMBER_TEXT = "December often differs from other months because of the season; compare it with December of last year.";
 
 /** The two periods a claim compares: its first two facts are the baseline and the new value (claims.ts). */
 function comparedPeriods(c: Claim, facts: ReadonlyMap<string, Fact>): { from: string; to: string } | undefined {

@@ -24,11 +24,12 @@ describe("units sold with no money column", () => {
       ...MONTHS.flatMap((m, i) => [`3,${m},${y},${50 + i},40`, `17,${m},${y},${90 - i},41`]),
     ].join("\n");
 
-  it("are measured as units by the day they were sold, from the latest file, and the others are named", async () => {
+  it("are measured as units by the day they were sold, over a file for each year", async () => {
     const summary = await read({ "milk 2024.csv": year(2024), "milk 2025.csv": year(2025) });
+    expect(summary.tables).toMatchObject([{ name: "t_u1", members: ["T1", "T2"], detail_rows: 24 }]);
     const pack = salesKpiPack(summary);
-    expect(pack.defs).toMatchObject([{ id: "units", unit: "count", expression: "daily_unit_sales", time_column: "date" }]);
-    expect(measuredAlone(summary, pack.defs)).toBe("milk 2025.csv");
+    expect(pack.defs).toMatchObject([{ id: "units", unit: "count", expression: "daily_unit_sales", time_column: "date", table: "t_u1" }]);
+    expect(measuredAlone(summary, pack.defs)).toBeUndefined();
   });
 
   it("one file has nothing to say about others", async () => {

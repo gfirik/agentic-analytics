@@ -17,12 +17,12 @@ export interface Palette {
 }
 
 export const LIGHT: Palette = {
-  bg: "#fbfaf7",
-  ink: "#1d1d1b",
-  muted: "#6b6a66",
-  line: "#d9d5cc",
+  bg: "#f0f5ee",
+  ink: "#09352e",
+  muted: "#486860",
+  line: "#cfddd0",
   card: "#ffffff",
-  accent: "#2d6a4f",
+  accent: "#0b5c43",
   table: "#1d4e89",
   doc: "#8a4f0f",
   web: "#6c3fa0",
@@ -30,11 +30,11 @@ export const LIGHT: Palette = {
 };
 
 export const DARK: Palette = {
-  bg: "#161614",
-  ink: "#ecebe6",
-  muted: "#a3a29c",
-  line: "#3a3934",
-  card: "#201f1c",
+  bg: "#0a201b",
+  ink: "#e8f2ea",
+  muted: "#9db8ad",
+  line: "#24443b",
+  card: "#102b25",
   accent: "#74c69d",
   table: "#7cb4f0",
   doc: "#f0b46c",

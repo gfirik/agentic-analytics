@@ -3,12 +3,15 @@
 import type { ConfirmView, JobEvent } from "@agentic-analytics/schema";
 
 export interface Api {
+  about(): Promise<About>;
   createJob(files: readonly File[], options: Record<string, unknown>): Promise<string>;
   follow(jobId: string, onEvent: (e: JobEvent) => void, signal?: AbortSignal): Promise<void>;
   /** The confirm screen: metrics, column roles with evidence, table kinds and the business model (interfaces §5). */
   metrics(jobId: string): Promise<ConfirmView>;
   /** Confirms (a body with metrics) or revises (a body with roles only) and resumes or keeps waiting. */
   confirm(jobId: string, yaml: string): Promise<void>;
+  /** Asks a finished job's questions again; a new report takes the old one's place. */
+  reopen(jobId: string): Promise<void>;
   reportHtml(jobId: string): Promise<string>;
   jobs(): Promise<JobSummary[]>;
   status(jobId: string): Promise<JobSummary>;
@@ -18,6 +21,14 @@ export interface Api {
   ask(jobId: string, question: string): Promise<AskAnswer>;
 }
 
+/** What the page may say about where data goes (interfaces §1 `GET /v1/about`). */
+export interface About {
+  /** Whether an AI model is connected. Without one the report has the numbers and charts, and no written reasons or advice. */
+  readonly ai: boolean;
+  /** The hosted model providers that receive parts of the data; empty when everything stays on the machine. */
+  readonly sends_to: readonly string[];
+}
+
 export interface JobSummary {
   readonly job_id: string;
   readonly status: string;
@@ -25,6 +36,8 @@ export interface JobSummary {
   readonly updated_at: string;
   readonly files?: readonly string[];
   readonly headline?: string;
+  /** Made without an AI model: the report takes no questions. */
+  readonly numbers_only?: boolean;
   readonly error?: { readonly code: string; readonly message: string };
 }
 
@@ -49,7 +62,7 @@ export class ApiError extends Error {
 
 /** What the page shows for a failed call: a 401 asks for the token; anything else says what failed. */
 export function errorText(err: unknown): string {
-  if (err instanceof ApiError && err.status === 401) return "This API needs a token. Paste it below.";
+  if (err instanceof ApiError && err.status === 401) return "This page needs an access token. Paste it below.";
   return err instanceof Error ? err.message : String(err);
 }
 
@@ -105,8 +118,14 @@ export function createApi(base = "", token?: string, f: typeof fetch = (u, i) =>
         headers: { "content-type": "application/yaml" },
       });
     },
+    async reopen(jobId) {
+      await call(`/v1/jobs/${encodeURIComponent(jobId)}/reopen`, { method: "POST" });
+    },
     async reportHtml(jobId) {
       return (await call(`/v1/jobs/${encodeURIComponent(jobId)}/report?format=html`)).text();
+    },
+    async about() {
+      return (await call("/v1/about")).json();
     },
     async jobs() {
       return (await call("/v1/jobs")).json();

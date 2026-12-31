@@ -46,6 +46,34 @@ describe("a date written across columns", () => {
   });
 });
 
+describe("a date inside the name of a 1C document", () => {
+  const doc = (n: number, when: string) => `Реализация товаров и услуг 0000${n} от ${when}`;
+  it("is the row's date, beside the document it came from", () => {
+    const n = normalizeTable(
+      table(["Документ", "Контрагент", "Сумма"], [doc(1, "05.01.2025 12:00:00"), "Лотос", 10], [doc(2, "17.02.2025 9:30:00"), "Лотос", 20]),
+    );
+    expect(n.table.rows.map((r) => r.period)).toEqual(["2025-01", "2025-02"]);
+    expect(n.table.rows.map((r) => r.values.at(-1))).toEqual(["2025-01-05", "2025-02-17"]);
+    expect(n.table.columns.at(-1)).toMatchObject({ type: "date", label: "Date (Документ)", made_from: ["dokument"] });
+    expect(n.table.rows[0]?.values[0]).toBe(doc(1, "05.01.2025 12:00:00"));
+  });
+  it("is not made beside a real date, from a contract, or when some rows have none", () => {
+    const made = (t: TableRegion) => normalizeTable(t).table.columns.some((c) => c.made_from);
+    expect(made(table(["Дата", "Документ"], ["05.01.2025", doc(1, "05.01.2025")], ["06.01.2025", doc(2, "06.01.2025")]))).toBe(false);
+    expect(made(table(["Договор", "Сумма"], ["№ 5 от 01.02.2024", 10], ["№ 6 от 03.02.2024", 20]))).toBe(false);
+    expect(made(table(["Документ", "Сумма"], ["Договор № 5 от 01.02.2024", 10], ["Договор № 6 от 03.02.2024", 20]))).toBe(false);
+    expect(made(table(["Документ", "Сумма"], [doc(1, "05.01.2025"), 10], ["Ввод остатков", 20]))).toBe(false);
+    expect(made(table(["Документ", "Сумма"], [doc(1, "35.01.2025"), 10], [doc(2, "06.01.2025"), 20]))).toBe(false);
+  });
+});
+
+describe("Uzbek headings", () => {
+  it("miqdor is the quantity, in both alphabets", () => {
+    expect(roleOf("Miqdor", "integer")).toBe("quantity");
+    expect(roleOf("Миқдор", "integer")).toBe("quantity");
+  });
+});
+
 describe("a day column that is no day of the month", () => {
   const made = (t: TableRegion) => normalizeTable(t).table.columns.find((c) => c.made_from)?.made_from;
   it("a weekday, a tag or a diameter is not the day", () => {

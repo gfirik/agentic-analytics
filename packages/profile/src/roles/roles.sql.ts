@@ -2,7 +2,7 @@
 // checked identifiers and parameters only. Rows with a null in any term count neither way. The per-row tolerance is
 // max(half a minor unit, 0.5% of |the amount the identity predicts|); the 1e-9 slack only absorbs binary rounding at
 // an exact boundary (3 × 0.33 vs 1.00 stays a miss; 0.01 off a 100.00 line stays a hit).
-import { fragment, ident, idents, type Sql, sql } from "@agentic-analytics/store";
+import { fragment, ident, idents, joinRows, type Sql, sql } from "@agentic-analytics/store";
 
 const detail = sql`NOT _is_total`;
 const SLACK = 1e-9;
@@ -16,6 +16,16 @@ export const lineIdentity = (table: string, q: string, p: string, a: string, hal
   return sql`SELECT count(*) AS total,
       count(*) FILTER (WHERE abs(${ident(q)} * ${ident(p)}${fragment(minus)} - ${ident(a)}) <= greatest(${half}, 0.005 * abs(${ident(a)})) + ${SLACK}) AS matched
       FROM ${ident(table)} WHERE ${fragment(detail)} AND ${fragment(notNull)}`;
+};
+
+/** `lineIdentity` for many triples in one scan: `t0`, `m0` are the total and the matched rows of the first, and so on. */
+export const lineIdentities = (table: string, triples: readonly { q: string; p: string; a: string; half: number }[]): Sql => {
+  const counts = triples.map(({ q, p, a, half }, i) => {
+    const filled = sql`${ident(q)} IS NOT NULL AND ${ident(p)} IS NOT NULL AND ${ident(a)} IS NOT NULL`;
+    return sql`count(*) FILTER (WHERE ${fragment(filled)}) AS ${ident(`t${i}`)},
+      count(*) FILTER (WHERE ${fragment(filled)} AND abs(${ident(q)} * ${ident(p)} - ${ident(a)}) <= greatest(${half}, 0.005 * abs(${ident(a)})) + ${SLACK}) AS ${ident(`m${i}`)}`;
+  });
+  return sql`${fragment(joinRows(sql`SELECT`, counts))} FROM ${ident(table)} WHERE ${fragment(detail)}`;
 };
 
 /** Rows where a − q × c is within tolerance of the margin column m. */
@@ -35,3 +45,13 @@ export const dateOrder = (table: string, issue: string, due: string): Sql =>
 export const uniqueKey = (table: string, date: string, dimensions: readonly string[]): Sql =>
   sql`SELECT count(*) AS total, count(DISTINCT (${idents([date, ...dimensions])})) AS keys
       FROM ${ident(table)} WHERE ${fragment(detail)} AND ${ident(date)} IS NOT NULL`;
+
+/** The most different values of a number column inside one value of a text column: 1 when the text decides the number. */
+export const valuesWithin = (table: string, number: string, text: string): Sql =>
+  sql`SELECT max(n) AS most FROM (SELECT count(DISTINCT ${ident(number)}) AS n FROM ${ident(table)}
+      WHERE ${fragment(detail)} AND ${ident(text)} IS NOT NULL GROUP BY ${ident(text)}) AS per`;
+
+/** Rows of more than one unit whose cost is no more than the amount as it stands, and more than it times the quantity. */
+export const lineCost = (table: string, q: string, c: string, a: string): Sql =>
+  sql`SELECT count(*) AS total, count(*) FILTER (WHERE ${ident(c)} <= ${ident(a)} AND ${ident(q)} * ${ident(c)} > ${ident(a)}) AS matched
+      FROM ${ident(table)} WHERE ${fragment(detail)} AND ${ident(q)} > 1 AND ${ident(c)} > 0 AND ${ident(a)} > 0`;

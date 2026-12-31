@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   anomalies,
   benchmarkGap,
+  goneQuiet,
   type Insight,
   mixShift,
   newLost,
@@ -84,7 +85,7 @@ describe("period_change.v1 baselines all get a noise band", () => {
     Array.from({ length: n }, (_, k) => `${start + Math.floor((k + 4) / 12)}-${String(((k + 4) % 12) + 1).padStart(2, "0")}`);
   const mk = (values: number[]): Series => {
     const ps = months(values.length);
-    return { id: "m", metric: "m", unit: "count", points: values.map((value, k) => ({ period: ps[k] as string, value })) };
+    return { id: "m", metric: "m", unit: "currency", points: values.map((value, k) => ({ period: ps[k] as string, value })) };
   };
 
   it("14 months: year-over-year baseline, band from period-over-period changes", () => {
@@ -179,6 +180,25 @@ describe("trend_break.v1 — coffee-roaster golden numbers", () => {
     expect(i.material).toBe(true);
   });
 
+  it("does not report a count that moved by no more than chance", () => {
+    // √12 = 3.46: 12 customers to 10 is chance, 12 to 8 (−4) is not.
+    const steady = [12, 12, 12, 12, 12, 12, 12, 12, 12];
+    const found = (last: number, unit: Series["unit"]) => {
+      const i = periodChange(series("customers", [...steady, last], unit), "month");
+      return i?.material;
+    };
+    expect(found(10, "count")).toBe(false);
+    expect(found(8, "count")).toBe(true);
+    expect(found(10, "currency")).toBe(true);
+    expect(anomalies(series("customers", [...steady, 10], "count"))).toEqual([]);
+  });
+
+  it("does not call a level that keeps coming back a lasting change", () => {
+    // 12 customers a month, then 11 in most months but 12 again in September and October: 2 of the 6 later months.
+    const i = trendBreak(series("returning", [12, 12, 12, 12, 12, 11, 11, 12, 12, 11, 11], "count"));
+    expect("skipped" in i ? undefined : i.material).toBe(false);
+  });
+
   it("needs three points on each side", () => {
     expect(trendBreak(series("x", [1, 2, 3, 4, 5]))).toEqual({ skipped: "Trend-break test needs 3+ periods on each side; x has 5." });
   });
@@ -265,5 +285,52 @@ describe("ratio_shift.v1 and benchmark_gap.v1", () => {
     );
     expect(calc(i as Insight, "gap")).toBe(4); // 12 − 8
     expect(i?.details.external).toBe(true);
+  });
+});
+
+describe("gone_quiet.v1: a customer who used to buy and has stopped", () => {
+  const TOTAL = series("revenue", Array(12).fill(10_000));
+  const customer = (values: number[]) => series("revenue|customer=X", values, "currency", { dimension: "customer", value: "X" });
+
+  it("names the last purchase, what it was worth and that nothing came since", () => {
+    const i = goneQuiet(TOTAL, customer([900, 800, 1000, 900, 700, 900, 800, 900, 950, 1883, 0, 0]));
+    expect(i).toMatchObject({
+      period: "p10",
+      direction: "down",
+      material: true,
+      confidence: "high",
+      details: { last: "p9", quiet_periods: 2 },
+    });
+    expect(calc(i as Insight, "change")).toBe(-1883);
+    expect(calc(i as Insight, "quiet_total")).toBe(0);
+    expect(i?.calcs.find((c) => c.name === "quiet_total")?.inputs).toHaveLength(2);
+  });
+
+  it("does not call a slow buyer lost: quiet must last more than twice its longest gap", () => {
+    expect(goneQuiet(TOTAL, customer([900, 0, 0, 900, 0, 0, 900, 0, 0, 0, 0]))).toBeUndefined();
+    expect(goneQuiet(TOTAL, customer([900, 0, 0, 900, 0, 0, 900, 0, 0, 0, 0, 0]))).toMatchObject({ confidence: "medium" });
+  });
+
+  it("says nothing after one empty period, two purchases, or for a customer who still buys", () => {
+    expect(goneQuiet(TOTAL, customer([900, 900, 900, 900, 0]))).toBeUndefined();
+    expect(goneQuiet(TOTAL, customer([900, 900, 0, 0, 0]))).toBeUndefined();
+    expect(goneQuiet(TOTAL, customer([900, 900, 900, 0, 0, 900]))).toBeUndefined();
+  });
+
+  it("is not material for a customer worth less than 1% of the usual total, and never speaks for the rest bucket", () => {
+    expect(goneQuiet(TOTAL, customer([90, 90, 90, 90, 0, 0]))).toMatchObject({ material: false });
+    const rest = series("revenue|customer=(other)", [900, 900, 900, 0, 0], "currency", { dimension: "customer", value: "(other)" });
+    expect(goneQuiet(TOTAL, rest)).toBeUndefined();
+  });
+});
+
+describe("rows without a customer", () => {
+  it("are not a customer who came, went or stopped", () => {
+    const blank = {
+      ...series("revenue|customer=(none)", [0, 0, 0, 500], "currency"),
+      member: { dimension: "customer", value: null },
+    } as Series;
+    const at = blank.points.map((p) => p.period);
+    expect(newLost("revenue", REVENUE, [blank], at[2] ?? "", at[3] ?? "", "customer")).toBeUndefined();
   });
 });

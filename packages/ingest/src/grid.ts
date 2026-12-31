@@ -23,8 +23,8 @@ export function readWorkbookGrids(bytes: Uint8Array): { grids: Grid[]; issues: S
       cellFormula: true,
       cellNF: true,
       cellDates: false,
-      cellStyles: false,
-      sheetStubs: false,
+      // Row grouping (outline levels) is only read with the styles. The cost: formatted empty cells become objects too.
+      cellStyles: true,
       dense: true,
     });
   } catch (err) {
@@ -76,7 +76,16 @@ export function readWorkbookGrids(bytes: Uint8Array): { grids: Grid[]; issues: S
       }
       cells.push(row);
     }
-    grids.push({ sheet: name, hidden, r0: range.s.r, c0: range.s.c, cells, merges: ws["!merges"] ?? [] });
+    const levels = new Map((ws["!rows"] ?? []).flatMap((x, r) => (x?.level ? [[r, x.level] as const] : [])));
+    grids.push({
+      sheet: name,
+      hidden,
+      r0: range.s.r,
+      c0: range.s.c,
+      cells,
+      merges: ws["!merges"] ?? [],
+      ...(levels.size ? { levels } : {}),
+    });
   });
   return { grids, issues };
 }

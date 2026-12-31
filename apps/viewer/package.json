@@ -18,6 +18,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@fontsource-variable/onest": "6.0.2",
     "@agentic-analytics/core": "workspace:*",
     "@agentic-analytics/eval-datasets": "workspace:*",
     "@agentic-analytics/retrieval": "workspace:*",

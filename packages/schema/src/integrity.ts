@@ -244,6 +244,24 @@ export function checkReportIntegrity(report: Report): IntegrityIssue[] {
     if (r.materiality_inputs) fact(`${p}.materiality_inputs.mean`, r.materiality_inputs.mean);
     for (const [j, x] of (r.series ?? []).entries()) fact(`${p}.series[${j}]`, x.fact);
   }
+  const overview = report.overview;
+  if (overview) {
+    metric("overview.metric_id", overview.metric_id);
+    if (overview.total) fact("overview.total", overview.total);
+    // The name beside a number is the one its fact was measured for: every label here holds `[<name>]` or `=<name>]`.
+    const about = (path: string, name: string, ...refs: readonly (string | undefined)[]) => {
+      for (const ref of refs) {
+        if (ref === undefined) continue;
+        fact(path, ref);
+        const label = report.facts.find((f) => f.id === ref)?.label ?? "";
+        if (!label.includes(`=${name}]_`) && !label.includes(`[${name}]_`)) add(path, `${ref} is not about ${name}`);
+      }
+    };
+    for (const [i, f] of (overview.files ?? []).entries()) fact(`overview.files[${i}]`, f.total);
+    for (const [i, d] of overview.by.entries())
+      for (const [j, m] of d.members.entries()) about(`overview.by[${i}].members[${j}]`, m.name, m.before, m.after, m.change);
+    for (const [i, c] of overview.call.entries()) about(`overview.call[${i}]`, c.name, c.now, c.usual);
+  }
   for (const [i, c] of (report.concentration ?? []).entries()) {
     const p = `concentration[${i}]`;
     metric(`${p}.metric_id`, c.metric_id);
@@ -253,9 +271,16 @@ export function checkReportIntegrity(report: Report): IntegrityIssue[] {
         w.nonpositive_count,
         w.nonpositive_value,
         w.unkeyed_value,
+        ...(w.largest ?? []).flatMap((m) => [m.value, m.share]),
         ...w.classes.flatMap((k) => [k.count, k.value, k.share]),
       ];
       for (const ref of ids) if (ref) fact(`${p}.pareto[${j}]`, ref);
+      // The name beside a number is the one its fact was worked out for (V2 checks that one against the rows).
+      for (const m of w.largest ?? [])
+        for (const ref of [m.value, m.share]) {
+          const stat = report.facts.find((f) => f.id === ref)?.computation.params?.stat as { member?: unknown } | undefined;
+          if (stat?.member !== m.name) add(`${p}.pareto[${j}].largest`, `${ref} is not about ${m.name}`);
+        }
     }
     for (const [j, s] of c.shares.entries())
       for (const ref of [s.top1, s.top3, s.top5, s.top10, s.hhi]) if (ref) fact(`${p}.shares[${j}]`, ref);

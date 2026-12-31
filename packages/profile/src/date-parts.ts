@@ -1,6 +1,7 @@
 // A date written across columns: "Day | Month | Year", or a month's name beside a year (docs/specs/semantics.md §2.1
 // "Period parts"). Whole-number year and month columns alone stay as they are: roles/period.ts reads those as a period.
 import { anyMonthNumber, type Cell } from "@agentic-analytics/ingest";
+import { parseDate } from "./dates.ts";
 import { headerTokens } from "./roles/header.ts";
 
 /** Year, month and day per language: a "Tag" is a day beside "Jahr" and "Monat", and a label beside "Year". */
@@ -91,6 +92,54 @@ export function dateParts(labels: readonly string[], columns: readonly (readonly
     return { from: [year, month, ...(byDay && day !== undefined ? [day] : [])], dateOf: (cells) => dateOf(cells, byDay) };
   }
   return undefined;
+}
+
+/** How 1C names a document: "Реализация товаров и услуг 00001234 от 05.01.2025 12:00:00". */
+const DOCUMENT_DATE = /\sот\s+(\d{1,2}\.\d{1,2}\.\d{4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/iu;
+/** A contract is signed once and sold under for years: its date is not the sale's. */
+const CONTRACT = /договор|контракт|shartnoma/iu;
+
+/** The date in a document's name, when every row of a column has one; for a table with no date column. */
+export function documentDate(labels: readonly string[], columns: readonly (readonly (Cell | undefined)[])[]): DateParts | undefined {
+  const read = (c: Cell | undefined) => {
+    const text = String(c?.v ?? "").trim();
+    const day = CONTRACT.test(text) ? undefined : DOCUMENT_DATE.exec(text)?.[1];
+    return day === undefined ? undefined : parseDate(day)?.iso;
+  };
+  const at = labels.findIndex((l, i) => {
+    const cells = (columns[i] ?? []).filter(filled);
+    return !CONTRACT.test(l) && cells.length > 0 && cells.every((c) => read(c) !== undefined);
+  });
+  return at < 0 ? undefined : { from: [at], dateOf: (cells) => read(cells[at]) };
+}
+
+const FULL_DATES = /(?<!\d)\d{1,2}\.\d{1,2}\.\d{4}(?!\d)|(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)/g;
+/** A longer line is no title, and the patterns below take the square of its length. */
+const MAX_TITLE = 500;
+const NAMED_MONTH = /(\p{L}+)[ \u00a0]+(20\d{2})(?!\d)/gu;
+/** "Январь - Март 2026", "January to March 2026": the first month has no year of its own. */
+const FROM_MONTH = /(\p{L}+)[ \u00a0]*(?:[-–—,]|(?:to|and|по|и|dan)(?!\p{L}))[ \u00a0]*(?=\p{L}+[ \u00a0]+20\d{2})/giu;
+
+/**
+ * The one month a report without dates says it covers, in its title or its sheet's name: "Период: 01.01.2026 - 31.01.2026",
+ * "за Январь 2026 г.". Undefined when it names more than one month: whose sales fell when can't be told then. A single
+ * full date may be the day the file was printed, so only a from and a to count.
+ */
+export function titleMonth(titles: readonly string[]): string | undefined {
+  const months = new Set<string>();
+  for (const title of titles) {
+    const t = title.slice(0, MAX_TITLE);
+    const days = (t.match(FULL_DATES) ?? []).map((d) => parseDate(d)?.iso);
+    if (days.length === 2) for (const d of days) months.add(d?.slice(0, 7) ?? "");
+    // A range of months is no month.
+    if ([...t.matchAll(FROM_MONTH)].some(([, word = ""]) => anyMonthNumber(word) !== undefined)) return undefined;
+    for (const [, word = "", year] of t.matchAll(NAMED_MONTH)) {
+      const m = anyMonthNumber(word);
+      if (m !== undefined) months.add(`${year}-${String(m).padStart(2, "0")}`);
+    }
+  }
+  const [only] = months;
+  return months.size === 1 && only ? `${only}-01` : undefined;
 }
 
 /** Whether a column headed as a month holds months' names: the time itself, never a group a change can come from. */

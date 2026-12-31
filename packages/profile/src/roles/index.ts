@@ -26,7 +26,18 @@ export { salesInUnits } from "./money.ts";
 export type { PeriodParts } from "./period.ts";
 export { reportSemantics, type SemanticsDraft, type SemanticsFact, type SemanticsRole, type SemanticsSummary } from "./report.ts";
 export { modelTables, type RevisableTable, type Revision, type RoleChange, type RoleEdit, reviseSemantics } from "./revise.ts";
-export { columnCandidates, type Evidence, PROPOSE_AT, type RoleCandidate, type RoleColumn, WEIGHTS } from "./score.ts";
+export {
+  columnCandidates,
+  type Evidence,
+  isAmountType,
+  isNumeric,
+  isWordType,
+  PROPOSE_AT,
+  type RoleCandidate,
+  type RoleColumn,
+  WEIGHTS,
+} from "./score.ts";
 export { loadRoles, loadTableKinds, type StoredRole, saveRoles, saveTableKind } from "./store.ts";
+export { applySuggestions } from "./suggest.ts";
 export { maskSample, type RoleTieBreak, TIE_MARGIN, type TieBreakQuestion } from "./tiebreak.ts";
 export { isRole, parseRole, ROLES, type Role } from "./vocabulary.ts";

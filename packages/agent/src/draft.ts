@@ -5,6 +5,7 @@
 
 import { nextFactNumber, persistFacts } from "@agentic-analytics/analysis";
 import { describeMetric } from "@agentic-analytics/metrics";
+import { type FileGroup, type ProfileSummary, periodOf } from "@agentic-analytics/profile";
 import {
   type Assumption,
   type Claim,
@@ -13,6 +14,7 @@ import {
   type Finding,
   type MetricDef,
   type OpenQuestion,
+  PARTIAL_PERIOD_NOTE,
   placeholders,
   type QualityIssue,
   REPORT_SCHEMA_ID,
@@ -21,8 +23,9 @@ import {
   type Report,
   type ReportMetric,
   type Source,
+  whyNotAdded,
 } from "@agentic-analytics/schema";
-import { sql, type Workspace } from "@agentic-analytics/store";
+import { loadUnions, sql, type Workspace, withUnionsOf } from "@agentic-analytics/store";
 import { caveatAssumptions } from "./caveats.ts";
 import { label, q } from "./claims.ts";
 import type { Downgraded, Dropped } from "./explain.ts";
@@ -59,13 +62,67 @@ export interface DraftInput {
   readonly codeClaims?: ReadonlyMap<string, readonly Claim[]>;
   /** An incomplete last month the analysis left out (it becomes an assumption). */
   readonly partialPeriod?: string;
+  /** Files with sales that no metric reads. */
+  readonly notCounted?: ProfileSummary["tables"];
   /** The measured file, when others with the same columns were not added to it (it becomes an assumption). */
   readonly measuredAlone?: string;
+  /** Files read as one table, and files held back until a person answers (ingestion spec §7a). */
+  readonly fileGroups?: readonly FileGroup[];
+  /** Documents were given but the job ran without a model, so nobody read them (it becomes an assumption). */
+  readonly documentsNotRead?: boolean;
   /** Roles, table kinds and the business model from PROFILE (M15; report-schema §5b). Absent: the report carries none. */
   readonly semantics?: SemanticsInput;
+  readonly readAs?: ReadAs;
   /** The scorecard, concentration and "Analyses not run" sections the analysis built (M15; `reportSections`). */
-  readonly sections?: Pick<Report, "scorecard" | "concentration" | "analyses_not_run">;
+  readonly sections?: Pick<Report, "scorecard" | "overview" | "concentration" | "analyses_not_run">;
 }
+
+type ReadAs = NonNullable<ProfileSummary["read_as"]>;
+
+/** Names listed one by one, each with its spellings; the rest are said to be more. */
+const MERGED_NAMES = 8;
+
+/** What was done so that files that differ a little are read as one: each a sentence the owner can check. */
+function readingNotes(groups: readonly FileGroup[], as: ReadAs | undefined): string[] {
+  const out: string[] = [];
+  for (const g of groups) {
+    const name = (id: string) => {
+      const f = g.files.find((x) => x.table_id === id);
+      const alike = g.files.filter((x) => x.file === f?.file).length > 1;
+      return `${q(withheld(f?.file ?? ""))}${alike && f?.sheet ? `, sheet ${q(withheld(f.sheet))}` : ""}`;
+    };
+    for (const r of g.repeated ?? []) {
+      const [out_, kept] = [name(r.table_id), name(r.in)];
+      const days = r.from === r.to ? `in ${r.from}` : `from ${r.from} to ${r.to}`;
+      if (r.chosen)
+        out.push(`${kept} and ${out_} tell different sales ${days}: ${kept} is used, as you chose, and those of ${out_} are left out.`);
+      else if (g.files.find((f) => f.table_id === r.table_id)?.rows === 0)
+        out.push(`Everything in ${out_} is in ${kept} too, so it was counted once.`);
+      else out.push(`The sales ${days} are the same in ${kept} and in ${out_}, so they were counted once.`);
+    }
+  }
+  for (const r of as?.renamed ?? [])
+    out.push(
+      `The column ${q(withheld(r.from))} in ${q(withheld(r.file))} was read as ${q(withheld(r.to))}, as the other files call it: it holds the same thing.`,
+    );
+  const merged = as?.merged ?? [];
+  for (const m of merged.slice(0, MERGED_NAMES))
+    out.push(`${m.spellings.map((s) => q(withheld(s))).join(", ")} were counted as one ${m.kind}, ${q(withheld(m.name))}.`);
+  if (merged.length > MERGED_NAMES)
+    out.push(
+      "More names written in several ways, with other letter case, spaces, quotation marks or legal form, were counted as one each.",
+    );
+  return out;
+}
+
+const namesList = (names: readonly string[]) =>
+  names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : (names[0] ?? "");
+
+const fileList = (g: FileGroup) => {
+  const files = [...new Set(g.files.map((f) => q(withheld(f.file))))];
+  // The sheets of one workbook go by their own names.
+  return files.length > 1 ? namesList(files) : `${namesList(g.files.map((f) => q(withheld(f.sheet ?? f.file))))} in ${files[0]}`;
+};
 
 async function sha256(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
@@ -134,7 +191,9 @@ const ISSUE_WORDING: Record<string, string> = {
   unit_error: "Some values look like they are in a different unit than the rest of the column",
   negative_quantity: "Some quantities are negative",
   rate_above_100: "Some rates are above one hundred percent",
-  negative_amount: "Some sales amounts are negative and the file has no refund or return marker, so they may be entry errors",
+  negative_amount:
+    "Some sales amounts are negative, and no column says they are returns. They were taken off the total; check that they are not typing mistakes",
+  zero_amount: "Some sales have a quantity but an amount of zero: goods given for nothing, or a price nobody filled in",
   non_monotone_cumulative:
     "A cumulative series falls from one period to the next within a year; this is likely a revision or a negative month, and the figures are used as given",
   future_date: "Some dates are after today's date",
@@ -168,6 +227,16 @@ const TOO_FEW_ROWS = "A file has too few rows to read as a table: it needs at le
 /** Added to a future-date issue on the table's period column: those rows never reach a measured period. */
 const LEFT_OUT = "; those rows were left out of the analysis";
 
+/** Which currency is counted and which are left out, by code; a name the file made up is text from the file and is not repeated. */
+function countedIn(issues: readonly { readonly counted: string | null; readonly left_out: string | null }[]): string {
+  const isCode = (c: string) => /^[A-Z]{3}$/.test(c);
+  const counted = [...new Set(issues.flatMap((x) => x.counted ?? []))];
+  const [main] = counted;
+  if (counted.length !== 1 || !main || !isCode(main)) return "";
+  const left = [...new Set(issues.flatMap((x) => (x.left_out ? Object.keys(JSON.parse(x.left_out)) : [])))];
+  return `. Only those in ${main} are counted; those in ${left.length && left.every(isCode) ? namesList(left.sort()) : "other currencies"} are left out, because nothing is converted`;
+}
+
 /** A grouped quality issue cites at most this many rows. */
 const MAX_CITED_ROWS = 20;
 
@@ -182,18 +251,36 @@ async function qualityIssues(ws: Workspace, quarantined: readonly string[]): Pro
     column_name: string | null;
     prefix: string | null;
     left_out: string | null;
+    counted: string | null;
     cause: string | null;
+    n: string | null;
+    quantity: string | null;
   }>(
-    sql`SELECT i.id, i.kind, i.severity, f.name AS file, i.source_id, i.rows, i.column_name, i.details->>'prefix' AS prefix, i.details->>'left_out' AS left_out, i.details->>'cause' AS cause
+    sql`SELECT i.id, i.kind, i.severity, f.name AS file, i.source_id, i.rows, i.column_name, i.details->>'prefix' AS prefix, i.details->>'left_out' AS left_out, i.details->>'counted' AS counted, i.details->>'cause' AS cause,
+               i.details->>'count' AS n, i.details->>'quantity' AS quantity
         FROM quality_issues i LEFT JOIN files f ON f.id = i.file_id ORDER BY TRY_CAST(substr(i.id, 2) AS INTEGER), i.id`,
   );
   // One report item per kind of issue in one column of one table: a real file can have thousands of negative
   // quantities, and a list of thousands of identical items hides every other issue. The item cites the first rows.
+  // Files read as one table are one table here too: twelve monthly files say it once.
+  const unionOf = new Map([...(await loadUnions(ws))].flatMap(([id, members]) => members.map((m) => [m, id] as const)));
   const groups = new Map<string, (typeof rows)[number][]>();
   for (const r of rows) {
-    const key = JSON.stringify([r.kind, r.file, r.source_id, r.column_name]);
-    groups.set(key, [...(groups.get(key) ?? []), r]);
+    const union = r.column_name && unionOf.get(r.source_id ?? "");
+    const key = JSON.stringify(union ? [r.kind, union, r.column_name] : [r.kind, r.file, r.source_id, r.column_name]);
+    const group = groups.get(key);
+    if (group) group.push(r);
+    else groups.set(key, [r]);
   }
+  // A return has its quantity and its amount below zero: the amount's note says it for both.
+  const placeOf = (r: (typeof rows)[number]) => (r.rows ?? []).map((row) => `${r.source_id}/${row}`);
+  for (const amounts of [...groups.values()].filter((g) => g[0]?.kind === "negative_amount"))
+    for (const [key, quantities] of groups) {
+      if (quantities[0]?.kind !== "negative_quantity") continue;
+      const places = new Set(quantities.flatMap(placeOf));
+      const all = amounts.reduce((a, r) => a + Number(r.n ?? 0), 0);
+      if (places.size === all && amounts.flatMap(placeOf).every((p) => places.has(p))) groups.delete(key);
+    }
   const rank = { high: 0, medium: 1, low: 2 } as const;
   // Grouped items are numbered Q1, Q2, … in order. Nothing in the report refers to a quality item by id (claims cite
   // facts, assumptions and questions cite findings), so the workspace ids (one per flagged row) need not survive.
@@ -209,15 +296,28 @@ async function qualityIssues(ws: Workspace, quarantined: readonly string[]): Pro
       issues.push({ id: `Q${i + 1}`, kind: r.kind, severity: r.severity, description: fileText, citations: [] });
       continue;
     }
-    const leftOut = r.kind === "future_date" && g.some((x) => x.left_out === "true") ? LEFT_OUT : "";
+    const leftOut =
+      r.kind === "future_date" && g.some((x) => x.left_out === "true") ? LEFT_OUT : r.kind === "mixed_currency" ? countedIn(g) : "";
     const wording = r.kind === "no_tables_found" && r.cause === "too_few_rows" ? TOO_FEW_ROWS : ISSUE_WORDING[r.kind];
     const what = `${wording ?? `Data issue: ${r.kind.replace(/_/g, " ")}`}${leftOut}`;
-    const where = [r.column_name ? `column ${q(r.column_name)}` : "", r.file ? `in ${q(r.file)}` : ""].filter(Boolean).join(" ");
-    const cited = [...new Set(g.flatMap((x) => x.rows ?? []))].sort((a, b) => a - b).slice(0, MAX_CITED_ROWS);
+    const where = [
+      r.column_name ? `column ${q(r.column_name)}` : "",
+      r.file ? `in ${q(r.file)}${new Set(g.map((x) => x.file)).size > 1 ? " and other files" : ""}` : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
     const severity = g.map((x) => x.severity).sort((a, b) => rank[a] - rank[b])[0] ?? r.severity;
-    const citations = r.source_id ? [{ source_id: r.source_id, ...(cited.length ? { rows: cited } : {}) }] : [];
+    const citations = [...new Set(g.flatMap((x) => x.source_id ?? []))].map((source_id) => {
+      const cited = [...new Set(g.flatMap((x) => (x.source_id === source_id ? (x.rows ?? []) : [])))].sort((a, b) => a - b);
+      return { source_id, ...(cited.length ? { rows: cited.slice(0, MAX_CITED_ROWS) } : {}) };
+    });
     const prefixes = [...new Set(g.flatMap((x) => (x.prefix ? [x.prefix] : [])))];
-    const count = r.source_id && r.column_name ? qualityCount(r.kind, r.source_id, r.column_name, prefixes) : undefined;
+    // Of files read as one table, the rows that were counted: a sale that two of them hold is one.
+    const table = unionOf.get(r.source_id ?? "") ?? r.source_id;
+    const count =
+      table && r.column_name
+        ? qualityCount(r.kind, table, r.column_name, { prefixes, ...(r.quantity ? { quantity: r.quantity } : {}) })
+        : undefined;
     let howMany = "";
     if (count) {
       const value = Number((await ws.one<{ value: number }>(count))?.value ?? 0);
@@ -258,32 +358,17 @@ async function qualityIssues(ws: Workspace, quarantined: readonly string[]): Pro
   return { issues, facts };
 }
 
-/** Analysis open questions are developer strings with counts; the report states them without numerals. */
-export function reportQuestion(s: string, defs: readonly MetricDef[]): Omit<OpenQuestion, "id"> | undefined {
-  const name = (id: string) => q(defs.find((d) => d.id === id)?.label ?? id);
-  let m = /^Year-over-year for (\S+) needs/.exec(s);
-  if (m)
-    return {
-      question: `Can you add more than a year of history for ${name(m[1] ?? "")}?`,
-      why_it_matters: "Without the same period last year, seasonal swings can't be told apart from real changes.",
-      would_change: [],
-    };
-  m =
-    /^(Trend|Trend-break|Anomaly) test needs .* (?:of|periods of) (\S+?)[;.]/.exec(s) ?? /^(Trend-break) test needs .*; (\S+) has/.exec(s);
-  if (m)
-    return {
-      question: `Is a longer history of ${name(m[2] ?? "")} available?`,
-      why_it_matters: `The ${(m[1] ?? "").toLowerCase()} test needs more periods than the data covers.`,
-      would_change: [],
-    };
-  m = /^(\S+) has \d+ (\S+) members/.exec(s);
-  if (m)
-    return {
-      question: `Should the smaller ${q(m[2] ?? "")} members of ${name(m[1] ?? "")} be grouped differently?`,
-      why_it_matters: "Members beyond the largest ones are analysed together as one group.",
-      would_change: [],
-    };
-  return undefined;
+/**
+ * Analysis open questions are developer strings, one per metric and test; the report asks for what the owner can give, once.
+ * How small members were grouped is not theirs to answer.
+ */
+export function reportQuestion(s: string): Omit<OpenQuestion, "id"> | undefined {
+  if (!/^(?:Year-over-year for|Trend test needs|Trend-break test needs|Anomaly test needs)/.test(s)) return undefined;
+  return {
+    question: "Can you add more than a year of history?",
+    why_it_matters: "With the same months of last year, a usual seasonal swing can be told apart from a real change.",
+    would_change: [],
+  };
 }
 
 /** Every fact id a report part references, plus the inputs those facts were computed from. */
@@ -317,29 +402,49 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
       text: `The definition of ${label(d.label)} was drafted automatically and not confirmed by you.`,
       affects: input.findings.filter((f) => usesMetric(f, d.id)).map((f) => f.id),
     }));
+  const everywhere = input.findings.map((f) => f.id);
+  const assume = (text: string) => assumptions.push({ id: `A${assumptions.length + 1}`, text, affects: everywhere });
   // Report text carries no free numerals, so the month is not named here; report.period.to shows where it stops.
-  if (input.partialPeriod)
-    assumptions.push({
-      id: `A${assumptions.length + 1}`,
-      text: "The data stops early in its last month, so that part-month is left out: comparing it with whole months would read as a fall.",
-      affects: input.findings.map((f) => f.id),
-    });
+  if (input.partialPeriod) assume(PARTIAL_PERIOD_NOTE);
   if (input.measuredAlone)
-    assumptions.push({
-      id: `A${assumptions.length + 1}`,
-      text: `${q(withheld(input.measuredAlone))} was measured without the other tables that have the same columns: put them in one table to see them together.`,
-      affects: input.findings.map((f) => f.id),
-    });
+    assume(
+      `${q(withheld(input.measuredAlone))} was measured without the other tables that have the same columns: put them in one table to see them together.`,
+    );
+  for (const text of readingNotes(input.fileGroups ?? [], input.readAs)) assume(text);
+  const left = (input.notCounted ?? []).map((t) => ({
+    file: withheld(t.sheet && input.notCounted?.some((o) => o !== t && o.file === t.file) ? `${t.file}, ${t.sheet}` : t.file),
+    first: periodOf(t.date_first ?? "", input.period.grain),
+    last: periodOf(t.date_last ?? t.date_first ?? "", input.period.grain),
+  }));
+  if (left.length && !input.measuredAlone)
+    assume(
+      `${namesList(left.map((f) => q(f.file)))} ${left.length > 1 ? "were" : "was"} not counted in any figure here: the columns are not the same as in the files that were.`,
+    );
+  // A month whose sales stand in a file that was not counted is not a month without sales.
+  const overview = input.sections?.overview;
+  const gaps = overview?.gaps?.filter((p) => !left.some((f) => f.first <= p && p <= f.last));
+  const { gaps: _all, ...rest } = overview ?? ({} as NonNullable<typeof overview>);
+  const sections = {
+    ...input.sections,
+    ...(overview ? { overview: { ...rest, ...(gaps?.length ? { gaps } : {}), ...(left.length ? { not_counted: left } : {}) } } : {}),
+  };
+  const measured = new Set(input.defs.map((d) => d.table));
+  const filtered = input.defs.find((d) => d.id === "revenue" && d.filters?.length);
+  if (filtered) assume(`Rows marked as returned or cancelled are left out of ${filtered.label}.`);
+  for (const g of input.fileGroups ?? [])
+    if (g.decision === "added" && measured.has(g.table))
+      assume(
+        g.reasons?.length
+          ? `${fileList(g)} were added together as one table, as you chose.`
+          : `${fileList(g)} have the same columns${g.repeated?.length ? "" : " and cover different months"}, so they were added together as one table.`,
+      );
+  if (input.documentsNotRead) assume("Documents and emails were not read: that needs an AI model, and this report was made without one.");
   assumptions.push(...caveatAssumptions(input.findings, input.codeClaims ?? new Map(), input.facts, assumptions.length + 1));
   // One assumption per assumed role an analysis reads (semantics §5); confirmed roles need none.
+  const unions = await loadUnions(ws);
+  const quarantined = [...(await withUnionsOf(ws, input.quarantined))];
   const roleReads = input.semantics
-    ? roleAssumptions(
-        visibleRoles(input.semantics.roles, input.quarantined),
-        input.defs,
-        input.findings,
-        usesMetric,
-        assumptions.length + 1,
-      )
+    ? roleAssumptions(visibleRoles(input.semantics.roles, quarantined), input.defs, input.findings, usesMetric, assumptions.length + 1)
     : undefined;
   if (roleReads) assumptions.push(...roleReads.assumptions);
   const findings = input.findings.map((f) => ({
@@ -352,8 +457,15 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
     if (questions.some((x) => x.question === oq.question)) return;
     questions.push({ id: `Q${questions.length + 1}`, ...oq });
   };
+  for (const g of input.fileGroups ?? [])
+    if (g.decision === "asked")
+      add({
+        question: `Do ${fileList(g)} add up to a single table? They were not added, and nothing was measured from them: ${whyNotAdded(g.reasons ?? ["different_columns"])}.`,
+        why_it_matters: "Measuring part of the data as if it were all of it, or adding files that overlap, gives a wrong total.",
+        would_change: [],
+      });
   for (const s of input.analysisQuestions) {
-    const oq = reportQuestion(s, input.defs);
+    const oq = reportQuestion(s);
     if (oq) add(oq);
   }
   for (const { finding, ...a } of input.askedQuestions)
@@ -392,7 +504,7 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
   );
   // The business model is an assumption of its own, shown beside the others (semantics §4); its facts follow the quality facts.
   const semantics = input.semantics
-    ? await semanticsParts(ws, input.semantics, `A${assumptions.length + 1}`, input.quarantined, roleReads?.byRole)
+    ? await semanticsParts(ws, input.semantics, `A${assumptions.length + 1}`, quarantined, roleReads?.byRole, unions)
     : undefined;
   // The business model's assumption affects the findings of the packs it puts first (semantics §4).
   const modelAffects = semantics ? businessModelAffects(semantics.business_model.model, findings, usesMetric, known) : [];
@@ -420,7 +532,7 @@ export async function buildDraft(ws: Workspace, input: DraftInput): Promise<Repo
     open_questions: questions,
     facts,
     ...(semantics ? { roles: semantics.roles, table_kinds: semantics.table_kinds, business_model: semantics.business_model } : {}),
-    ...(input.sections ?? {}),
+    ...sections,
     verification: {
       numbers_checked: 0,
       numbers_mismatched: 0,

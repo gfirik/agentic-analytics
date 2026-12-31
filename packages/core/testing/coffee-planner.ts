@@ -187,9 +187,7 @@ function explanation(r: FakeRequest, small: boolean): unknown {
             ]
           : [],
       ),
-      alternatives_rejected: [{ explanation: "A change in the customer mix", reason: "the rate rose within the large segments too" }],
       confidence: "medium",
-      confidence_reasons: ["The timing matches the supplier switch, but no document links them directly."],
     };
   if (metric === "revenue" || metric === "wholesale_revenue")
     return {
@@ -220,9 +218,7 @@ function explanation(r: FakeRequest, small: boolean): unknown {
         // Causal wording claimed with no document: must be downgraded.
         { text: "The drop was caused by the price increase.", facts: [], extract_ids: [], causal_grade: "document_supported" },
       ],
-      alternatives_rejected: [{ explanation: "Weaker retail demand", reason: "retail revenue grew over the same months" }],
       confidence: "high",
-      confidence_reasons: ["One customer's order explains most of the drop, and the customer's email states why."],
     };
   return generic(metric);
 }
@@ -231,9 +227,7 @@ function generic(metric: string): unknown {
   return {
     title: `A change in ${metric.replace(/_/g, " ")}`,
     explanations: [],
-    alternatives_rejected: [],
     confidence: "medium",
-    confidence_reasons: ["No document explains this change."],
   };
 }
 

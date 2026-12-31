@@ -10,6 +10,8 @@ describe("noNumbersReason", () => {
   });
   it("picks the reason from what the job knows", () => {
     expect(noNumbersReason({ ...base, tables: 1, sources: 1 })).toBe("headers_not_recognised");
+    expect(noNumbersReason({ ...base, tables: 1, sources: 1, noDates: true })).toBe("no_dates");
+    expect(noNumbersHeadline("no_dates")).toContain("Export the list of sales");
     expect(noNumbersReason({ ...base, sources: 1 })).toBe("no_table");
     expect(noNumbersReason(base)).toBe("no_table");
     expect(noNumbersReason({ ...base, filesNotRead: 2 })).toBe("files_rejected");

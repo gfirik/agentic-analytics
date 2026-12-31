@@ -22,16 +22,14 @@
   position: absolute;
   left: calc(-1 * var(--aa-space-5) + 0.15rem);
   top: 0;
-  font: 500 var(--aa-text-label) / 1.4 var(--aa-font-mono);
+  font: 500 var(--aa-text-label) / 1.4 var(--aa-font-sans);
   color: var(--aa-ink-3);
 }
 .aa-flow-head {
   margin: 0 0 var(--aa-space-2);
   padding-bottom: var(--aa-space-2);
   border-bottom: 1px solid var(--aa-rule-strong);
-  font: 500 var(--aa-text-label) / 1.4 var(--aa-font-mono);
-  letter-spacing: var(--aa-label-tracking);
-  text-transform: uppercase;
+  font: 500 var(--aa-text-label) / 1.4 var(--aa-font-sans);
   color: var(--aa-ink-3);
 }
 .aa-island .aa-flow-head {
@@ -65,7 +63,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.15rem 0.35rem;
-  font-family: var(--aa-font-mono);
+  font-family: var(--aa-font-sans);
   font-size: var(--aa-text-note);
   font-variant-numeric: tabular-nums;
   color: var(--aa-ink);
@@ -102,9 +100,7 @@
 }
 .aa-term-label {
   margin-bottom: var(--aa-space-2);
-  font: 500 var(--aa-text-label) / 1.4 var(--aa-font-mono);
-  letter-spacing: var(--aa-label-tracking);
-  text-transform: uppercase;
+  font: 500 var(--aa-text-label) / 1.4 var(--aa-font-sans);
   color: var(--aa-ink-3);
 }
 .sl-markdown-content .aa-term pre {
@@ -177,9 +173,7 @@
 }
 .sl-markdown-content .aa-map-lane-head {
   margin: 0 0 var(--aa-space-2);
-  font: 500 var(--aa-text-label) / 1.4 var(--aa-font-mono);
-  letter-spacing: var(--aa-label-tracking);
-  text-transform: uppercase;
+  font: 500 var(--aa-text-label) / 1.4 var(--aa-font-sans);
   color: var(--aa-ink-3);
 }
 .sl-markdown-content ol.aa-map-row {
@@ -222,9 +216,7 @@
   outline-offset: 2px;
 }
 .aa-map-step {
-  font: 500 var(--aa-text-label) / 1.4 var(--aa-font-mono);
-  letter-spacing: var(--aa-label-tracking);
-  text-transform: uppercase;
+  font: 500 var(--aa-text-label) / 1.4 var(--aa-font-sans);
   color: var(--aa-ink-3);
 }
 .aa-map-title {
@@ -237,7 +229,7 @@
   overflow-wrap: anywhere;
 }
 .aa-map-io b {
-  font: 500 var(--aa-text-label) / 1.5 var(--aa-font-mono);
+  font: 500 var(--aa-text-label) / 1.5 var(--aa-font-sans);
   color: var(--aa-ink-3);
 }
 .aa-map-io .aa-fig {
@@ -254,7 +246,7 @@
 
 /* A recorded detail line in prose: mono like a figure, but allowed to wrap at 360 px. */
 .aa-mono-wrap {
-  font-family: var(--aa-font-mono);
+  font-family: var(--aa-font-sans);
   font-size: var(--aa-text-code);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;

@@ -2,9 +2,22 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { type Api, type AskAnswer, errorText } from "./api.ts";
 
-export function JobActions({ api, jobId, failed, onResumed }: { api: Api; jobId: string; failed: boolean; onResumed: () => void }) {
+export function JobActions({
+  api,
+  jobId,
+  failed,
+  done = false,
+  onResumed,
+}: {
+  api: Api;
+  jobId: string;
+  failed: boolean;
+  done?: boolean;
+  onResumed: () => void;
+}) {
   const [busy, setBusy] = useState(false);
-  const [sure, setSure] = useState(false);
+  /** What was clicked and waits for a yes. */
+  const [ask, setAsk] = useState<"delete" | "change">();
   const [error, setError] = useState<string>();
   const run = async (f: () => Promise<void>, then: () => void) => {
     setBusy(true);
@@ -21,12 +34,28 @@ export function JobActions({ api, jobId, failed, onResumed }: { api: Api; jobId:
     <div className="actions">
       {failed ? (
         <button type="button" disabled={busy} onClick={() => run(() => api.resume(jobId), onResumed)}>
-          Resume job
+          Try again
         </button>
       ) : null}
-      {sure ? (
+      {done && !ask ? (
+        <button type="button" className="plain" onClick={() => setAsk("change")}>
+          Change what was counted
+        </button>
+      ) : null}
+      {ask === "change" ? (
         <>
-          <span>Delete this job, its files and its report for good?</span>
+          <span>You will be asked about your files again, and a new report will take this one's place.</span>
+          <button type="button" disabled={busy} onClick={() => run(() => api.reopen(jobId), onResumed)}>
+            Ask me again
+          </button>
+          <button type="button" className="quiet" onClick={() => setAsk(undefined)}>
+            Keep this report
+          </button>
+        </>
+      ) : null}
+      {ask === "delete" ? (
+        <>
+          <span>Delete this report and its files for good?</span>
           <button
             type="button"
             className="danger"
@@ -42,13 +71,14 @@ export function JobActions({ api, jobId, failed, onResumed }: { api: Api; jobId:
           >
             Delete for good
           </button>
-          <button type="button" className="quiet" onClick={() => setSure(false)}>
+          <button type="button" className="quiet" onClick={() => setAsk(undefined)}>
             Keep it
           </button>
         </>
-      ) : (
-        <button type="button" className="quiet" onClick={() => setSure(true)}>
-          Delete job
+      ) : null}
+      {ask ? null : (
+        <button type="button" className="plain" onClick={() => setAsk("delete")}>
+          Delete this report
         </button>
       )}
       {error ? (
@@ -61,10 +91,10 @@ export function JobActions({ api, jobId, failed, onResumed }: { api: Api; jobId:
 }
 
 /**
- * The report, with a full-window view and a download. The full view is a blank page holding the same sandboxed frame:
+ * A full-window view of the report and a download. The full view is a blank page holding the same sandboxed frame:
  * the report holds text from the person's files, so it never runs on this page's origin, where the token is kept.
  */
-export function ReportView({ html, jobId }: { html: string; jobId: string }) {
+export function ReportLinks({ html, name }: { html: string; name: string }) {
   const [url, setUrl] = useState<string>();
   const [blocked, setBlocked] = useState(false);
   useEffect(() => {
@@ -77,29 +107,26 @@ export function ReportView({ html, jobId }: { html: string; jobId: string }) {
     setBlocked(!w);
     if (!w) return;
     w.opener = null;
-    w.document.title = `Report ${jobId}`;
+    w.document.title = name;
     const frame = w.document.createElement("iframe");
     frame.title = "report";
-    frame.setAttribute("sandbox", "allow-scripts");
+    frame.setAttribute("sandbox", "allow-scripts allow-modals");
     frame.srcdoc = html;
     frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;background:#fff";
     w.document.body.append(frame);
   };
   return (
-    <>
-      <div className="actions">
-        <button type="button" className="quiet" onClick={open}>
-          Open report in a new tab
-        </button>
-        {url ? (
-          <a href={url} download={`report-${jobId}.html`}>
-            Download report
-          </a>
-        ) : null}
-        {blocked ? <p className="warning">The browser blocked the new tab. Allow pop-ups for this page, or download the report.</p> : null}
-      </div>
-      <iframe title="report" className="report" srcDoc={html} sandbox="allow-scripts" />
-    </>
+    <div className="actions">
+      <button type="button" className="quiet" onClick={open}>
+        Open in a new tab
+      </button>
+      {url ? (
+        <a href={url} download={`${name}.html`}>
+          Download
+        </a>
+      ) : null}
+      {blocked ? <p className="warning">The browser blocked the new tab. Allow pop-ups for this page, or download the report.</p> : null}
+    </div>
   );
 }
 
@@ -129,7 +156,7 @@ export function AskBox({ api, jobId }: { api: Api; jobId: string }) {
           id="question"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Why did revenue change?"
+          placeholder="Which customers bought less?"
           minLength={3}
           maxLength={500}
           required
@@ -147,7 +174,7 @@ export function AskBox({ api, jobId }: { api: Api; jobId: string }) {
             ))}
             {answer.texts.length ? null : <p>{answer.notCovered ?? "The report does not answer this question."}</p>}
             {answer.dropped.length ? (
-              <p className="muted">{answer.dropped.length} statement(s) failed the checks and were left out.</p>
+              <p className="muted">{answer.dropped.length} of its sentences did not pass the checks and were left out.</p>
             ) : null}
           </>
         ) : null}

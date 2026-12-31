@@ -82,11 +82,8 @@ test("type on every page in the sitemap: nothing above h2 but the hero and the p
         const px = Number.parseFloat(cs.fontSize);
         // The ceiling: only the hero statement and the page's own h1 may be larger than h2.
         if (px > h2 + 0.5 && !e.closest(".aa-display, h1")) out.push(`${px}px above h2: "${own.slice(0, 30)}"`);
-        // Labels: mono uppercase labels, chips, and short mono tags and ids ("N141", "bar ≥ 80%", "recomputed"); a
-        // figure (.aa-fig) is reading text, whatever its face.
-        const label =
-          !e.closest(".aa-fig") &&
-          (cs.textTransform === "uppercase" || e.closest(".aa-chip") !== null || (/mono/i.test(cs.fontFamily) && own.length <= 32));
+        // Fact ids in their chips are the one smaller size.
+        const label = e.closest(".aa-chip") !== null;
         if (px < 11.95) out.push(`${px}px under the label size: "${own.slice(0, 30)}"`);
         else if (inFigure && !label && px < 12.95) out.push(`${px}px reading text in a figure: "${own.slice(0, 30)}"`);
       };

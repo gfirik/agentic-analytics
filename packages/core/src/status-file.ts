@@ -2,7 +2,7 @@
 // and who is told about a change is the job manager's business.
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fillPlaceholders } from "@agentic-analytics/report";
+import { reportHeadline } from "@agentic-analytics/report";
 import type { Report, Stage } from "@agentic-analytics/schema";
 
 export type JobState = "queued" | "running" | "awaiting_confirmation" | "done" | "failed";
@@ -19,6 +19,8 @@ export interface JobStatus extends ListFields {
   readonly stage?: Stage;
   /** Share of the pipeline's stages finished (0–100); a stage's own progress is in the events. */
   readonly progress: number;
+  /** The job runs without a model (JobOptions.numbersOnly): its report takes no questions. */
+  readonly numbers_only?: boolean;
   readonly created_at: string;
   readonly updated_at: string;
   /** Milliseconds per completed stage, by stage name. */
@@ -96,14 +98,9 @@ export function about(dir: string, stored: ListFields = {}): ListFields {
   const out: { -readonly [K in keyof ListFields]: ListFields[K] } = {};
   try {
     out.files = stored.files ?? readdirSync(join(dir, "input")).sort();
-    out.headline = stored.headline ?? reportHeadline(dir);
+    out.headline = stored.headline ?? reportHeadline(JSON.parse(readFileSync(join(dir, "report.json"), "utf8")) as Report);
   } catch {
     // No input folder, or no report yet.
   }
   return out;
-}
-
-function reportHeadline(dir: string): string {
-  const report = JSON.parse(readFileSync(join(dir, "report.json"), "utf8")) as Report;
-  return fillPlaceholders(report.summary.headline, report.facts);
 }

@@ -79,6 +79,16 @@ export interface MaterialityOptions {
   readonly minPct?: number;
   /** Minimum |Δ| as a share of the series mean (spec default 1%). */
   readonly minAbsShare?: number;
+  /** Minimum |Δ| in the metric's own unit (see `countWobble`; default 0). */
+  readonly minAbs?: number;
+}
+
+/**
+ * How far a count moves by chance: about the square root of itself (a Poisson count's standard deviation). 12 customers
+ * one month and 10 the next is not news, however steady the months before were. Other units have no such floor.
+ */
+export function countWobble(unit: string, before: number): number {
+  return unit === "count" ? Math.sqrt(Math.abs(before)) : 0;
 }
 
 /** A change is material only when it clears the noise band, the % threshold and the absolute threshold. */
@@ -91,7 +101,7 @@ export function materiality(
 ): Materiality {
   const passesBand = band === undefined ? null : Math.abs(delta) > band;
   const passesPct = Number.isFinite(deltaPct) && Math.abs(deltaPct) >= (options.minPct ?? 5);
-  const passesAbs = Math.abs(delta) >= (options.minAbsShare ?? 0.01) * Math.abs(seriesMean);
+  const passesAbs = Math.abs(delta) >= Math.max((options.minAbsShare ?? 0.01) * Math.abs(seriesMean), options.minAbs ?? 0);
   return {
     material: passesBand !== false && passesPct && passesAbs,
     passesBand,

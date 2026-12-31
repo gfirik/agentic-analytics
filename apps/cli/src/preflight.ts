@@ -15,6 +15,8 @@ type Route = ReturnType<typeof routesOf>[number];
 const HOSTED_EXAMPLE =
   "or use a free hosted model: put GROQ_API_KEY in .env and set PLANNER_MODEL, EXTRACTOR_MODEL and JUDGE_MODEL to openai-compatible:groq:qwen/qwen3.8-27b";
 const DOCTOR = "Run `aa doctor` to check your setup.";
+/** The way on without a model, last so the fix for the model comes first. */
+const WITHOUT = "Or run without a model: `aa analyze --numbers-only` gives every number, driver and chart, without explanations or advice.";
 
 async function ollamaProblem(config: Config, route: Route, deps: PreflightDeps): Promise<string | undefined> {
   const baseUrl = trimSlash(config.providers.ollama?.base_url ?? "http://localhost:11434");
@@ -65,5 +67,5 @@ export async function modelProblem(config: Config, deps: PreflightDeps): Promise
     }),
   );
   const first = roles.find((p) => p !== undefined);
-  return first && `No model to work with. ${first[0]?.toUpperCase()}${first.slice(1)}. ${DOCTOR}`;
+  return first && `No model to work with. ${first[0]?.toUpperCase()}${first.slice(1)}. ${DOCTOR} ${WITHOUT}`;
 }

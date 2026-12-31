@@ -5,8 +5,8 @@ import { BASE, LANDING } from "./helpers.ts";
 
 test.describe("copy on click (site v5 PR 3)", () => {
   const HERO = "git clone https://github.com/gfirik/agentic-analytics\ncd agentic-analytics && bun install";
-  const STEP3 =
-    "bun run aa analyze examples/coffee-roaster --open\n# no model yet? replay it offline\nAA_DEMO_MODEL=scripted bun run aa analyze examples/coffee-roaster --yes --embedder hash";
+  const DEV_INSTALL =
+    "git clone https://github.com/gfirik/agentic-analytics\ncd agentic-analytics && bun install\nbun aa analyze examples/coffee-roaster --numbers-only --open";
   const HTTP_API =
     "curl -F 'files[]=@examples/coffee-roaster/sales-2026.xlsx' -F 'files[]=@examples/coffee-roaster/email-0412.eml' -F 'options={\"currency\":\"USD\"}' http://127.0.0.1:8080/v1/jobs\n" +
     "curl -N http://127.0.0.1:8080/v1/jobs/<job_id>/events      # live progress (SSE)\n" +
@@ -29,24 +29,20 @@ test.describe("copy on click (site v5 PR 3)", () => {
     await page.goto(LANDING, { waitUntil: "networkidle" });
     const cases: [string, string][] = [
       [".aa-hero-cmd-frame .aa-copy-btn", HERO],
-      [".aa-steps .aa-step:nth-child(3) .aa-copy-btn", STEP3],
-      [
-        ".aa-steps .aa-step:nth-child(1) .aa-copy-btn",
-        "git clone https://github.com/gfirik/agentic-analytics\ncd agentic-analytics\nbun install\nbun run aa doctor",
-      ],
+      [".aa-quick-bins .aa-code .aa-copy-btn", DEV_INSTALL],
     ];
     for (const [sel, want] of cases) {
       await reset(page);
       await page.locator(sel).click();
       await expect.poll(() => clipboard(page), sel).toBe(want);
     }
-    // Inline values: a door's command and a binary's name.
+    // Inline values: a door's command and the Docker line.
     await reset(page);
     await page.locator(".aa-door-cmd .aa-copy-btn").nth(1).click();
     await expect.poll(() => clipboard(page)).toBe("aa serve");
     await reset(page);
-    await page.locator(".aa-binaries .aa-copy-btn").first().click();
-    await expect.poll(() => clipboard(page)).toBe("aa-linux-x64");
+    await page.locator(".aa-quick-bins .aa-small .aa-copy-btn").first().click();
+    await expect.poll(() => clipboard(page)).toBe("docker compose up");
 
     await page.goto(`${BASE}/use-it/http-api/`, { waitUntil: "networkidle" });
     await reset(page);
@@ -98,13 +94,13 @@ test.describe("copy on click (site v5 PR 3)", () => {
   test("a click on the block copies it; a drag-selection inside it doesn't", async ({ browser }) => {
     const { ctx, page } = await copyContext(browser);
     await page.goto(LANDING, { waitUntil: "networkidle" });
-    const pre = page.locator(".aa-steps .aa-step:nth-child(3) pre");
+    const pre = page.locator(".aa-quick-bins .aa-code pre");
     await pre.scrollIntoViewIfNeeded();
     await reset(page);
     await pre.click({ position: { x: 40, y: 20 } });
-    await expect.poll(() => clipboard(page)).toBe(STEP3);
+    await expect.poll(() => clipboard(page)).toBe(DEV_INSTALL);
     // Drag across the first line: the text is selected, the clipboard untouched, the button never says Copied.
-    await expect(page.locator(".aa-steps .aa-step:nth-child(3) .aa-copy-btn")).not.toHaveAttribute("data-state", /./, { timeout: 4000 });
+    await expect(page.locator(".aa-quick-bins .aa-code .aa-copy-btn")).not.toHaveAttribute("data-state", /./, { timeout: 4000 });
     await reset(page);
     const box = await pre.boundingBox();
     if (!box) throw new Error("no box");
@@ -116,7 +112,7 @@ test.describe("copy on click (site v5 PR 3)", () => {
     expect((await page.evaluate(() => getSelection()?.toString() ?? "")).length).toBeGreaterThan(3);
     await page.waitForTimeout(400); // a negative check: give a stray copy the time it would take
     expect(await clipboard(page)).toBe("(unchanged)");
-    await expect(page.locator(".aa-steps .aa-step:nth-child(3) .aa-copy-btn")).not.toHaveAttribute("data-state", /./);
+    await expect(page.locator(".aa-quick-bins .aa-code .aa-copy-btn")).not.toHaveAttribute("data-state", /./);
     // A link inside a copyable value keeps working as a link (the door names sit beside their commands).
     await ctx.close();
   });
@@ -128,7 +124,7 @@ test.describe("copy on click (site v5 PR 3)", () => {
     expect(await btn.evaluate((b) => [b.tagName, (b as HTMLButtonElement).type, b.getAttribute("aria-label")])).toEqual([
       "BUTTON",
       "button",
-      "Copy Install command",
+      "Copy For developers: install from source",
     ]);
     for (const key of ["Enter", " "]) {
       await reset(page);
@@ -171,8 +167,8 @@ test.describe("copy on click (site v5 PR 3)", () => {
     await page.locator(".aa-hero-cmd-frame .aa-copy-btn").click();
     await expect.poll(copied).toEqual([HERO]);
     await expect(page.locator(".aa-hero-cmd-frame .aa-copy-btn")).toHaveAttribute("data-state", "copied");
-    await page.locator(".aa-steps .aa-step:nth-child(3) .aa-copy-btn").click();
-    await expect.poll(copied).toEqual([HERO, STEP3]);
+    await page.locator(".aa-quick-bins .aa-code .aa-copy-btn").click();
+    await expect.poll(copied).toEqual([HERO, DEV_INSTALL]);
     // The scratch textarea is gone again and focus is back on the button.
     await expect(page.locator(".aa-copy-scratch")).toHaveCount(0);
     expect(await page.evaluate(() => document.activeElement?.className)).toContain("aa-copy-btn");

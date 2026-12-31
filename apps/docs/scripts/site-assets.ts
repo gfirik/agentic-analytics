@@ -14,8 +14,9 @@ import { stripTypeScriptTypes } from "node:module";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 import type { PipelineData } from "../src/components/pipeline-scene.ts";
-import { STILLS, sceneInput } from "../src/components/site/engine-machine.ts";
+import { machineStations, STILLS, sceneInput, tourStops } from "../src/components/site/engine-machine.ts";
 import { TONES } from "../src/components/site/machine-scene.ts";
+import coffee from "../src/data/coffee.json" with { type: "json" };
 import { SITE_ASSETS_MANIFEST, siteAssetsManifest } from "./site-assets-inputs.ts";
 
 const DOCS = join(import.meta.dirname, "..");
@@ -43,25 +44,22 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const favicon = readFileSync(join(PUBLIC, "favicon.svg"), "utf8");
 
 const og = `<!doctype html><html><head><meta charset="utf-8"><style>
-@font-face{font-family:"OgSerif";src:url(${font("@fontsource-variable/source-serif-4", "source-serif-4-latin-opsz-normal.woff2")});font-weight:200 900}
-@font-face{font-family:"OgSans";src:url(${font("@fontsource/ibm-plex-sans", "ibm-plex-sans-latin-400-normal.woff2")});font-weight:400}
-@font-face{font-family:"OgSans";src:url(${font("@fontsource/ibm-plex-sans", "ibm-plex-sans-latin-600-normal.woff2")});font-weight:600}
-@font-face{font-family:"OgMono";src:url(${font("@fontsource/ibm-plex-mono", "ibm-plex-mono-latin-500-normal.woff2")});font-weight:500}
+@font-face{font-family:"OgSans";src:url(${font("@fontsource-variable/onest", "onest-latin-wght-normal.woff2")});font-weight:100 900}
 *{box-sizing:border-box;margin:0}
-body{width:1200px;height:630px;background:#f8f8f6;color:#121417;font-family:"OgSans";padding:72px 88px;display:flex;flex-direction:column;justify-content:space-between}
+body{width:1200px;height:630px;background:#a4e0b1;color:#09352e;font-family:"OgSans";padding:64px 72px;display:flex;flex-direction:column;justify-content:space-between}
 .top{display:flex;align-items:center;font-weight:600;font-size:28px;letter-spacing:-.01em}
-h1{font-family:"OgSerif";font-weight:450;font-size:84px;line-height:1.02;letter-spacing:-.02em;max-width:900px}
+h1{font-weight:640;font-size:84px;line-height:1.03;letter-spacing:-.038em;max-width:900px}
 .ledger span{white-space:nowrap}
-.ledger{border-top:2px solid #8b8f94;border-bottom:1px solid #dcdcd6;display:flex;align-items:center;gap:28px;padding:20px 0;font-size:26px;color:#4a4f57}
-.fig{font-family:"OgMono";font-weight:500;color:#121417;font-size:34px}
-.chip{display:inline-flex;align-items:center;gap:6px;font-family:"OgMono";font-weight:500;font-size:22px;border:1.5px solid #8b8f94;border-radius:3px;padding:4px 9px;color:#4a4f57}
+.ledger{background:#fff;border-radius:24px;display:flex;align-items:center;gap:28px;padding:20px 32px;font-size:26px;color:#355a51}
+.fig{font-weight:640;color:#09352e;font-size:34px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-weight:500;font-size:22px;border:1.5px solid #7a968a;border-radius:99px;padding:4px 14px;color:#355a51}
 .chip svg{width:20px;height:20px}
-.foot{display:flex;justify-content:space-between;font-family:"OgMono";font-weight:500;font-size:20px;letter-spacing:.08em;text-transform:uppercase;color:#5f646c}
+.foot{display:flex;justify-content:space-between;font-weight:500;font-size:22px;color:#355a51}
 </style></head><body>
 <div class="top"><span>agentic-analytics</span></div>
 <h1>An AI analyst you can audit.</h1>
 <div>
-<div class="ledger"><span>${esc(run.change.metric)} ${esc(run.change.fromPeriod)} → ${esc(run.change.period)}</span><span class="fig">${esc(run.change.pct.text)}</span><span class="chip"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="#0b6b3a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(run.change.pct.id)}</span><span>${run.verification.numbers_checked} recomputed · ${run.verification.numbers_mismatched} mismatched</span></div>
+<div class="ledger"><span>${esc(run.change.metric)} ${esc(run.change.fromPeriod)} → ${esc(run.change.period)}</span><span class="fig">${esc(run.change.pct.text)}</span><span class="chip"><svg viewBox="0 0 16 16"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="#0b6b45" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>${esc(run.change.pct.id)}</span><span>${run.verification.numbers_checked} recomputed · ${run.verification.numbers_mismatched} mismatched</span></div>
 </div>
 <div class="foot"><span>SQL-computed · verified · cited</span><span>Open source · self-hosted</span></div>
 </body></html>`;
@@ -108,12 +106,13 @@ function tokens(): Record<keyof typeof TONES, string> {
 async function machineStills(browser: Awaited<ReturnType<typeof chromium.launch>>) {
   const ORIGIN = "http://machine.invalid";
   const three = join(DOCS, "node_modules", "three", "build");
+  const source = (file: string) =>
+    stripTypeScriptTypes(readFileSync(join(DOCS, "src", "components", "site", file), "utf8"), { mode: "strip" });
   const files: Record<string, string> = {
     "/three.module.js": readFileSync(join(three, "three.module.js"), "utf8"),
     "/three.core.js": readFileSync(join(three, "three.core.js"), "utf8"),
-    "/machine-scene.js": stripTypeScriptTypes(readFileSync(join(DOCS, "src", "components", "site", "machine-scene.ts"), "utf8"), {
-      mode: "strip",
-    }),
+    "/machine-scene.ts": source("machine-scene.ts"),
+    "/machine-views.ts": source("machine-views.ts"),
     "/index.html": `<!doctype html><html><head><meta charset="utf-8"><script type="importmap">{"imports":{"three":"${ORIGIN}/three.module.js"}}</script></head><body></body></html>`,
   };
   const page = await browser.newPage({ viewport: { width: 800, height: 600 }, deviceScaleFactor: 1 });
@@ -127,10 +126,15 @@ async function machineStills(browser: Awaited<ReturnType<typeof chromium.launch>
   const run = JSON.parse(readFileSync(join(ROOT, "docs/assets/readme/pipeline.json"), "utf8")) as PipelineData;
   const out = await page.evaluate(
     async ([url, input, toks, sizes]) => {
-      const m = (await import(url)) as typeof import("../src/components/site/machine-scene.ts");
+      const m = (await import(url)) as typeof import("../src/components/site/machine-views.ts");
       return m.renderStills(input, toks, sizes);
     },
-    [`${ORIGIN}/machine-scene.js`, sceneInput(run), tokens(), { wide: [...STILLS.wide], tall: [...STILLS.tall] }] as const,
+    [
+      `${ORIGIN}/machine-views.ts`,
+      sceneInput(run, coffee.report.facts),
+      tokens(),
+      { wide: [...STILLS.wide], tall: [...STILLS.tall], stop: [...STILLS.stop] },
+    ] as const,
   );
   const bytes = (dataUrl: string, type: string) => {
     if (!dataUrl.startsWith(`data:${type};base64,`)) throw new Error(`site-assets: the browser didn't encode ${type}`);
@@ -140,6 +144,8 @@ async function machineStills(browser: Awaited<ReturnType<typeof chromium.launch>
     writeFileSync(join(PUBLIC, `machine-${name}.webp`), bytes(out[name].webp, "image/webp"));
     writeFileSync(join(PUBLIC, `machine-${name}.png`), bytes(out[name].png, "image/png"));
   }
+  for (const [i, t] of tourStops(machineStations(run)).entries())
+    writeFileSync(join(PUBLIC, `machine-${t.kind}.webp`), bytes(out.stops[i] ?? "", "image/webp"));
   await page.close();
 }
 

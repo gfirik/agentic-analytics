@@ -79,7 +79,7 @@ describe("normalizeTable", () => {
     expect(n.rows.at(-1)).toMatchObject({ is_total: true, values: ["Итого", 17, 1350] });
   });
 
-  it("flags mixed currencies and never converts", () => {
+  it("flags mixed currencies, never converts, and counts only the most common one", () => {
     const t: TableRegion = {
       id: "T9",
       file_id: "F1",
@@ -108,7 +108,7 @@ describe("normalizeTable", () => {
     };
     const res = normalizeTable(t);
     expect(res.issues.map((i) => [i.kind, i.severity, i.details?.currencies])).toEqual([["mixed_currency", "high", ["USD", "UZS"]]]);
-    expect(res.table.rows.map((r) => r.values[1])).toEqual([1200, 900, 300, 40]);
+    expect(res.table.rows.map((r) => r.values[1])).toEqual([1200, null, 300, 40]);
   });
 });
 

@@ -14,6 +14,7 @@
     "@agentic-analytics/analysis": "workspace:*",
     "@agentic-analytics/metrics": "workspace:*",
     "@agentic-analytics/models": "workspace:*",
+    "@agentic-analytics/profile": "workspace:*",
     "@agentic-analytics/retrieval": "workspace:*",
     "@agentic-analytics/schema": "workspace:*",
     "@agentic-analytics/store": "workspace:*",
@@ -21,8 +22,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@agentic-analytics/ingest": "workspace:*",
-    "@agentic-analytics/profile": "workspace:*"
+    "@agentic-analytics/ingest": "workspace:*"
   },
   "files": [
     "src",

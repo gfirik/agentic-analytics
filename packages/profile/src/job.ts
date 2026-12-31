@@ -2,19 +2,23 @@
 // run the implausibility rules and entity matching, and return the profile summary (`profile.json`) that
 // metric drafting reads in M4.
 import type { IngestResult, TableCheck } from "@agentic-analytics/ingest";
+import type { NotAddedReason, SameColumnsChoice, VersionChoice } from "@agentic-analytics/schema";
 import {
   type IssueRow,
   insertIssues,
   loadJob,
+  loadUnion,
   type NormalizedTable,
   type SectionRow,
   tableName,
   type Workspace,
 } from "@agentic-analytics/store";
+import { alignHeaders, type MergedName, mergeSpellings } from "./align.ts";
 import { ASSUME_BELOW, type Entity, matchEntities } from "./entities.ts";
 import { snakeCase } from "./names.ts";
 import { type ColumnIssue, type Grain, normalizeTable } from "./normalize.ts";
-import { periodPartsCoverage } from "./profile.sql.ts";
+import type { Skip, Versions } from "./overlaps.ts";
+import { periodPartsCoverage, rowsPerMember } from "./profile.sql.ts";
 import { inferBusinessModel } from "./roles/business.ts";
 import { detectRoles, type TableRoles } from "./roles/detect.ts";
 import { classifyTable, type KindResult } from "./roles/kinds.ts";
@@ -22,12 +26,40 @@ import type { SemanticsSummary } from "./roles/report.ts";
 import { modelTables } from "./roles/revise.ts";
 import { saveRoles, saveTableKind } from "./roles/store.ts";
 import { runRules } from "./rules.ts";
+import { type Candidate, canAdd, sameColumnGroups, unionColumns } from "./same-columns.ts";
 import { profileTable, type TableProfile } from "./stats.ts";
 
 export interface ProfileOptions {
   readonly grain?: Grain;
   /** Today's date (ISO), for the future-date rule. Injected so profiling is deterministic. */
   readonly today: string;
+  /** The person's answer about files with the same columns (§7a): one table, or separate ones. Absent: decided by the rule. */
+  readonly sameColumns?: SameColumnsChoice;
+  /** What a person answered where two files tell the same days differently. */
+  readonly versions?: readonly VersionChoice[];
+}
+
+/** Files or sheets with the same columns, in date order, and what was done with them (§7a). */
+export interface FileGroup {
+  readonly files: readonly {
+    readonly table_id: string;
+    readonly file: string;
+    readonly sheet?: string;
+    readonly rows: number;
+    readonly first: string;
+    readonly last: string;
+  }[];
+  /** `added`: read as the one table `table` (`t_u1`). `asked`: nothing was measured from them until a person answers. */
+  readonly decision: "added" | "asked";
+  readonly table?: string;
+  /** Asked: why. Added: what spoke against it when a person said to add them all the same. */
+  readonly reasons?: readonly NotAddedReason[];
+  /** Added: days left out of a file because another one has them (`rows` counts what was read). */
+  readonly repeated?: readonly Skip[];
+  /** Asked, `versions`: the same days told differently by two files. */
+  readonly versions?: readonly Versions[];
+  /** Asked: whether a person's "add" can be carried out. */
+  readonly can_add?: boolean;
 }
 
 export interface ProfileSummary {
@@ -40,7 +72,17 @@ export interface ProfileSummary {
     name: string;
     transposed?: boolean;
     titles?: readonly string[];
+    /** The table ids it was added together from (§7a); they are not listed on their own. */
+    members?: readonly string[];
   })[];
+  /** Tables of an `asked` group: profiled, and left out of `tables` so that no one of them is measured as everything. */
+  readonly held?: ProfileSummary["tables"];
+  readonly file_groups?: readonly FileGroup[];
+  /** How the files were read where they differ in a header or a spelling (§7b); the report says each. */
+  readonly read_as?: {
+    readonly renamed: readonly { readonly file: string; readonly sheet?: string; readonly from: string; readonly to: string }[];
+    readonly merged: readonly MergedName[];
+  };
   readonly issues: IssueRow[];
   readonly entities: Entity[];
   /** Things the report must carry as assumptions: unresolved date orders, uncertain entity links. */
@@ -52,7 +94,18 @@ export interface ProfileSummary {
 export async function profileJob(ws: Workspace, ingested: IngestResult, options: ProfileOptions): Promise<ProfileSummary> {
   const grain = options.grain ?? "month";
   const fileName = (id: string) => ingested.files.find((f) => f.id === id)?.name ?? id;
-  const normalized = ingested.tables.map((t) => ({ region: t, ...normalizeTable(t, grain) }));
+  const read = ingested.tables.map((t) => ({ region: t, ...normalizeTable(t, grain) }));
+  // One layout and one spelling before anything is compared or counted (§7b).
+  const aligned = alignHeaders(
+    read.map((n) => n.table),
+    fileName,
+  );
+  const spelled = mergeSpellings(aligned.tables);
+  const normalized = read.map((n, i) => {
+    const table = spelled.tables[i] as NormalizedTable;
+    const at = n.table.columns.findIndex((c) => c.name === n.periodColumn);
+    return { ...n, table, ...(at < 0 ? {} : { periodColumn: table.columns[at]?.name ?? n.periodColumn }) } as typeof n;
+  });
 
   let issueSeq = 0;
   const nextId = () => `Q${++issueSeq}`;
@@ -115,6 +168,10 @@ export async function profileJob(ws: Workspace, ingested: IngestResult, options:
     sections,
     issues,
   });
+  await ws.append(
+    "cell_written",
+    spelled.written.map((w) => [w.table_id, w.row, w.column, w.written]),
+  );
 
   const tables: ProfileSummary["tables"] = [];
   const allRoles: TableRoles[] = [];
@@ -168,6 +225,7 @@ export async function profileJob(ws: Workspace, ingested: IngestResult, options:
     }
   }
   await insertIssues(ws, ruleIssues);
+  const joined = await joinSameColumns(ws, normalized, tables, allRoles, kinds, issues, options, grain);
   const entities = await matchEntities(
     ws,
     normalized.map((n) => n.table),
@@ -195,15 +253,140 @@ export async function profileJob(ws: Workspace, ingested: IngestResult, options:
       }
     }
   }
-  const business_model = await inferBusinessModel(ws, modelTables(tables, allRoles, kinds));
+  const business_model = await inferBusinessModel(ws, modelTables(joined.tables, joined.roles, joined.kinds));
   return {
     grain,
-    tables,
+    tables: joined.tables,
+    ...(joined.held.length ? { held: joined.held } : {}),
+    ...(joined.groups.length ? { file_groups: joined.groups } : {}),
+    ...(aligned.renamed.length || spelled.merged.length
+      ? {
+          read_as: {
+            renamed: aligned.renamed.map((r) => {
+              const t = spelled.tables.find((x) => x.id === r.table_id);
+              return { file: fileName(t?.file_id ?? ""), ...(t?.sheet !== undefined ? { sheet: t.sheet } : {}), from: r.from, to: r.to };
+            }),
+            merged: spelled.merged,
+          },
+        }
+      : {}),
     issues: [...issues, ...ruleIssues],
     entities,
     assumptions,
-    semantics: { roles: allRoles, table_kinds: kinds, business_model },
+    semantics: { roles: joined.roles, table_kinds: joined.kinds, business_model },
   };
+}
+
+/**
+ * Files with the same columns (§7a): a group that is one table cut in parts gets a view over its files and is profiled as
+ * one table, in their place; a group that may not be is held back until a person answers.
+ */
+async function joinSameColumns(
+  ws: Workspace,
+  normalized: readonly { readonly table: NormalizedTable; readonly periodColumn?: string }[],
+  tables: ProfileSummary["tables"],
+  roles: TableRoles[],
+  kinds: KindResult[],
+  issues: readonly IssueRow[],
+  options: ProfileOptions,
+  grain: Grain,
+): Promise<{
+  tables: ProfileSummary["tables"];
+  held: ProfileSummary["tables"];
+  roles: TableRoles[];
+  kinds: KindResult[];
+  groups: FileGroup[];
+}> {
+  const out = {
+    tables: [...tables],
+    held: [] as ProfileSummary["tables"],
+    roles: [...roles],
+    kinds: [...kinds],
+    groups: [] as FileGroup[],
+  };
+  if (options.sameColumns === "separate") return out;
+  const candidates = tables.map((t, i): Candidate => {
+    const order = issues.find((x) => x.source_id === t.table_id && x.kind === "date_format_ambiguity" && x.column_name === t.date_column)
+      ?.details as { order: string } | undefined;
+    return {
+      table: (normalized[i] as (typeof normalized)[number]).table,
+      profile: t,
+      roles: roles[i] as TableRoles,
+      kind: kinds[i] as KindResult,
+      names: [t.file, t.sheet ?? ""],
+      ...(order ? { dateOrder: order.order } : {}),
+    };
+  });
+  for (const { members, reasons, repeats } of sameColumnGroups(candidates, options.versions)) {
+    const ids = members.map((m) => m.table.id);
+    const parts = ids.flatMap((id) => tables.filter((t) => t.table_id === id));
+    const files = parts.map((t) => ({
+      table_id: t.table_id,
+      file: t.file,
+      ...(t.sheet !== undefined ? { sheet: t.sheet } : {}),
+      rows: t.detail_rows,
+      first: t.date_first ?? "",
+      last: t.date_last ?? "",
+    }));
+    out.tables = out.tables.filter((t) => !ids.includes(t.table_id));
+    // "Add" is no answer to which of two versions is right: that takes `versions`.
+    const mayAdd = !reasons.length || (options.sameColumns === "add" && canAdd(members) && !repeats?.versions.length);
+    if (!mayAdd) {
+      out.held = [...out.held, ...parts];
+      out.groups.push({
+        files,
+        decision: "asked",
+        reasons,
+        can_add: canAdd(members),
+        ...(repeats?.versions.length ? { versions: repeats.versions } : {}),
+      });
+      continue;
+    }
+    const skips = repeats?.skips ?? [];
+    const id = `U${out.groups.filter((g) => g.table).length + 1}`;
+    const first = (members[0] as Candidate).table;
+    const { sheet: _sheet, ...rest } = first;
+    const union: NormalizedTable = { ...rest, id, columns: unionColumns(members), rows: [] };
+    await loadUnion(
+      ws,
+      id,
+      union.columns,
+      members.map((m) => ({
+        ...m.table,
+        skip: skips
+          .filter((s) => s.table_id === m.table.id)
+          .map((s) => ({ from: s.from, to: s.to, ...(m.profile.date_column ? { column: m.profile.date_column } : {}) })),
+      })),
+    );
+    // The rows and days of a file that were read from it: the rest is in another one.
+    const counted = new Map((await ws.all<{ id: string; n: number }>(rowsPerMember(tableName(id)))).map((r) => [r.id, r.n]));
+    const periodColumn = (members[0] as Candidate).profile.date_column;
+    const profile = await profileTable(ws, union, periodColumn, options.today, grain);
+    const found = await detectRoles(ws, union, profile);
+    await saveRoles(ws, found);
+    const coverage = found.period_parts && !profile.date_column ? { date_first: files[0]?.first, date_last: files.at(-1)?.last } : {};
+    const kind = await classifyTable(ws, found, profile, files.flatMap((f) => [f.file, f.sheet ?? ""]).filter(Boolean));
+    await saveTableKind(ws, kind);
+    out.tables.push({
+      ...profile,
+      ...(coverage.date_first && coverage.date_last ? { ...coverage, grain: "month" as const } : {}),
+      name: tableName(id),
+      file: `${files[0]?.file} … ${files.at(-1)?.file}`,
+      range: "",
+      ...(first.transposed ? { transposed: true, titles: parts.flatMap((t) => t.titles ?? []) } : {}),
+      members: ids,
+    } as ProfileSummary["tables"][number]);
+    out.roles = [...out.roles.filter((r) => !ids.includes(r.table_id)), found];
+    out.kinds = [...out.kinds.filter((k) => !ids.includes(k.table_id)), kind];
+    out.groups.push({
+      files: files.map((f) => ({ ...f, rows: counted.get(f.table_id) ?? 0 })),
+      decision: "added",
+      table: tableName(id),
+      ...(reasons.length ? { reasons } : {}),
+      ...(skips.length ? { repeated: skips } : {}),
+    });
+  }
+  return out;
 }
 
 const CHECK_MESSAGES: Record<TableCheck["kind"], (column: string) => string> = {

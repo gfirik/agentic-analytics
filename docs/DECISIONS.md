@@ -95,7 +95,8 @@ Release tags also attach `aa` binaries built with `bun build --compile` (Linux x
 - DuckDB's addon links against its shared library (`libduckdb.so`/`.dylib`/`duckdb.dll`), which `bun build --compile` doesn't carry, so the binary embeds the library, writes it once to a per-version cache folder and loads it before the addon (`apps/cli/src/native-lib.ts`, `scripts/build-binary.ts`).
 - The same offline eval gives byte-identical results through the binary and through Node (timings aside).
 - The cache folder is named after the `@duckdb/node-api` package version plus platform and architecture (e.g. `duckdb-1.5.6-r.1-linux-x64`).
-- `aa serve` in the binary has no viewer at `/` (its page points at a job's `report.html`); the API and MCP work.
+- The binary carries the built viewer as embedded files (2026-12-31; before that it had none). Started without a command, as a double-click does, it runs `aa start`: the server on 127.0.0.1, on the first free port from 8080, and the page in the default browser. A second start of the same version opens the page of the one already running.
+- Its jobs and logs go to one per-user folder (`~/.local/share/agentic-analytics`, `~/Library/Application Support/agentic-analytics`, `%LOCALAPPDATA%\agentic-analytics\data`), because a double-click starts it in whatever folder the system picks. A folder that already holds `data/jobs` keeps being used; `AA_DATA_DIR` names another.
 - The in-process ONNX embedder doesn't load in the binary (Transformers.js needs the sharp and onnxruntime native libraries), so the binary defaults to the hash embedder and says so; Docker remains the install path for semantic document search.
 - Prompts are inlined into `packages/agent/src/prompts.gen.ts` (checked by `bun run prompts:check`) instead of read from disk next to the source.
 
@@ -122,3 +123,17 @@ The landing page's engine machine (apps/docs/DESIGN.md §6, the plan in `docs/pl
 - The docs `assets` script also uses it at build time, in Playwright's Chromium, to render the machine's still images from the same scene.
 
 Nothing in the engine uses it, and no paid service is involved. Hand-written WebGL was the alternative: smaller, but the scene, the orbit controls and the picking would be ours to maintain.
+
+## D19. A model may suggest a column's role, in one narrow case (2026-12-31)
+
+Until now a model could only break a tie between roles the code proposed (semantics §2.4). Files with headers that say nothing left the owner to pick the customer and product by hand. A model may now suggest them (semantics §2.6), under limits that keep the rule "numbers only from code":
+
+- it sees headers and value shapes, never values, and answers with column numbers only;
+- the amount and the date stay with code;
+- the suggestion is checked where the figures can check it, and a person is always asked.
+
+Measured on twelve made-up files in real layouts: two needed it and both were read right, at about 700 tokens in and 300 to 400 out per file.
+
+## D20. Onest for the app and the report (2026-12-31)
+
+The app and the report use one typeface, **Onest** (SIL Open Font License 1.1), embedded in the page and the report file, so neither asks a font server for it. It covers Latin, Cyrillic and Uzbek letters. There is one light theme and no switch.

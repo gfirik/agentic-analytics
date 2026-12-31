@@ -74,3 +74,25 @@ export function scale(min: number, max: number, from: number, to: number): (v: n
 export function linePath<T extends Spot>(run: readonly T[], x: (at: number) => number, y: (v: number) => number): string {
   return run.length < 2 ? "" : run.map((s, i) => `${i ? "L" : "M"}${x(s.at).toFixed(1)} ${y(s.value).toFixed(1)}`).join("");
 }
+
+/**
+ * A smooth path through the points of one run that never rises above or falls below them: a monotone cubic
+ * (Fritsch–Carlson), flat at every turn, so the curve shows no high or low the numbers don't have.
+ */
+export function curvePath<T extends Spot>(run: readonly T[], x: (at: number) => number, y: (v: number) => number): string {
+  if (run.length < 2) return "";
+  const p = run.map((s) => [x(s.at), y(s.value)] as const);
+  const slope = p.slice(1).map((q, i) => (q[1] - (p[i]?.[1] ?? 0)) / (q[0] - (p[i]?.[0] ?? 0)));
+  const at = p.map((_, i) => {
+    const [a, b] = [slope[i - 1], slope[i]];
+    if (a === undefined || b === undefined) return a ?? b ?? 0;
+    return a * b <= 0 ? 0 : (2 * a * b) / (a + b);
+  });
+  return p.reduce((d, q, i) => {
+    const from = p[i - 1];
+    if (!from) return `M${q[0].toFixed(1)} ${q[1].toFixed(1)}`;
+    const h = (q[0] - from[0]) / 3;
+    const n = (v: number) => v.toFixed(1);
+    return `${d}C${n(from[0] + h)} ${n(from[1] + (at[i - 1] ?? 0) * h)} ${n(q[0] - h)} ${n(q[1] - (at[i] ?? 0) * h)} ${n(q[0])} ${n(q[1])}`;
+  }, "");
+}

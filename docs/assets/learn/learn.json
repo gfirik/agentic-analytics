@@ -253,8 +253,8 @@
         }
       }
     },
-    "N182": {
-      "id": "N182",
+    "N171": {
+      "id": "N171",
       "label": "revenue[channel=retail]_2026-03",
       "value": 28200.000000000007,
       "unit": "currency",
@@ -272,8 +272,8 @@
         }
       }
     },
-    "N183": {
-      "id": "N183",
+    "N172": {
+      "id": "N172",
       "label": "revenue[channel=retail]_2026-04",
       "value": 28800.000000000007,
       "unit": "currency",
@@ -291,8 +291,8 @@
         }
       }
     },
-    "N184": {
-      "id": "N184",
+    "N173": {
+      "id": "N173",
       "label": "revenue[channel=wholesale]_2026-03",
       "value": 15899.999999999998,
       "unit": "currency",
@@ -310,8 +310,8 @@
         }
       }
     },
-    "N185": {
-      "id": "N185",
+    "N174": {
+      "id": "N174",
       "label": "revenue[channel=wholesale]_2026-04",
       "value": 7400,
       "unit": "currency",
@@ -329,8 +329,8 @@
         }
       }
     },
-    "N187": {
-      "id": "N187",
+    "N176": {
+      "id": "N176",
       "label": "revenue[product=Filter blend 250g]_2026-03",
       "value": 10188.149999999996,
       "unit": "currency",
@@ -348,8 +348,8 @@
         }
       }
     },
-    "N188": {
-      "id": "N188",
+    "N177": {
+      "id": "N177",
       "label": "revenue[product=Filter blend 250g]_2026-04",
       "value": 9551.530000000002,
       "unit": "currency",
@@ -367,8 +367,8 @@
         }
       }
     },
-    "N189": {
-      "id": "N189",
+    "N178": {
+      "id": "N178",
       "label": "revenue[product=Drip bags x10]_2026-03",
       "value": 8797.739999999993,
       "unit": "currency",
@@ -386,8 +386,8 @@
         }
       }
     },
-    "N190": {
-      "id": "N190",
+    "N179": {
+      "id": "N179",
       "label": "revenue[product=Drip bags x10]_2026-04",
       "value": 8973.809999999996,
       "unit": "currency",
@@ -405,8 +405,8 @@
         }
       }
     },
-    "N191": {
-      "id": "N191",
+    "N180": {
+      "id": "N180",
       "label": "revenue[product=Espresso blend 250g]_2026-03",
       "value": 9214.11,
       "unit": "currency",
@@ -424,8 +424,8 @@
         }
       }
     },
-    "N192": {
-      "id": "N192",
+    "N181": {
+      "id": "N181",
       "label": "revenue[product=Espresso blend 250g]_2026-04",
       "value": 10274.660000000003,
       "unit": "currency",
@@ -443,8 +443,8 @@
         }
       }
     },
-    "N193": {
-      "id": "N193",
+    "N182": {
+      "id": "N182",
       "label": "revenue[product=Filter blend 1kg]_2026-03",
       "value": 5565.48,
       "unit": "currency",
@@ -462,8 +462,8 @@
         }
       }
     },
-    "N194": {
-      "id": "N194",
+    "N183": {
+      "id": "N183",
       "label": "revenue[product=Filter blend 1kg]_2026-04",
       "value": 3773.0099999999998,
       "unit": "currency",
@@ -481,8 +481,8 @@
         }
       }
     },
-    "N195": {
-      "id": "N195",
+    "N184": {
+      "id": "N184",
       "label": "revenue[product=Espresso blend 1kg]_2026-03",
       "value": 10334.52,
       "unit": "currency",
@@ -500,8 +500,8 @@
         }
       }
     },
-    "N196": {
-      "id": "N196",
+    "N185": {
+      "id": "N185",
       "label": "revenue[product=Espresso blend 1kg]_2026-04",
       "value": 3626.9900000000002,
       "unit": "currency",
@@ -519,8 +519,8 @@
         }
       }
     },
-    "N216": {
-      "id": "N216",
+    "N205": {
+      "id": "N205",
       "label": "contribution.v1 revenue 2026-04 by channel:delta:wholesale",
       "value": -8499.999999999998,
       "unit": "currency",
@@ -530,13 +530,13 @@
         "kind": "function",
         "fn": "delta",
         "inputs": [
-          "N185",
-          "N184"
+          "N174",
+          "N173"
         ]
       }
     },
-    "N217": {
-      "id": "N217",
+    "N206": {
+      "id": "N206",
       "label": "contribution.v1 revenue 2026-04 by channel:delta:retail",
       "value": 600,
       "unit": "currency",
@@ -546,13 +546,13 @@
         "kind": "function",
         "fn": "delta",
         "inputs": [
-          "N183",
-          "N182"
+          "N172",
+          "N171"
         ]
       }
     },
-    "N218": {
-      "id": "N218",
+    "N207": {
+      "id": "N207",
       "label": "contribution.v1 revenue 2026-04 by channel:delta:total",
       "value": -7899.999999999998,
       "unit": "currency",
@@ -562,13 +562,13 @@
         "kind": "function",
         "fn": "sum",
         "inputs": [
-          "N217",
-          "N216"
+          "N206",
+          "N205"
         ]
       }
     },
-    "N219": {
-      "id": "N219",
+    "N208": {
+      "id": "N208",
       "label": "contribution.v1 revenue 2026-04 by channel:share:wholesale",
       "value": 107.59493670886076,
       "unit": "percent",
@@ -578,13 +578,13 @@
         "kind": "function",
         "fn": "contribution.v1",
         "inputs": [
-          "N216",
-          "N218"
+          "N205",
+          "N207"
         ]
       }
     },
-    "N220": {
-      "id": "N220",
+    "N209": {
+      "id": "N209",
       "label": "contribution.v1 revenue 2026-04 by channel:share:retail",
       "value": -7.594936708860761,
       "unit": "percent",
@@ -594,13 +594,13 @@
         "kind": "function",
         "fn": "contribution.v1",
         "inputs": [
-          "N217",
-          "N218"
+          "N206",
+          "N207"
         ]
       }
     },
-    "N221": {
-      "id": "N221",
+    "N210": {
+      "id": "N210",
       "label": "contribution.v1 revenue 2026-04 by channel:magnitude:wholesale",
       "value": 8499.999999999998,
       "unit": "currency",
@@ -610,12 +610,12 @@
         "kind": "function",
         "fn": "abs",
         "inputs": [
-          "N216"
+          "N205"
         ]
       }
     },
-    "N222": {
-      "id": "N222",
+    "N211": {
+      "id": "N211",
       "label": "contribution.v1 revenue 2026-04 by channel:exceeds:wholesale",
       "value": 1,
       "unit": "other",
@@ -625,13 +625,13 @@
         "kind": "function",
         "fn": "abs_exceeds",
         "inputs": [
-          "N216",
-          "N218"
+          "N205",
+          "N207"
         ]
       }
     },
-    "N223": {
-      "id": "N223",
+    "N212": {
+      "id": "N212",
       "label": "contribution.v1 revenue 2026-04 by channel:magnitude:retail",
       "value": 600,
       "unit": "currency",
@@ -641,12 +641,12 @@
         "kind": "function",
         "fn": "abs",
         "inputs": [
-          "N217"
+          "N206"
         ]
       }
     },
-    "N235": {
-      "id": "N235",
+    "N224": {
+      "id": "N224",
       "label": "revenue__qty[product=Filter blend 250g]_2026-03",
       "value": 725,
       "unit": "count",
@@ -664,8 +664,8 @@
         }
       }
     },
-    "N236": {
-      "id": "N236",
+    "N225": {
+      "id": "N225",
       "label": "revenue__qty[product=Filter blend 250g]_2026-04",
       "value": 657,
       "unit": "count",
@@ -683,8 +683,8 @@
         }
       }
     },
-    "N237": {
-      "id": "N237",
+    "N226": {
+      "id": "N226",
       "label": "revenue__qty[product=Drip bags x10]_2026-03",
       "value": 636,
       "unit": "count",
@@ -702,8 +702,8 @@
         }
       }
     },
-    "N238": {
-      "id": "N238",
+    "N227": {
+      "id": "N227",
       "label": "revenue__qty[product=Drip bags x10]_2026-04",
       "value": 629,
       "unit": "count",
@@ -721,8 +721,8 @@
         }
       }
     },
-    "N239": {
-      "id": "N239",
+    "N228": {
+      "id": "N228",
       "label": "revenue__qty[product=Espresso blend 250g]_2026-03",
       "value": 691,
       "unit": "count",
@@ -740,8 +740,8 @@
         }
       }
     },
-    "N240": {
-      "id": "N240",
+    "N229": {
+      "id": "N229",
       "label": "revenue__qty[product=Espresso blend 250g]_2026-04",
       "value": 711,
       "unit": "count",
@@ -759,8 +759,8 @@
         }
       }
     },
-    "N241": {
-      "id": "N241",
+    "N230": {
+      "id": "N230",
       "label": "revenue__qty[product=Filter blend 1kg]_2026-03",
       "value": 25,
       "unit": "count",
@@ -778,8 +778,8 @@
         }
       }
     },
-    "N242": {
-      "id": "N242",
+    "N231": {
+      "id": "N231",
       "label": "revenue__qty[product=Filter blend 1kg]_2026-04",
       "value": 17,
       "unit": "count",
@@ -797,8 +797,8 @@
         }
       }
     },
-    "N243": {
-      "id": "N243",
+    "N232": {
+      "id": "N232",
       "label": "revenue__qty[product=Espresso blend 1kg]_2026-03",
       "value": 46,
       "unit": "count",
@@ -816,8 +816,8 @@
         }
       }
     },
-    "N244": {
-      "id": "N244",
+    "N233": {
+      "id": "N233",
       "label": "revenue__qty[product=Espresso blend 1kg]_2026-04",
       "value": 17,
       "unit": "count",
@@ -835,8 +835,8 @@
         }
       }
     },
-    "N245": {
-      "id": "N245",
+    "N234": {
+      "id": "N234",
       "label": "pvm.v1 revenue 2026-04 by product:pvm:volume",
       "value": -1911.0692416391892,
       "unit": "currency",
@@ -846,31 +846,31 @@
         "kind": "function",
         "fn": "pvm.v1",
         "inputs": [
-          "N187",
-          "N235",
-          "N188",
-          "N236",
-          "N189",
-          "N237",
-          "N190",
-          "N238",
-          "N191",
-          "N239",
-          "N192",
-          "N240",
-          "N193",
-          "N241",
-          "N194",
-          "N242",
-          "N195",
-          "N243",
-          "N196",
-          "N244"
+          "N176",
+          "N224",
+          "N177",
+          "N225",
+          "N178",
+          "N226",
+          "N179",
+          "N227",
+          "N180",
+          "N228",
+          "N181",
+          "N229",
+          "N182",
+          "N230",
+          "N183",
+          "N231",
+          "N184",
+          "N232",
+          "N185",
+          "N233"
         ]
       }
     },
-    "N246": {
-      "id": "N246",
+    "N235": {
+      "id": "N235",
       "label": "pvm.v1 revenue 2026-04 by product:pvm:mix",
       "value": -7170.844760355714,
       "unit": "currency",
@@ -880,31 +880,31 @@
         "kind": "function",
         "fn": "pvm.v1",
         "inputs": [
-          "N187",
-          "N235",
-          "N188",
-          "N236",
-          "N189",
-          "N237",
-          "N190",
-          "N238",
-          "N191",
-          "N239",
-          "N192",
-          "N240",
-          "N193",
-          "N241",
-          "N194",
-          "N242",
-          "N195",
-          "N243",
-          "N196",
-          "N244"
+          "N176",
+          "N224",
+          "N177",
+          "N225",
+          "N178",
+          "N226",
+          "N179",
+          "N227",
+          "N180",
+          "N228",
+          "N181",
+          "N229",
+          "N182",
+          "N230",
+          "N183",
+          "N231",
+          "N184",
+          "N232",
+          "N185",
+          "N233"
         ]
       }
     },
-    "N247": {
-      "id": "N247",
+    "N236": {
+      "id": "N236",
       "label": "pvm.v1 revenue 2026-04 by product:pvm:price",
       "value": 1181.9140019949161,
       "unit": "currency",
@@ -914,31 +914,31 @@
         "kind": "function",
         "fn": "pvm.v1",
         "inputs": [
-          "N187",
-          "N235",
-          "N188",
-          "N236",
-          "N189",
-          "N237",
-          "N190",
-          "N238",
-          "N191",
-          "N239",
-          "N192",
-          "N240",
-          "N193",
-          "N241",
-          "N194",
-          "N242",
-          "N195",
-          "N243",
-          "N196",
-          "N244"
+          "N176",
+          "N224",
+          "N177",
+          "N225",
+          "N178",
+          "N226",
+          "N179",
+          "N227",
+          "N180",
+          "N228",
+          "N181",
+          "N229",
+          "N182",
+          "N230",
+          "N183",
+          "N231",
+          "N184",
+          "N232",
+          "N185",
+          "N233"
         ]
       }
     },
-    "N248": {
-      "id": "N248",
+    "N237": {
+      "id": "N237",
       "label": "pvm.v1 revenue 2026-04 by product:pvm:total",
       "value": -7899.999999999986,
       "unit": "currency",
@@ -948,14 +948,14 @@
         "kind": "function",
         "fn": "sum",
         "inputs": [
-          "N245",
-          "N246",
-          "N247"
+          "N234",
+          "N235",
+          "N236"
         ]
       }
     },
-    "N509": {
-      "id": "N509",
+    "N535": {
+      "id": "N535",
       "label": "external refund rate benchmark (low)",
       "value": 1,
       "unit": "percent",
@@ -967,8 +967,8 @@
         "inputs": []
       }
     },
-    "N510": {
-      "id": "N510",
+    "N536": {
+      "id": "N536",
       "label": "external refund rate benchmark (high)",
       "value": 2,
       "unit": "percent",
@@ -980,8 +980,8 @@
         "inputs": []
       }
     },
-    "N511": {
-      "id": "N511",
+    "N537": {
+      "id": "N537",
       "label": "benchmark N66 vs W1:gap",
       "value": 1.3999999999999981,
       "unit": "percent",
@@ -992,13 +992,13 @@
         "fn": "benchmark_gap.v1",
         "inputs": [
           "N66",
-          "N509",
-          "N510"
+          "N535",
+          "N536"
         ]
       }
     },
-    "N588": {
-      "id": "N588",
+    "N614": {
+      "id": "N614",
       "label": "scenario impact.v1:recover_share:param_low",
       "value": 50,
       "unit": "percent",
@@ -1010,8 +1010,8 @@
         "inputs": []
       }
     },
-    "N589": {
-      "id": "N589",
+    "N615": {
+      "id": "N615",
       "label": "scenario impact.v1:recover_share:param_high",
       "value": 90,
       "unit": "percent",
@@ -1023,8 +1023,8 @@
         "inputs": []
       }
     },
-    "N590": {
-      "id": "N590",
+    "N616": {
+      "id": "N616",
       "label": "scenario impact.v1:recover_share:param_cost",
       "value": 6,
       "unit": "percent",
@@ -1036,8 +1036,8 @@
         "inputs": []
       }
     },
-    "N591": {
-      "id": "N591",
+    "N617": {
+      "id": "N617",
       "label": "scenario impact.v1:recover_share:impact_low",
       "value": 3994.999999999999,
       "unit": "currency",
@@ -1047,14 +1047,14 @@
         "kind": "function",
         "fn": "impact.v1:recover_share",
         "inputs": [
-          "N216",
-          "N590",
-          "N588"
+          "N205",
+          "N616",
+          "N614"
         ]
       }
     },
-    "N592": {
-      "id": "N592",
+    "N618": {
+      "id": "N618",
       "label": "scenario impact.v1:recover_share:impact_high",
       "value": 7190.999999999998,
       "unit": "currency",
@@ -1064,9 +1064,9 @@
         "kind": "function",
         "fn": "impact.v1:recover_share",
         "inputs": [
-          "N216",
-          "N590",
-          "N589"
+          "N205",
+          "N616",
+          "N615"
         ]
       }
     }
@@ -1472,21 +1472,21 @@
     "channel": [
       {
         "member": "wholesale",
-        "delta": "N216",
-        "share": "N219"
+        "delta": "N205",
+        "share": "N208"
       },
       {
         "member": "retail",
-        "delta": "N217",
-        "share": "N220"
+        "delta": "N206",
+        "share": "N209"
       }
     ],
-    "channelTotal": "N218",
+    "channelTotal": "N207",
     "pvm": {
-      "volume": "N245",
-      "mix": "N246",
-      "price": "N247",
-      "total": "N248"
+      "volume": "N234",
+      "mix": "N235",
+      "price": "N236",
+      "total": "N237"
     },
     "templates": [
       {
@@ -1564,37 +1564,37 @@
       {
         "id": "I13",
         "template": "trend_break.v1",
-        "metric": "customers",
+        "metric": "aov",
         "period": "2026-04"
       },
       {
         "id": "I14",
         "template": "anomaly.v1",
-        "metric": "customers",
+        "metric": "aov",
         "period": "2026-04"
       },
       {
         "id": "I15",
-        "template": "trend_break.v1",
-        "metric": "aov",
-        "period": "2026-04"
-      },
-      {
-        "id": "I16",
-        "template": "anomaly.v1",
-        "metric": "aov",
-        "period": "2026-04"
-      },
-      {
-        "id": "I17",
         "template": "trend.v1",
         "metric": "refund_rate",
         "period": "2026-06"
       },
       {
-        "id": "I18",
+        "id": "I16",
         "template": "trend.v1",
         "metric": "retail_revenue",
+        "period": "2026-06"
+      },
+      {
+        "id": "I17",
+        "template": "concentration.v1",
+        "metric": "revenue",
+        "period": "2026-06"
+      },
+      {
+        "id": "I18",
+        "template": "mix_shift.v1",
+        "metric": "revenue",
         "period": "2026-06"
       },
       {
@@ -1605,78 +1605,66 @@
       },
       {
         "id": "I20",
-        "template": "mix_shift.v1",
-        "metric": "revenue",
+        "template": "concentration.v1",
+        "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I21",
-        "template": "concentration.v1",
-        "metric": "revenue",
+        "template": "mix_shift.v1",
+        "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I22",
-        "template": "concentration.v1",
+        "template": "period_change.v1",
         "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I23",
-        "template": "mix_shift.v1",
+        "template": "period_change.v1",
         "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I24",
-        "template": "period_change.v1",
+        "template": "concentration.v1",
         "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I25",
-        "template": "period_change.v1",
+        "template": "concentration.v1",
         "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I26",
-        "template": "concentration.v1",
+        "template": "mix_shift.v1",
         "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I27",
-        "template": "concentration.v1",
+        "template": "period_change.v1",
         "metric": "units",
         "period": "2026-06"
       },
       {
         "id": "I28",
         "template": "mix_shift.v1",
-        "metric": "units",
-        "period": "2026-06"
+        "metric": "revenue",
+        "period": "2026-04"
       },
       {
         "id": "I29",
-        "template": "period_change.v1",
-        "metric": "units",
-        "period": "2026-06"
+        "template": "mix_shift.v1",
+        "metric": "revenue",
+        "period": "2026-04"
       },
       {
         "id": "I30",
-        "template": "mix_shift.v1",
-        "metric": "revenue",
-        "period": "2026-04"
-      },
-      {
-        "id": "I31",
-        "template": "mix_shift.v1",
-        "metric": "revenue",
-        "period": "2026-04"
-      },
-      {
-        "id": "I32",
         "template": "mix_shift.v1",
         "metric": "revenue",
         "period": "2026-04"
@@ -1705,7 +1693,7 @@
         "check": "C5",
         "about": "Missing values: Children is NA in 4 bookings (G1)",
         "pass": true,
-        "detail": "Q3 missing_value: 4 rows (N1052), SQL 4; cites rows 40602, 40669, 40681…"
+        "detail": "Q3 missing_value: 4 rows (N1089), SQL 4; cites rows 40602, 40669, 40681…"
       },
       {
         "dataset": "hotel-bookings",
@@ -1737,7 +1725,7 @@
         "check": "C5",
         "about": "Suppressed values: Data_value is blank for 2000-01 to 2002-09 (G3: 264 lines)",
         "pass": true,
-        "detail": "Q1 missing_value: 264 rows (N369), SQL 264; cites rows 2, 3, 4…"
+        "detail": "Q1 missing_value: 264 rows (N371), SQL 264; cites rows 2, 3, 4…"
       },
       {
         "dataset": "online-retail-ii",
@@ -1745,7 +1733,7 @@
         "check": "C3",
         "about": "Cancellations: invoice numbers starting with C (G1: 2,089 lines, 816 invoices)",
         "pass": true,
-        "detail": "Q1 prefixed_id: 2089 rows (N780), SQL 2089; cites rows 58, 117, 118…"
+        "detail": "Q1 prefixed_id: 2089 rows (N819), SQL 2089; cites rows 58, 117, 118…"
       },
       {
         "dataset": "online-retail-ii",
@@ -1753,7 +1741,7 @@
         "check": "C4",
         "about": "Negative quantities (G1: 2,431 lines)",
         "pass": true,
-        "detail": "Q2 negative_quantity: 2431 rows (N781), SQL 2431; cites rows 58, 117, 118…"
+        "detail": "Q2 negative_quantity: 2431 rows (N820), SQL 2431; cites rows 58, 117, 118…"
       },
       {
         "dataset": "online-retail-ii",
@@ -1761,7 +1749,7 @@
         "check": "C5",
         "about": "Missing customer IDs (G1: 21,051 lines)",
         "pass": true,
-        "detail": "Q3 missing_id: 21051 rows (N782), SQL 21051; cites rows 156, 157, 158…"
+        "detail": "Q3 missing_id: 21051 rows (N821), SQL 21051; cites rows 156, 157, 158…"
       },
       {
         "dataset": "online-retail-ii",
@@ -1780,7 +1768,7 @@
         "detail": "no finding at 2011-12"
       }
     ],
-    "realFile": "evals/results/2026-12-29-baseline-real.json"
+    "realFile": "evals/results/2026-12-31-baseline-real.json"
   },
   "retrieval": {
     "query": "wholesale price increase standing order paused",
@@ -1923,7 +1911,7 @@
       "quote": "Specialty coffee roasters typically see refunds of 1–2% of sales.",
       "url": "https://coffee-benchmarks.example/refunds"
     },
-    "gap": "N511"
+    "gap": "N537"
   },
   "agent": {
     "tools": [
@@ -1955,7 +1943,7 @@
           "period": "2026-04",
           "dimension": "customer"
         },
-        "output": "{\"metric\":\"revenue\",\"dimension\":\"customer\",\"from\":\"2026-03\",\"to\":\"2026-04\",\"facts\":{\"total\":{\"id\":\"N499\",\"value\":-7900,\"unit\":\"USD\",\"label\":\"drill_down revenue 2026-04 by customer:delta:total\"},\"change:Hotel Group LLC\":{\"id\":\"N483\",\"value\":-8500,\"unit\":\"USD\",\"label\":\"drill_down revenue 2026-04 by customer:delta:Hotel Group LLC\"},\"share:Hotel Group LLC\":{\"id\":\"N500\",\"value\":107.59,\"unit\":\"percent\",\"label\":\"drill_down…"
+        "output": "{\"metric\":\"revenue\",\"dimension\":\"customer\",\"from\":\"2026-03\",\"to\":\"2026-04\",\"facts\":{\"total\":{\"id\":\"N525\",\"value\":-7900,\"unit\":\"USD\",\"label\":\"drill_down revenue 2026-04 by customer:delta:total\"},\"change:Hotel Group LLC\":{\"id\":\"N509\",\"value\":-8500,\"unit\":\"USD\",\"label\":\"drill_down revenue 2026-04 by customer:delta:Hotel Group LLC\"},\"share:Hotel Group LLC\":{\"id\":\"N526\",\"value\":107.59,\"unit\":\"percent\",\"label\":\"drill_down…"
       },
       {
         "step": 11,
@@ -1980,7 +1968,7 @@
           "fact_id": "N66",
           "extract_id": "E7"
         },
-        "output": "{\"external\":true,\"low\":{\"id\":\"N509\",\"value\":1,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (low)\"},\"high\":{\"id\":\"N510\",\"value\":2,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (high)\"},\"gap\":{\"id\":\"N511\",\"value\":1.4,\"unit\":\"percent\",\"label\":\"benchmark N66 vs W1:gap\"}}"
+        "output": "{\"external\":true,\"low\":{\"id\":\"N535\",\"value\":1,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (low)\"},\"high\":{\"id\":\"N536\",\"value\":2,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (high)\"},\"gap\":{\"id\":\"N537\",\"value\":1.4,\"unit\":\"percent\",\"label\":\"benchmark N66 vs W1:gap\"}}"
       }
     ],
     "structured": {
@@ -2020,16 +2008,7 @@
             "causal_grade": "document_supported"
           }
         ],
-        "alternatives_rejected": [
-          {
-            "explanation": "Weaker retail demand",
-            "reason": "retail revenue grew over the same months"
-          }
-        ],
-        "confidence": "high",
-        "confidence_reasons": [
-          "One customer's order explains most of the drop, and the customer's email states why."
-        ]
+        "confidence": "high"
       }
     },
     "roles": {
@@ -2049,7 +2028,7 @@
       {
         "check": "V2",
         "name": "recompute",
-        "run": 295,
+        "run": 334,
         "failed": 0
       },
       {
@@ -2067,7 +2046,7 @@
       {
         "check": "V5",
         "name": "citations",
-        "run": 216,
+        "run": 248,
         "failed": 5
       },
       {
@@ -2124,7 +2103,7 @@
       }
     ],
     "summary": {
-      "numbers_checked": 286,
+      "numbers_checked": 325,
       "numbers_mismatched": 0,
       "citations_checked": 6,
       "claims_shipped": 14
@@ -2137,7 +2116,7 @@
       "title": "Revenue fell after March, driven by wholesale",
       "claims": [
         {
-          "text": "Revenue went from {{N13}} in 2026-03 to {{N12}} in 2026-04 (a change of {{N31}}, {{N32}}). It stood at {{N19}} in 2026-06.",
+          "text": "Revenue went from {{N13}} in 2026-03 to {{N12}} in 2026-04 ({{N31}}, {{N32}}). It stood at {{N19}} in 2026-06.",
           "facts": [
             "N13",
             "N12",
@@ -2149,21 +2128,21 @@
           "citations": []
         },
         {
-          "text": "By channel, “wholesale” fell {{N221}}, more than the whole drop; “retail” rose {{N223}}.",
+          "text": "By channel, “wholesale” fell {{N210}}, more than the whole drop; “retail” rose {{N212}}.",
           "facts": [
-            "N221",
-            "N223",
-            "N222"
+            "N210",
+            "N212",
+            "N211"
           ],
           "grade": "observed",
           "citations": []
         },
         {
-          "text": "By product, the price effect was {{N247}}, the volume effect {{N245}} and the mix effect {{N246}}.",
+          "text": "By product, {{N236}} of this came from prices, {{N234}} from the quantity sold and {{N235}} from which items were sold.",
           "facts": [
-            "N247",
-            "N245",
-            "N246"
+            "N236",
+            "N234",
+            "N235"
           ],
           "grade": "observed",
           "citations": []
@@ -2199,11 +2178,11 @@
     "action": {
       "id": "R1",
       "text": "Offer wholesale accounts a volume-tier discount to win back paused standing orders",
-      "low": "N591",
-      "high": "N592",
+      "low": "N617",
+      "high": "N618",
       "horizon": "next quarter"
     },
-    "facts": 286
+    "facts": 325
   },
   "router": {
     "spec": "openai-compatible:groq:openai/gpt-oss-120b | openai-compatible:cerebras:gpt-oss-120b",
@@ -2358,10 +2337,10 @@
         "job <job-id>",
         "▸ Reading files",
         "✓ Reading files (… ms)",
-        "▸ Profiling tables",
-        "✓ Profiling tables (… ms)",
-        "▸ Drafting metrics",
-        "✓ Drafting metrics (… ms)",
+        "▸ Checking your columns",
+        "✓ Checking your columns (… ms)",
+        "▸ Preparing the calculations",
+        "✓ Preparing the calculations (… ms)",
         "▸ Measuring",
         "✓ Measuring (… ms)",
         "▸ Finding changes",
@@ -2385,17 +2364,18 @@
         "▸ Writing the report",
         "✓ Writing the report (… ms)",
         "",
+        "Revenue rose by 1,200 USD in June 2026",
         "Revenue fell after March, driven by wholesale (a change of −7,900 USD).",
         "",
         "Findings:",
         "• Revenue fell after March, driven by wholesale",
-        "  Revenue went from 44,100 USD in 2026-03 to 36,200 USD in 2026-04 (a change of −7,900 USD, −17.9%). It stood at 37,000 USD in 2026-06.",
+        "  Revenue went from 44,100 USD in Mar 2026 to 36,200 USD in Apr 2026 (−7,900 USD, −17.9%). It stood at 37,000 USD in Jun 2026.",
         "• Refund rate rose after the packaging supplier switch",
-        "  Refund rate went from 1.2% in 2026-03 to 1.3% in 2026-04 (a change of 0.1 pp, 8.3%). It stood at 3.4% in 2026-06.",
-        "• Revenue for “Green Leaf Bakery” fell in 2026-06",
-        "  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in 2026-05 to 1,966.87 USD in 2026-06 (a change of −778.99 USD, −28.4%).",
+        "  Refund rate went from 1.2% in Mar 2026 to 1.3% in Apr 2026 (0.1 pp, 8.3%). It stood at 3.4% in Jun 2026.",
+        "• Revenue for “Green Leaf Bakery” fell in Jun 2026",
+        "  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in May 2026 to 1,966.87 USD in Jun 2026 (−778.99 USD, −28.4%).",
         "",
-        "Note: Amounts are nominal, as in the files; they are not adjusted for inflation.",
+        "Note: Amounts are as written in the files; they are not adjusted for inflation.",
         "",
         "Recommendations:",
         "• Offer wholesale accounts a volume-tier discount to win back paused standing orders",
@@ -2405,7 +2385,7 @@
         "",
         "Note: some metric definitions were assumed, not confirmed. Check them in the report's Metrics section.",
         "",
-        "3 of 5 finding(s) shown; 283 number(s) checked against the data, 0 did not match.",
+        "3 of 5 finding(s) shown; 322 number(s) checked against the data, 0 did not match.",
         "6 statement(s) failed the checks and were left out.",
         "job <job-id>",
         "Ask about it:       aa ask <job-id> \"why did it change?\"",
@@ -2457,7 +2437,7 @@
       "command": "AA_DEMO_MODEL=scripted bun run aa ask <job-id> \"why did revenue fall in April?\"",
       "lines": [
         "Scripted demo model (no LLM): a deterministic replay for examples/coffee-roaster.",
-        "• Revenue went from 44,100 USD in 2026-03 to 36,200 USD in 2026-04 (a change of −7,900 USD, −17.9%). It stood at 37,000 USD in 2026-06.",
+        "• Revenue went from 44,100 USD in Mar 2026 to 36,200 USD in Apr 2026 (−7,900 USD, −17.9%). It stood at 37,000 USD in Jun 2026.",
         "(1 statement(s) failed verification and were left out)"
       ],
       "normalised": []
@@ -2524,11 +2504,11 @@
         "job <job-id>",
         "▸ Reading files",
         "✓ Reading files (… ms)",
-        "▸ Profiling tables",
-        "✓ Profiling tables (… ms)",
-        "▸ Drafting metrics",
-        "✓ Drafting metrics (… ms)",
-        "▸ Waiting for your review",
+        "▸ Checking your columns",
+        "✓ Checking your columns (… ms)",
+        "▸ Preparing the calculations",
+        "✓ Preparing the calculations (… ms)",
+        "▸ Waiting for your answers",
         "",
         "Review the column roles and the drafted metric definitions. Every number in the report is computed from them.",
         "",
@@ -2593,8 +2573,8 @@
         "",
         "Wholesale revenue = sum of amount where (status is empty or status is not refunded) and channel is wholesale, per month, in USD (assumed)",
         "Metric wholesale_revenue? [a]ccept / [e]dit / [d]rop: a",
-        "▸ Waiting for your review",
-        "✓ Waiting for your review (… ms)",
+        "▸ Waiting for your answers",
+        "✓ Waiting for your answers (… ms)",
         "▸ Measuring",
         "✓ Measuring (… ms)",
         "▸ Finding changes",
@@ -2618,23 +2598,24 @@
         "▸ Writing the report",
         "✓ Writing the report (… ms)",
         "",
+        "Revenue rose by 1,200 USD in June 2026",
         "Revenue fell after March, driven by wholesale (a change of −7,900 USD).",
         "",
         "Findings:",
         "• Revenue fell after March, driven by wholesale",
-        "  Revenue went from 44,100 USD in 2026-03 to 36,200 USD in 2026-04 (a change of −7,900 USD, −17.9%). It stood at 37,000 USD in 2026-06.",
-        "• Revenue for “Green Leaf Bakery” fell in 2026-06",
-        "  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in 2026-05 to 1,966.87 USD in 2026-06 (a change of −778.99 USD, −28.4%).",
+        "  Revenue went from 44,100 USD in Mar 2026 to 36,200 USD in Apr 2026 (−7,900 USD, −17.9%). It stood at 37,000 USD in Jun 2026.",
+        "• Revenue for “Green Leaf Bakery” fell in Jun 2026",
+        "  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in May 2026 to 1,966.87 USD in Jun 2026 (−778.99 USD, −28.4%).",
         "• Wholesale revenue fell sharply after March",
-        "  Wholesale revenue went from 15,900 USD in 2026-03 to 7,400 USD in 2026-04 (a change of −8,500 USD, −53.5%). It stood at 7,300 USD in 2026-06.",
+        "  Wholesale revenue went from 15,900 USD in Mar 2026 to 7,400 USD in Apr 2026 (−8,500 USD, −53.5%). It stood at 7,300 USD in Jun 2026.",
         "",
-        "Note: Amounts are nominal, as in the files; they are not adjusted for inflation.",
+        "Note: Amounts are as written in the files; they are not adjusted for inflation.",
         "",
         "Recommendations:",
         "• Offer wholesale accounts a volume-tier discount to win back paused standing orders",
         "  Expected impact: 3,995 USD to 7,191 USD next quarter",
         "",
-        "3 of 5 finding(s) shown; 243 number(s) checked against the data, 0 did not match.",
+        "3 of 5 finding(s) shown; 280 number(s) checked against the data, 0 did not match.",
         "6 statement(s) failed the checks and were left out.",
         "job <job-id>",
         "Ask about it:       aa ask <job-id> \"why did it change?\"",
@@ -2657,10 +2638,10 @@
         "job <job-id>",
         "▸ Reading files",
         "✓ Reading files (… ms)",
-        "▸ Profiling tables",
-        "✓ Profiling tables (… ms)",
-        "▸ Drafting metrics",
-        "✓ Drafting metrics (… ms)",
+        "▸ Checking your columns",
+        "✓ Checking your columns (… ms)",
+        "▸ Preparing the calculations",
+        "✓ Preparing the calculations (… ms)",
         "▸ Measuring",
         "✓ Measuring (… ms)",
         "▸ Finding changes",
@@ -2684,17 +2665,18 @@
         "▸ Writing the report",
         "✓ Writing the report (… ms)",
         "",
-        "Revenue fell after March, alongside wholesale (a change of −7,900 USD).",
+        "Revenue rose by 1,200 USD in June 2026",
+        "Revenue fell in Apr 2026, mostly “wholesale” (a change of −7,900 USD).",
         "",
         "Findings:",
-        "• Revenue fell after March, alongside wholesale",
-        "  Revenue went from 44,100 USD in 2026-03 to 36,200 USD in 2026-04 (a change of −7,900 USD, −17.9%). It stood at 37,000 USD in 2026-06.",
-        "• Refund rate rose in 2026-04",
-        "  Refund rate went from 1.2% in 2026-03 to 1.3% in 2026-04 (a change of 0.1 pp, 8.3%). It stood at 3.4% in 2026-06.",
-        "• Revenue for “Green Leaf Bakery” fell in 2026-06",
-        "  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in 2026-05 to 1,966.87 USD in 2026-06 (a change of −778.99 USD, −28.4%).",
+        "• Revenue fell in Apr 2026, mostly “wholesale”",
+        "  Revenue went from 44,100 USD in Mar 2026 to 36,200 USD in Apr 2026 (−7,900 USD, −17.9%). It stood at 37,000 USD in Jun 2026.",
+        "• Refund rate rose in Apr 2026",
+        "  Refund rate went from 1.2% in Mar 2026 to 1.3% in Apr 2026 (0.1 pp, 8.3%). It stood at 3.4% in Jun 2026.",
+        "• Revenue for “Green Leaf Bakery” fell in Jun 2026",
+        "  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in May 2026 to 1,966.87 USD in Jun 2026 (−778.99 USD, −28.4%).",
         "",
-        "Note: Amounts are nominal, as in the files; they are not adjusted for inflation.",
+        "Note: Amounts are as written in the files; they are not adjusted for inflation.",
         "",
         "Recommendations:",
         "• Offer wholesale accounts a volume-tier discount to win back paused standing orders",
@@ -2704,8 +2686,8 @@
         "",
         "Note: some metric definitions were assumed, not confirmed. Check them in the report's Metrics section.",
         "",
-        "3 of 5 finding(s) shown; 283 number(s) checked against the data, 0 did not match.",
-        "7 statement(s) failed the checks and were left out.",
+        "3 of 5 finding(s) shown; 322 number(s) checked against the data, 0 did not match.",
+        "2 statement(s) failed the checks and were left out.",
         "job <job-id>",
         "Ask about it:       aa ask <job-id> \"why did it change?\"",
         "Check any number:   aa explain <job-id> N13",
@@ -2725,8 +2707,8 @@
         "[1/1] coffee-roaster: 6/6 checks pass · … s",
         "",
         "coffee-roaster C1 pass: The job completes on the workbook — report with 5 findings, 2 data-quality items",
-        "coffee-roaster C2 pass: Every number re-computes — 286 numbers recomputed before the report shipped (a mismatch would have stopped the job), 0 claims dropped for breaking a definition",
-        "coffee-roaster C3 pass: Revenue fell in April (G1: 44,100 → 36,200) — F1: A change in revenue",
+        "coffee-roaster C2 pass: Every number re-computes — 325 numbers recomputed before the report shipped (a mismatch would have stopped the job), 0 claims dropped for breaking a definition",
+        "coffee-roaster C3 pass: Revenue fell in April (G1: 44,100 → 36,200) — F1: Revenue fell in 2026-04, mostly “wholesale”",
         "coffee-roaster C4 pass: March's rise (G1: 42,900 → 44,100, +2.8%) is too small to report — no finding at 2026-03",
         "coffee-roaster C5 pass: The ×1000 packaging cost in the Monthly sheet (G2) — Q2 unit_error cites rows 3…",
         "coffee-roaster C6 pass: Dates that read either day-first or month-first — Q1 date_format_ambiguity cites rows 40, 41, 42…",
@@ -2742,10 +2724,10 @@
   "tutorials": {
     "evidence": {
       "without": {
-        "title": "Revenue fell after March, alongside wholesale",
+        "title": "Revenue fell in 2026-04, mostly “wholesale”",
         "claims": [
           {
-            "text": "Revenue went from $44,100 in 2026-03 to $36,200 in 2026-04 (a change of −$7,900, −17.9%). It stood at $37,000 in 2026-06.",
+            "text": "Revenue went from $44,100 in 2026-03 to $36,200 in 2026-04 (−$7,900, −17.9%). It stood at $37,000 in 2026-06.",
             "grade": "observed",
             "sources": []
           },
@@ -2755,7 +2737,7 @@
             "sources": []
           },
           {
-            "text": "By product, the price effect was $1,181.91, the volume effect −$1,911.07 and the mix effect −$7,170.84.",
+            "text": "By product, $1,181.91 of this came from prices, −$1,911.07 from the quantity sold and −$7,170.84 from which items were sold.",
             "grade": "observed",
             "sources": []
           }
@@ -2765,7 +2747,7 @@
         "title": "Revenue fell after March, driven by wholesale",
         "claims": [
           {
-            "text": "Revenue went from $44,100 in 2026-03 to $36,200 in 2026-04 (a change of −$7,900, −17.9%). It stood at $37,000 in 2026-06.",
+            "text": "Revenue went from $44,100 in 2026-03 to $36,200 in 2026-04 (−$7,900, −17.9%). It stood at $37,000 in 2026-06.",
             "grade": "observed",
             "sources": []
           },
@@ -2775,7 +2757,7 @@
             "sources": []
           },
           {
-            "text": "By product, the price effect was $1,181.91, the volume effect −$1,911.07 and the mix effect −$7,170.84.",
+            "text": "By product, $1,181.91 of this came from prices, −$1,911.07 from the quantity sold and −$7,170.84 from which items were sold.",
             "grade": "observed",
             "sources": []
           },
@@ -2829,7 +2811,7 @@
             "currency": "USD",
             "wait": true
           },
-          "result": "<job-id>: done\n\nRevenue fell after March, driven by wholesale (a change of −7,900 USD).\n\nFindings:\n• Revenue fell after March, driven by wholesale\n  Revenue went from 44,100 USD in 2026-03 to 36,200 USD in 2026-04 (a change of −7,900 USD, −17.9%). It stood at 37,000 USD in 2026-06.\n• Refund rate rose after the packaging supplier switch\n  Refund rate went from 1.2% in 2026-03 to 1.3% in 2026-04 (a change of 0.1 pp, 8.3%). It stood at 3.4% in 2026-06.\n• Revenue for “Green Leaf Bakery” fell in 2026-06\n  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in 2026-05 to 1,966.87 USD in 2026-06 (a change of −778.99 USD, −28.4%).\n\nNote: Amounts are nominal, as in the files; they are not adjusted for inflation.\n\nRecommendations:\n• Offer wholesale accounts a volume-tier discount to win back paused standing orders\n  Expected impact: 3,995 USD to 7,191 USD next quarter\n• Return to the previous packaging supplier, or fix the new valve bags\n  Expected impact: 407 USD to 732.60 USD next two months\n\nNote: some metric definitions were assumed, not confirmed. Check them in the report's Metrics section."
+          "result": "<job-id>: done\n\nRevenue rose by 1,200 USD in June 2026\nRevenue fell after March, driven by wholesale (a change of −7,900 USD).\n\nFindings:\n• Revenue fell after March, driven by wholesale\n  Revenue went from 44,100 USD in Mar 2026 to 36,200 USD in Apr 2026 (−7,900 USD, −17.9%). It stood at 37,000 USD in Jun 2026.\n• Refund rate rose after the packaging supplier switch\n  Refund rate went from 1.2% in Mar 2026 to 1.3% in Apr 2026 (0.1 pp, 8.3%). It stood at 3.4% in Jun 2026.\n• Revenue for “Green Leaf Bakery” fell in Jun 2026\n  Revenue for “Green Leaf Bakery” went from 2,745.86 USD in May 2026 to 1,966.87 USD in Jun 2026 (−778.99 USD, −28.4%).\n\nNote: Amounts are as written in the files; they are not adjusted for inflation.\n\nRecommendations:\n• Offer wholesale accounts a volume-tier discount to win back paused standing orders\n  Expected impact: 3,995 USD to 7,191 USD next quarter\n• Return to the previous packaging supplier, or fix the new valve bags\n  Expected impact: 407 USD to 732.60 USD next two months\n\nNote: some metric definitions were assumed, not confirmed. Check them in the report's Metrics section."
         },
         {
           "tool": "explain_number",
@@ -2845,7 +2827,7 @@
             "job_id": "<job-id>",
             "question": "Why did revenue drop in April?"
           },
-          "result": "{\n  \"answer\": [\n    \"Revenue went from 44,100 USD in 2026-03 to 36,200 USD in 2026-04 (a change of −7,900 USD, −17.9%). It stood at 37,000 USD in 2026-06.\"\n  ],\n  \"claims\": [\n    {\n      \"text\": \"Revenue went from {{N13}} in 2026-03 to {{N12}} in 2026-04 (a change of {{N31}}, {{N32}}). It stood at {{N19}} in 2026-06.\",\n      \"facts\": [\n        \"N13\",\n        \"N12\",\n        \"N31\",\n        \"N32\",\n        \"N19\"\n      ],\n      \"citations\": [],\n      \"causal_grade\": \"observed\",\n      \"verified\": true\n    }\n  ],\n  \"facts\": [\n    {\n      \"id\": \"N12\",\n      \"label\": \"revenue_2026-04\",\n      \"value\": 36200.00000000003,\n      \"unit\": \"currency\",\n      \"currency\": \"USD\",\n      \"metric_id\": \"revenue\",\n      \"computation\": {\n        \"kind\": \"sql\",\n        \"sql\": \"WITH m1 AS (SELECT strftime(\\\"date\\\", '%Y-%m') AS period, sum(\\\"amount\\\") AS value FROM \\\"t_t1\\\" WHERE NOT _is_total AND \\\"date\\\" IS NOT NULL AND ((\\\"status\\\" IS NULL) OR (\\\"status\\\" NOT IN ($1))) AND strftime(\\\"date\\\", '%Y-%m') BETWEEN $2 AND $3 GROUP BY ALL)\\nSELECT period, value FROM m1 ORDER BY period\",\n        \"params\": {\n          \"$1\": \"refunded\",\n          \"$2\": \"2026-04\",\n          \"$3\": \"2026-04\",\n          \"input_rows\": 1020\n        }\n      },\n      \"citations\": [\n        {\n          \"source_id\": \"T1\",\n          \"rows\": [\n            3095,\n            3096,\n            3097,\n            3098,\n            3099,\n         …"
+          "result": "{\n  \"answer\": [\n    \"Revenue went from 44,100 USD in Mar 2026 to 36,200 USD in Apr 2026 (−7,900 USD, −17.9%). It stood at 37,000 USD in Jun 2026.\"\n  ],\n  \"claims\": [\n    {\n      \"text\": \"Revenue went from {{N13}} in 2026-03 to {{N12}} in 2026-04 ({{N31}}, {{N32}}). It stood at {{N19}} in 2026-06.\",\n      \"facts\": [\n        \"N13\",\n        \"N12\",\n        \"N31\",\n        \"N32\",\n        \"N19\"\n      ],\n      \"citations\": [],\n      \"causal_grade\": \"observed\",\n      \"verified\": true\n    }\n  ],\n  \"facts\": [\n    {\n      \"id\": \"N12\",\n      \"label\": \"revenue_2026-04\",\n      \"value\": 36200.00000000003,\n      \"unit\": \"currency\",\n      \"currency\": \"USD\",\n      \"metric_id\": \"revenue\",\n      \"computation\": {\n        \"kind\": \"sql\",\n        \"sql\": \"WITH m1 AS (SELECT strftime(\\\"date\\\", '%Y-%m') AS period, sum(\\\"amount\\\") AS value FROM \\\"t_t1\\\" WHERE NOT _is_total AND \\\"date\\\" IS NOT NULL AND ((\\\"status\\\" IS NULL) OR (\\\"status\\\" NOT IN ($1))) AND strftime(\\\"date\\\", '%Y-%m') BETWEEN $2 AND $3 GROUP BY ALL)\\nSELECT period, value FROM m1 ORDER BY period\",\n        \"params\": {\n          \"$1\": \"refunded\",\n          \"$2\": \"2026-04\",\n          \"$3\": \"2026-04\",\n          \"input_rows\": 1020\n        }\n      },\n      \"citations\": [\n        {\n          \"source_id\": \"T1\",\n          \"rows\": [\n            3095,\n            3096,\n            3097,\n            3098,\n            3099,\n            3100,\n            …"
         }
       ]
     },
@@ -3098,15 +3080,15 @@
         },
         {
           "label": "wholesale",
-          "fact": "N216"
+          "fact": "N205"
         },
         {
           "label": "share of the drop",
-          "fact": "N219"
+          "fact": "N208"
         },
         {
           "label": "PVM mix effect",
-          "fact": "N246"
+          "fact": "N235"
         }
       ],
       "source": "facts, insights and decompositions of the run"
@@ -3233,7 +3215,7 @@
         },
         {
           "label": "benchmark gap",
-          "fact": "N511",
+          "fact": "N537",
           "note": "Specialty coffee roasters typically see refunds of 1–2% of sales."
         }
       ],
@@ -3296,7 +3278,7 @@
         },
         {
           "label": "drill_down",
-          "note": "{\"metric\":\"revenue\",\"dimension\":\"customer\",\"from\":\"2026-03\",\"to\":\"2026-04\",\"facts\":{\"total\":{\"id\":\"N499\",\"value\":-7900,\"unit\":\"USD\",\"label\"…"
+          "note": "{\"metric\":\"revenue\",\"dimension\":\"customer\",\"from\":\"2026-03\",\"to\":\"2026-04\",\"facts\":{\"total\":{\"id\":\"N525\",\"value\":-7900,\"unit\":\"USD\",\"label\"…"
         },
         {
           "label": "search_documents",
@@ -3308,7 +3290,7 @@
         },
         {
           "label": "compare_benchmark",
-          "note": "{\"external\":true,\"low\":{\"id\":\"N509\",\"value\":1,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (low)\"},\"high\":{\"id\":\"N510\",\"value\":…"
+          "note": "{\"external\":true,\"low\":{\"id\":\"N535\",\"value\":1,\"unit\":\"percent\",\"label\":\"external refund rate benchmark (low)\"},\"high\":{\"id\":\"N536\",\"value\":…"
         }
       ],
       "source": "the planner's tool calls in the run (scripted planner)"
@@ -3322,7 +3304,7 @@
         },
         {
           "label": "facts to recompute",
-          "value": "286"
+          "value": "325"
         }
       ],
       "steps": [
@@ -3335,7 +3317,7 @@
         },
         {
           "label": "V2 recompute",
-          "detail": "295 checks, 0 failed",
+          "detail": "334 checks, 0 failed",
           "outputs": [
             1
           ]
@@ -3356,7 +3338,7 @@
         },
         {
           "label": "V5 citations",
-          "detail": "216 checks, 5 failed",
+          "detail": "248 checks, 5 failed",
           "outputs": [
             4
           ]
@@ -3391,7 +3373,7 @@
         },
         {
           "label": "V2",
-          "value": "295/295",
+          "value": "334/334",
           "note": "all passed"
         },
         {
@@ -3406,7 +3388,7 @@
         },
         {
           "label": "V5",
-          "value": "211/216",
+          "value": "243/248",
           "note": "5 failed"
         },
         {
@@ -3448,7 +3430,7 @@
         },
         {
           "label": "facts",
-          "value": "286"
+          "value": "325"
         }
       ],
       "steps": [
@@ -3490,8 +3472,8 @@
         },
         {
           "label": "R1 impact",
-          "fact": "N591",
-          "note": "to N592, next quarter"
+          "fact": "N617",
+          "note": "to N618, next quarter"
         }
       ],
       "source": "the verified report.json of the run"

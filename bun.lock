@@ -66,9 +66,8 @@
         "@agentic-analytics/web": "workspace:*",
         "@astrojs/react": "^4.4.2",
         "@astrojs/starlight": "^0.36.3",
-        "@fontsource-variable/source-serif-4": "^5.3.1",
+        "@fontsource-variable/onest": "6.0.2",
         "@fontsource/ibm-plex-mono": "^5.3.0",
-        "@fontsource/ibm-plex-sans": "^5.3.0",
         "@modelcontextprotocol/sdk": "^1.32.1",
         "astro": "^5.18.2",
         "mermaid": "^12.2.0",
@@ -145,6 +144,7 @@
         "@agentic-analytics/eval-datasets": "workspace:*",
         "@agentic-analytics/retrieval": "workspace:*",
         "@agentic-analytics/server": "workspace:*",
+        "@fontsource-variable/onest": "6.0.2",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
         "@vitejs/plugin-react": "^6.1.2",
@@ -243,6 +243,7 @@
         "@agentic-analytics/analysis": "workspace:*",
         "@agentic-analytics/metrics": "workspace:*",
         "@agentic-analytics/models": "workspace:*",
+        "@agentic-analytics/profile": "workspace:*",
         "@agentic-analytics/retrieval": "workspace:*",
         "@agentic-analytics/schema": "workspace:*",
         "@agentic-analytics/store": "workspace:*",
@@ -251,7 +252,6 @@
       },
       "devDependencies": {
         "@agentic-analytics/ingest": "workspace:*",
-        "@agentic-analytics/profile": "workspace:*",
       },
     },
     "packages/analysis": {
@@ -349,6 +349,7 @@
         "react-dom": "^19.3.1",
       },
       "devDependencies": {
+        "@fontsource-variable/onest": "^6.0.2",
         "@types/react": "^19.3.0",
         "@types/react-dom": "^19.3.0",
         "happy-dom": "^21.0.3",
@@ -661,11 +662,9 @@
 
     "@expressive-code/plugin-text-markers": ["@expressive-code/plugin-text-markers@0.41.7", "", { "dependencies": { "@expressive-code/core": "^0.41.7" } }, "sha512-Ewpwuc5t6eFdZmWlFyeuy3e1PTQC0jFvw2Q+2bpcWXbOZhPLsT7+h8lsSIJxb5mS7wZko7cKyQ2RLYDyK6Fpmw=="],
 
-    "@fontsource-variable/source-serif-4": ["@fontsource-variable/source-serif-4@5.3.1", "", {}, "sha512-4Rtay22SC4lMvw11r/+9kxANB6P3M0X8s1NudBC2v0J1KU2y3DcMoNcT3lBoZ/CqLirzf+StlO6UlJilyrvaUg=="],
+    "@fontsource-variable/onest": ["@fontsource-variable/onest@6.0.2", "", {}, "sha512-Nd8rXBzMcf6UeK+E5qDEqp+bFKdRtOkG7LTANnBTfZk+v+9/E22Wa40QWSOp8EwEyX3s12qZRwJ4DsBopnEQSA=="],
 
     "@fontsource/ibm-plex-mono": ["@fontsource/ibm-plex-mono@5.3.0", "", {}, "sha512-eTgnZjZEGk1QtD3ZstF+Vclo2HLAni8YMy34/DxllwZvyz1lR/1RF/xTiAquOBO7MvqBx8D2Ig2WCPMVfdZu7Q=="],
-
-    "@fontsource/ibm-plex-sans": ["@fontsource/ibm-plex-sans@5.3.0", "", {}, "sha512-CbE4CbbEEZJX860XyUiRpsksXIQR8Rp2XDva2VO53NJox9tVNtusrysd2x5YkUEY3ErQ66W1IiiQL8/wihhw5w=="],
 
     "@grammyjs/types": ["@grammyjs/types@5.0.0", "", {}, "sha512-iq1Qrq1iPKkB8yAa0qSuIURMZOCuqTY5pWy5gHpCeL1oQ+GPadGhw/cDTVE8waJwuCzacUzuIjRv1sESvk7u7A=="],
 

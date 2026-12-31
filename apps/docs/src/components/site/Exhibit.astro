@@ -297,6 +297,7 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
 <style>
   /* The walkthrough: a step bar over the exhibit and its margin column. */
   .aa-walk {
+    --aa-on-field: color-mix(in srgb, var(--aa-ink) 22%, transparent); /* a line on the mint */
     position: relative;
     container: aa-walk / inline-size;
   }
@@ -311,7 +312,7 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
     justify-content: space-between;
     gap: var(--aa-space-3) var(--aa-space-5);
     padding-bottom: var(--aa-space-3);
-    border-bottom: 1px solid var(--aa-rule);
+    border-bottom: 1px solid var(--aa-on-field);
   }
   [data-walk="pin"] .aa-walk-bar {
     display: flex;
@@ -381,8 +382,7 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
     transition: background-color 200ms var(--aa-ease);
   }
   .aa-walk-n {
-    font: 500 0.75rem / 1 var(--aa-font-mono);
-    letter-spacing: var(--aa-label-tracking);
+    font: 500 var(--aa-text-note) / 1 var(--aa-font-sans);
     color: var(--aa-ink-2);
   }
   .aa-walk-how {
@@ -395,8 +395,9 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
   }
   .aa-walk-dot {
     width: 1.25rem;
-    height: 2px;
-    background: var(--aa-rule);
+    height: 4px;
+    border-radius: var(--aa-radius-chip);
+    background: var(--aa-on-field);
   }
   .aa-walk-dot.is-on {
     background: var(--aa-ink);
@@ -434,15 +435,16 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
   /* The steps as a list (reduced motion and no JS: every note open; the tap list where nothing pins: each opens on tap). */
   .aa-walk-list {
     list-style: none;
-    margin: var(--aa-space-6) 0 0;
-    padding: 0;
-    border-top: 1px solid var(--aa-rule-strong);
+    margin: var(--aa-space-5) 0 0;
+    padding: var(--aa-space-1) var(--aa-space-5);
+    border-radius: var(--aa-radius-panel);
+    background: var(--aa-raised);
   }
   [data-walk="pin"] .aa-walk-list {
     display: none;
   }
-  .aa-walk-item {
-    border-bottom: 1px solid var(--aa-rule);
+  .aa-walk-item + .aa-walk-item {
+    border-top: 1px solid var(--aa-rule);
   }
   /* The step's caption is its disclosure: the whole row is the target (at least 44px), a plus that turns as it opens. */
   .aa-walk-item-head {
@@ -463,7 +465,7 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
     content: "+";
     flex: none;
     margin-left: auto;
-    font: 500 1rem / 1 var(--aa-font-mono);
+    font: 500 1rem / 1 var(--aa-font-sans);
     color: var(--aa-ink-2);
     transition: transform var(--aa-fast) var(--aa-ease);
   }
@@ -488,7 +490,7 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
     }
   }
 
-  /* The exhibit: a raised report page with a hairline. */
+  /* The exhibit: a white report page on the mint. */
   .aa-exhibit {
     margin: 0;
     min-width: 0;
@@ -497,16 +499,13 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
     display: grid;
     gap: var(--aa-space-4);
     padding: var(--aa-space-5) var(--aa-space-5) var(--aa-space-4);
-    border: 1px solid var(--aa-rule);
-    border-radius: var(--aa-radius);
+    border-radius: var(--aa-radius-panel);
     background: var(--aa-raised);
   }
   .aa-exhibit-title {
     padding-bottom: var(--aa-space-3);
-    border-bottom: 1px solid var(--aa-rule-strong);
-    font: 500 var(--aa-text-label) / 1.3 var(--aa-font-mono);
-    letter-spacing: var(--aa-label-tracking);
-    text-transform: uppercase;
+    border-bottom: 1px solid var(--aa-rule);
+    font: 500 var(--aa-text-label) / 1.3 var(--aa-font-sans);
     color: var(--aa-ink-3);
   }
   .aa-exhibit-line {
@@ -526,14 +525,14 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
     align-items: center;
     gap: 0.4rem;
     padding-top: var(--aa-space-3);
-    border-top: 1px solid var(--aa-rule-strong);
-    font: 400 var(--aa-text-note) / 1.4 var(--aa-font-mono);
+    border-top: 1px solid var(--aa-rule);
+    font: 400 var(--aa-text-note) / 1.4 var(--aa-font-sans);
     color: var(--aa-ink-2);
   }
   .aa-exhibit-caption {
     margin-top: var(--aa-space-3);
-    font: 400 var(--aa-text-note) / 1.5 var(--aa-font-mono);
-    color: var(--aa-ink-3);
+    font: 400 var(--aa-text-note) / 1.5 var(--aa-font-sans);
+    color: var(--aa-ink-2);
   }
 
   /* Pinned on a laptop screen (under 900px of height, site v5 PR 2): the report page sets closer so the whole hero fits
@@ -669,7 +668,7 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
   .aa-leader {
     position: absolute;
     height: 0;
-    border-top: 1px solid var(--aa-rule-strong);
+    border-top: 1px solid var(--aa-ink);
     pointer-events: none;
   }
   .aa-leader[hidden] {
@@ -683,9 +682,9 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
     z-index: 3;
     display: grid;
     gap: var(--aa-space-2);
-    padding: var(--aa-space-3) 0 var(--aa-space-3) var(--aa-space-3);
-    border-left: 1px solid var(--aa-ink);
-    background: var(--aa-page);
+    padding: var(--aa-space-3) var(--aa-space-4);
+    border-radius: var(--aa-radius);
+    background: var(--aa-raised);
     font: 400 var(--aa-text-note) / 1.45 var(--aa-font-sans);
     color: var(--aa-ink-2);
     animation: aa-slide 150ms var(--aa-ease);
@@ -716,9 +715,6 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
     }
     .aa-note {
       position: static;
-      border-left: 0;
-      border-top: 1px solid var(--aa-ink);
-      padding: var(--aa-space-3) 0 0;
     }
   }
   /* Pinned, every note shares one grid cell and one shows at a time: the column is as tall as the tallest note from
@@ -758,8 +754,9 @@ const plural = (k: number, one: string, many: string) => `${k} ${k === 1 ? one :
     grid-column: 1 / -1;
     margin-top: var(--aa-space-6);
     gap: var(--aa-space-3);
-    padding: var(--aa-space-4) 0;
-    background: var(--aa-page);
+    padding: var(--aa-space-5);
+    border-radius: var(--aa-radius-panel);
+    background: var(--aa-raised);
   }
   .aa-ledger-value,
   .aa-ledger-ok {

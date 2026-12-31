@@ -4,7 +4,7 @@ import { type Fact, type Report, validateReport } from "@agentic-analytics/schem
 import { Window } from "happy-dom";
 import { afterEach, describe, expect, it } from "vitest";
 import { linePath, periodIndex, runs, scale, textWidth } from "../src/charts/geometry.ts";
-import { formatPeriodLabel, formatShort, formatValue, grainWord } from "../src/format.ts";
+import { formatPeriodLabel, formatShort, formatValue } from "../src/format.ts";
 import { renderReportHtml } from "../src/index.ts";
 import { plainLabel } from "../src/labels.ts";
 
@@ -89,7 +89,10 @@ describe("a finding's trend chart", () => {
       "N9004",
       "N9005",
     ]);
-    expect(chart?.querySelectorAll(".dot.mk").length).toBe(2);
+    expect(chart?.querySelectorAll(".bar.mk").length).toBe(2);
+    // From zero: June's 90 against May's 140 is a bar 90/140 as high, not a sliver.
+    const bars = [...(chart?.querySelectorAll(".bar") ?? [])].map((b) => Number(b.getAttribute("height")));
+    expect((bars[5] ?? 0) / (bars[4] ?? 1)).toBeCloseTo(90 / 140, 6);
     expect([...(chart?.querySelectorAll("tbody th") ?? [])].map((x) => x.textContent)).toEqual([
       "Jun 2025",
       "May 2025",
@@ -153,11 +156,11 @@ describe("chart marks and gaps", () => {
     r.facts.push({ ...base, id: "N9900", label: "revenue_2020-01" }, { ...base, id: "N9901", label: "revenue_2020-02" });
     f.claims[0] = { ...claim, facts: ["N9900", "N9901", "N9005"] };
     const chart = (await open(r)).querySelector("#F1 .chart");
-    expect(chart?.querySelectorAll(".dot.mk").length).toBe(0);
+    expect(chart?.querySelectorAll(".mk").length).toBe(0);
     expect(chart?.querySelector(".key.mk")).toBeNull();
     f.claims[0] = { ...claim, facts: ["N9900", "N9002", "N9005"] };
     const one = (await open(r)).querySelector("#F1 .chart");
-    expect([...(one?.querySelectorAll(".dot.mk") ?? [])].length).toBe(1);
+    expect([...(one?.querySelectorAll(".bar.mk") ?? [])].length).toBe(1);
   });
 
   it("draws a value alone between two gaps as a dot on the small line too", async () => {
@@ -273,7 +276,8 @@ describe("chart text at phone width", () => {
 describe("a label on a slope", () => {
   it("stands on the side the line leaves free", async () => {
     // Down into the marked month and a little further down after it: the line comes from the upper left.
-    const r = withSeries(months(0, 6), [110, 120, 130, 80, 75, 90]);
+    // One value below zero, so the chart is a line and not bars.
+    const r = withSeries(months(0, 6), [110, 120, 130, 80, 75, -5]);
     const claim = r.findings[0]?.claims[0];
     if (claim) claim.facts = ["N9002", "N9003"];
     const marked = (await open(r)).querySelector("#F1 .chart svg text.val");
@@ -319,11 +323,15 @@ describe("wording", () => {
       "2026-03-05",
       "2026",
     ]);
-    expect(["day", "month"].map(grainWord)).toEqual(["daily", "monthly"]);
   });
 
   it("says what a fact is in plain words, and leaves an unknown label readable", () => {
     const name = (label: string) => plainLabel({ label }, (id) => ({ revenue: "Revenue", aov: "AOV" })[id] ?? id);
+    expect(name("I4 new_lost.v1 revenue 2026-12:new_value")).toBe("Bought in Dec 2026 by those who bought nothing the period before");
+    expect(name("I1 gone_quiet.v1 revenue|customer=Orzu Savdo 2026-11:quiet_total")).toBe("Bought since Nov 2026");
+    expect(name("pareto.a_share.customer_ttm")).toBe("Share of sales from the customers that bring most of the sales, last twelve months");
+    expect(name("top3_share.product_ttm")).toBe("Share of sales from the 3 largest products, last twelve months");
+    expect(name("rank1_value.customer_ttm")).toBe("Sales from customer number 1, last twelve months");
     expect(name("revenue_2026-04")).toBe("Revenue, Apr 2026");
     expect(name("revenue[customer=A, B]_2026-04")).toBe("Revenue for A, B, Apr 2026");
     expect(name("I5 trend_break.v1 revenue 2026-04:change_pct")).toBe("Change in revenue, Apr 2026");
@@ -357,6 +365,6 @@ describe("the page's own protection", () => {
       verification: { ...r.verification, numbers_checked: 0, numbers_mismatched: 0 },
     });
     for (const id of ["findings", "recs", "metrics"]) expect(html).not.toContain(`id="${id}"`);
-    expect(html).not.toContain("0/0 numbers verified");
+    expect(html).not.toContain("numbers recomputed");
   });
 });

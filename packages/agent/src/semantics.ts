@@ -115,7 +115,10 @@ export async function semanticsParts(
   assumptionId: string,
   quarantined: readonly string[] = [],
   roleAssumption: ReadonlyMap<string, string> = new Map(),
+  /** Tables read from several files and the tables of those files: the report's sources are files, so it names the first. */
+  unions: ReadonlyMap<string, readonly string[]> = new Map(),
 ): Promise<SemanticsParts> {
+  const home = (id: string) => unions.get(id)?.[0] ?? id;
   const out = new Set(quarantined);
   const modelTable = input.business_model.table_id;
   const dropModel = modelTable !== undefined && out.has(modelTable);
@@ -140,7 +143,7 @@ export async function semanticsParts(
         value: f.value,
         unit: "percent",
         computation: { kind: "sql", sql: f.sql.text, params: Object.fromEntries(f.sql.params.map((p, i) => [`$${i + 1}`, p])) },
-        citations: f.source_id ? [{ source_id: f.source_id }] : [],
+        citations: f.source_id ? (unions.get(f.source_id) ?? [f.source_id]).map((source_id) => ({ source_id })) : [],
         verified: false,
       } satisfies Fact;
     });
@@ -151,7 +154,7 @@ export async function semanticsParts(
   const roles = s.roles.map(
     (r) =>
       ({
-        table_id: r.table_id,
+        table_id: home(r.table_id),
         column: r.column,
         role: r.role,
         status: r.status,
@@ -169,7 +172,7 @@ export async function semanticsParts(
   const model = s.business_model.model;
   return {
     roles,
-    table_kinds: s.table_kinds.map((k) => ({ table_id: k.table_id, kind: k.kind as TableKind["kind"], evidence: [...k.evidence] })),
+    table_kinds: s.table_kinds.map((k) => ({ table_id: home(k.table_id), kind: k.kind as TableKind["kind"], evidence: [...k.evidence] })),
     business_model: {
       model,
       status: s.business_model.status,

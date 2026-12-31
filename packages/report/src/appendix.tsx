@@ -2,6 +2,7 @@
 /** @jsxImportSource react */
 // Everything behind the findings: data-quality notes, open questions, and how the report was made (report-schema §6).
 import type { Report, Source } from "@agentic-analytics/schema";
+import { issueName } from "./labels.ts";
 import { Chips, type Ctx, Text } from "./parts.tsx";
 import { NotRunView, SemanticsView } from "./sections.tsx";
 
@@ -23,7 +24,7 @@ function Issues({ issues, ctx }: { issues: Report["data_quality"]; ctx: Ctx }) {
   return issues.map((q) => (
     <div key={q.id} className="claim">
       <p>
-        <b>{q.kind.replace(/_/g, " ")}</b> <span className="muted">({q.severity})</span>: <Text text={q.description} ctx={ctx} />
+        <b>{issueName(q.kind)}.</b> <Text text={q.description} ctx={ctx} />
       </p>
       <Chips citations={q.citations} ctx={ctx} />
     </div>
@@ -32,30 +33,32 @@ function Issues({ issues, ctx }: { issues: Report["data_quality"]; ctx: Ctx }) {
 
 /** The issues that can change a conclusion: shown before anything else. */
 export function DataQualityWarning({ report, ctx }: Props) {
-  const high = report.data_quality.filter(isHigh);
+  // With no numbers to show, what went wrong with each file is the report.
+  const none = report.summary.no_numbers !== undefined;
+  const high = none ? report.data_quality : report.data_quality.filter(isHigh);
   return high.length ? (
     <section aria-labelledby="dq" className="banner">
-      <h2 id="dq">Data-quality warning</h2>
+      <h2 id="dq">{none ? "What happened with your files" : "Check your data first"}</h2>
       <Issues issues={high} ctx={ctx} />
     </section>
   ) : null;
 }
 
 function DataQualityNotes({ report, ctx }: Props) {
-  const notes = report.data_quality.filter((q) => !isHigh(q));
+  const notes = report.summary.no_numbers === undefined ? report.data_quality.filter((q) => !isHigh(q)) : [];
   return notes.length ? (
     <section aria-labelledby="dq-notes">
-      <h2 id="dq-notes">Data-quality notes</h2>
+      <h2 id="dq-notes">Notes on your data</h2>
       <Issues issues={notes} ctx={ctx} />
     </section>
   ) : null;
 }
 
-export function OpenQuestionsView({ report, ctx }: Props) {
-  if (!report.open_questions.length) return null;
+export function OpenQuestionsView({ report, ctx, noModel }: Props & { noModel: boolean }) {
+  if (!report.open_questions.length && !noModel) return null;
   return (
     <section aria-labelledby="oq">
-      <h2 id="oq">Open questions</h2>
+      <h2 id="oq">What would make this report better</h2>
       <div className="list">
         {report.open_questions.map((q) => (
           <div key={q.id} className="panel">
@@ -65,10 +68,22 @@ export function OpenQuestionsView({ report, ctx }: Props) {
               </b>
             </p>
             <p className="muted">
-              <Text text={q.why_it_matters} ctx={ctx} /> Would change: {q.would_change.join(", ")}.
+              <Text text={q.why_it_matters} ctx={ctx} />
+              {q.would_change.length ? ` Would change: ${q.would_change.join(", ")}.` : ""}
             </p>
           </div>
         ))}
+        {noModel ? (
+          <div className="panel">
+            <p>
+              <b>Connect an AI model</b>
+            </p>
+            <p className="muted">
+              It adds likely reasons and ideas for what to do next. The numbers are worked out without one either way. The guide's first
+              page shows how, for free.
+            </p>
+          </div>
+        ) : null}
       </div>
     </section>
   );
@@ -79,13 +94,13 @@ export function Appendix({ report, ctx }: Props) {
   const v = report.verification;
   return (
     <details className="made">
-      <summary>How this report was made: data notes, assumptions, definitions, sources and checks</summary>
+      <summary>How this report was made</summary>
       <div className="made-body">
         <DataQualityNotes report={report} ctx={ctx} />
         {report.analyses_not_run?.length ? <NotRunView entries={report.analyses_not_run} /> : null}
         {report.assumptions.length ? (
           <section aria-labelledby="assumptions">
-            <h2 id="assumptions">Assumptions</h2>
+            <h2 id="assumptions">What was assumed</h2>
             <ul>
               {report.assumptions.map((a) => (
                 <li key={a.id}>
@@ -99,7 +114,7 @@ export function Appendix({ report, ctx }: Props) {
 
         {report.metrics.length ? (
           <section aria-labelledby="metrics">
-            <h2 id="metrics">Metric definitions</h2>
+            <h2 id="metrics">How each number is defined</h2>
             <div className="list">
               {report.metrics.map((m) => (
                 <div key={m.id} className="panel">
@@ -118,7 +133,7 @@ export function Appendix({ report, ctx }: Props) {
         ) : null}
         {report.roles?.length || report.table_kinds?.length ? <SemanticsView report={report} ctx={ctx} /> : null}
         <section aria-labelledby="sources">
-          <h2 id="sources">Sources</h2>
+          <h2 id="sources">Your files</h2>
           <ul>
             {report.sources.map((s) => (
               <li key={s.id}>
@@ -131,7 +146,7 @@ export function Appendix({ report, ctx }: Props) {
         </section>
 
         <section aria-labelledby="verification">
-          <h2 id="verification">Verification</h2>
+          <h2 id="verification">Checks</h2>
           <div className="verify-grid">
             <div className="stat">
               <b>
@@ -139,21 +154,25 @@ export function Appendix({ report, ctx }: Props) {
               </b>
               numbers re-checked against their SQL
             </div>
-            <div className="stat">
-              <b>
-                {v.rederived_metrics - v.rederivation_mismatches}/{v.rederived_metrics}
-              </b>
-              metrics re-derived independently
-            </div>
+            {v.rederived_metrics ? (
+              <div className="stat">
+                <b>
+                  {v.rederived_metrics - v.rederivation_mismatches}/{v.rederived_metrics}
+                </b>
+                metrics re-derived independently
+              </div>
+            ) : null}
             <div className="stat">
               <b>{v.definition_violations}</b>definition violations
             </div>
-            <div className="stat">
-              <b>
-                {v.citations_checked - v.citations_unsupported}/{v.citations_checked}
-              </b>
-              citations supported
-            </div>
+            {v.citations_checked ? (
+              <div className="stat">
+                <b>
+                  {v.citations_checked - v.citations_unsupported}/{v.citations_checked}
+                </b>
+                citations supported
+              </div>
+            ) : null}
           </div>
           {v.claims_dropped.length || v.claims_downgraded.length ? (
             <ul className="reasons">

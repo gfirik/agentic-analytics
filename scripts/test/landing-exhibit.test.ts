@@ -21,6 +21,7 @@ import type { PipelineData } from "../../apps/docs/src/components/pipeline-scene
 import {
   LEARN_STAGES,
   machineStations,
+  reportPicture,
   STATION_INFO,
   STATION_OF_STAGE,
   sceneInput,
@@ -228,9 +229,9 @@ describe("landing markup", () => {
     for (const [f, known] of [
       ["pages/index.astro", "<Hero />"],
       ["components/site/landing/Hero.astro", "you can audit."],
-      ["components/site/landing/EngineBand.astro", "stations, from your files"],
-      ["components/site/landing/HowItWorks.astro", "from the same run."],
-      ["components/site/landing/WhyDifferent.astro", "The model never does arithmetic"],
+      ["components/site/landing/EngineBand.astro", "Your sales files go in"],
+      ["components/site/landing/HowItWorks.astro", "from one recorded run."],
+      ["components/site/landing/WhyDifferent.astro", "The AI never does the maths"],
       ["components/site/landing/Results.astro", "How quality is measured"],
       ["components/site/landing/Quickstart.astro", "Four doors, one engine"],
       ["components/site/landing/SectionHead.astro", "<slot />"],
@@ -323,19 +324,19 @@ describe("status strip", () => {
     expect(text(base)).toEqual([
       "v0.1.0 pre-release",
       "real public data: 3/4 checks",
-      "real-model smoke: 3/3 jobs, 0 wrong numbers",
+      "test with a free AI model: 3/3 jobs, 0 numbers differed on a second count",
       "1,456 tests",
-      "verifier on every report",
-      "nightly regression: 30 generated businesses",
+      "every report checked before you see it",
+      "nightly test: 30 made-up businesses",
     ]);
     expect(statusStrip(base).at(-1)?.href).toBe("#results");
     expect(statusStrip(base).filter((i) => i.href)).toHaveLength(1);
     expect(text({ ...base, changelog: "## v0.1.0\n", smoke: { completed: 2, datasets: 3, mismatches: 1 } }).slice(0, 3)).toEqual([
       "v0.1.0 release",
       "real public data: 3/4 checks",
-      "real-model smoke: 2/3 jobs, 1 wrong number",
+      "test with a free AI model: 2/3 jobs, 1 number differed on a second count",
     ]);
-    expect(text({ ...base, smoke: { completed: 0, datasets: 3, mismatches: null } })[2]).toBe("real-model smoke: 0/3 jobs");
+    expect(text({ ...base, smoke: { completed: 0, datasets: 3, mismatches: null } })[2]).toBe("test with a free AI model: 0/3 jobs");
   });
 
   it("never headlines the regression suite's partial pass", () => {
@@ -369,16 +370,16 @@ describe("hero proof chips (site v5 PR 1b)", () => {
   it("states each figure from its run, with the run's file as its source", () => {
     const chips = proofChips(base);
     expect(chips.map((c) => [c.id, c.figure, c.text, c.href])).toEqual([
-      ["real", "2/3", "real-data checks", "#results"],
-      ["numbers", "0", "wrong numbers", "#results"],
-      ["verifier", "V1–V8", "verifier", "how-it-works/verifier/"],
-      ["local", "", "runs on free local models", "models/running-free/"],
+      ["real", "2/3", "public-data checks", "#results"],
+      ["numbers", "0", "mismatched numbers", "#results"],
+      ["verifier", "8", "checks per report", "how-it-works/verifier/"],
+      ["local", "", "runs on your computer", "models/running-free/"],
     ]);
     expect(chips[0]?.source).toContain("evals/results/r.json");
     expect(chips[1]?.source).toContain("evals/results/s.json");
     expect(chips[1]?.source).toContain("3/3 jobs");
     expect(chips[3]?.source).toContain("planner ollama:qwen3.5:9b");
-    expect(proofChips({ ...base, smoke: { ...base.smoke, mismatches: 1 } })[1]?.text).toBe("wrong number");
+    expect(proofChips({ ...base, smoke: { ...base.smoke, mismatches: 1 } })[1]?.text).toBe("mismatched number");
   });
 
   it("leaves out a chip its data doesn't support, rather than soften it", () => {
@@ -394,13 +395,18 @@ describe("hero proof chips (site v5 PR 1b)", () => {
     const ROOT = join(import.meta.dirname, "..", "..");
     const pipeline = JSON.parse(readFileSync(join(ROOT, "docs/assets/readme/pipeline.json"), "utf8")) as PipelineData;
     const chips = proofChips({ ...base, checks: pipeline.checks, defaults: resolveModelConfig({}).models });
-    expect(chips.find((c) => c.id === "verifier")?.figure).toBe(`V1–V${pipeline.checks.length}`);
+    expect(chips.find((c) => c.id === "verifier")?.figure).toBe(String(pipeline.checks.length));
     expect(chips.map((c) => c.id)).toContain("local");
   });
 });
 
 describe("engine machine (the same run as the pipeline stages and the exhibit)", () => {
   const ROOT = join(import.meta.dirname, "..", "..");
+  const facts = (
+    JSON.parse(readFileSync(join(ROOT, "apps/docs/src/data/coffee.json"), "utf8")) as {
+      report: { facts: { id: string; label: string; value: number }[] };
+    }
+  ).report.facts;
   const pipeline = JSON.parse(readFileSync(join(ROOT, "docs/assets/readme/pipeline.json"), "utf8")) as PipelineData;
 
   it("its stations are the run's stages, in the run's order, grouped by the one mapping, after the doors", () => {
@@ -411,22 +417,34 @@ describe("engine machine (the same run as the pipeline stages and the exhibit)",
     expect(stations.flatMap((s) => s.stages)).toEqual(pipeline.stages.filter((st) => st in STATION_OF_STAGE));
     expect(pipeline.stages.every((st) => st in STATION_OF_STAGE)).toBe(true);
     for (const s of stations.slice(1)) for (const st of s.stages) expect(STATION_OF_STAGE[st]).toBe(s.key);
-    // The scene draws the same stations, in the same order, and one gate light per check the verifier ran.
-    const scene = sceneInput(pipeline);
-    expect(scene.stations.map((s) => s.key)).toEqual(stations.map((s) => s.key));
+    // The scene draws the tour's pieces, in the same order, and one gate light per check the verifier ran.
+    const scene = sceneInput(pipeline, facts);
+    expect(scene.pieces.map((p) => p.key)).toEqual(tourStops(stations).map((s) => s.key));
+    expect(scene.pieces.map((p) => p.kind)).toEqual(["files", "read", "count", "reasons", "check", "report"]);
     expect(scene.checks).toEqual(pipeline.checks.map((c) => ({ check: c.check, failed: c.failed })));
-    // The scroll tour (site v5): about seven stops of neighbouring pieces, which together show every station and
-    // both side pieces exactly once, the stations in line order.
+    // The scroll tour (site v5): six stops, one per drawn piece, which together stand for every station and both
+    // side pieces exactly once, the stations in line order.
     const tour = tourStops(stations);
-    expect(tour.length).toBeGreaterThanOrEqual(6);
-    expect(tour.length).toBeLessThanOrEqual(7);
+    expect(tour).toHaveLength(6);
     const members = tour.flatMap((s) => s.members);
     expect([...members].sort()).toEqual([...stations.map((s) => s.key), "vault", "models"].sort());
     const onLine = members.filter((k) => k !== "vault" && k !== "models");
     expect(onLine).toEqual(stations.map((s) => s.key));
     expect(tour[0]?.members).toEqual(["doors"]);
     expect(tour.at(-1)?.members).toEqual(["render"]);
-    for (const s of tour) expect(s.title).not.toMatch(/\d/);
+    for (const s of tour) expect([s.short, s.title, s.text].join(" ")).not.toMatch(/\d/);
+  });
+
+  it("the report at the end of the line shows the run's own months and customers: the month that fell, the one who stopped", () => {
+    const picture = reportPicture(pipeline, facts);
+    // The example's sales sheet, added up by hand: January to April, and the hotel's standing order in March.
+    expect(picture.months.map((m) => Number(m.value.toFixed(2)))).toEqual([41_200, 42_900, 44_100, 36_200]);
+    expect(picture.months.at(-1)?.at).toBe(pipeline.change.period);
+    expect(picture.stopped).toEqual({ name: "Hotel Group LLC", before: 8_500, after: 0 });
+    expect(picture.customers.at(-1)).toEqual(picture.stopped);
+    const drawn = sceneInput(pipeline, facts).report;
+    expect(drawn.months).toEqual(picture.months.map((m) => m.value));
+    expect(drawn.customers.at(-1)).toEqual({ before: 8_500, after: 0 });
   });
 
   it("each station's sheet links to Learn stage pages that exist, and every Learn stage page is linked", () => {
@@ -460,7 +478,7 @@ describe("engine machine (the same run as the pipeline stages and the exhibit)",
     const tokens = Object.fromEntries(
       Object.entries(TONES).map(([k, v]) => [k, new RegExp(`${v}:\\s*(#[0-9a-f]{6});`).exec(css)?.[1] ?? ""]),
     ) as unknown as Tokens;
-    const built = buildMachine(sceneInput(pipeline), tokens);
+    const built = buildMachine(sceneInput(pipeline, facts), tokens);
     const lights: { check: string; pass: boolean; hex: string }[] = [];
     built.scene.traverse((o) => {
       if (typeof o.userData.check === "string") {
