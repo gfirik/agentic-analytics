@@ -19,7 +19,7 @@ Every series has a point for each job period (a period where any metric has data
 
 ## 2. Baselines, noise and materiality
 
-**Counts move by chance.** A count's change is material only from the square root of the value it is measured against (a Poisson count's standard deviation; `countWobble`): 12 customers to 10 is no news, 12 to 8 is. Applied by `period_change.v1`, `trend_break.v1` and `anomaly.v1`.
+**Counts move by chance.** A count's change is material only from the square root of the value it is measured against (a Poisson count's standard deviation; `countWobble`): 12 customers to 10 is no news, 12 to 8 is. Applied by `period_change.v1`, `trend_break.v1`, `anomaly.v1` and the scorecard (§12), and recomputed by V2.
 
 **Percent change.** Δ% = (value ÷ base − 1) × 100 is stated (as a `change_pct` fact) only when the base is positive. From 0 it is undefined, and from a negative base it flips the sign (a loss going −10 → −5 would read −50%), so the change is stated alone. The materiality test still uses the relative size against |base|.
 

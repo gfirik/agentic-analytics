@@ -1,4 +1,4 @@
-export { materiality, relativeChangePct } from "./baselines.ts";
+export { countWobble, materiality, relativeChangePct } from "./baselines.ts";
 export { concentrationFacts } from "./concentration-query.ts";
 export type { ConcentrationEntry } from "./concentration-section.ts";
 export { pvm, rateMix } from "./decompose.ts";

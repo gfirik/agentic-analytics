@@ -104,7 +104,7 @@ If no number could be computed, the report no longer says "No material changes w
 
 | Reason | What to do |
 |---|---|
-| `every file was rejected (see Files not read)` | Fix each file as its line says: unzip, make it smaller, save it as UTF-8. |
+| `none of them could be opened` | Fix each file as its line says: unzip, make it smaller, save it as UTF-8. |
 | `no table was found (add a spreadsheet or CSV with one header row)` | Add a table. Documents alone give no numbers. |
 | `no column was recognised as a date and an amount (name them, for example, date and amount)` | Pick the columns on the page, or rename the headers to the words above. |
 | `no date falls in a whole period before today's date (check the date the job ran as, or the dates)` | Check the `--today` value and the dates in the file. |

@@ -159,10 +159,12 @@ export const copiedFiles = (report: Report): string[] => [
 export function LargestFalls({ overview, findings, ctx }: { overview: Overview; findings: Report["findings"]; ctx: Ctx }) {
   const value = (id: string | undefined) => (id && ctx.facts.get(id)?.value) || 0;
   const told = (name: string) => findings.some((f) => f.title.includes(`“${name}”`));
-  const falls = overview.by.flatMap((d) => {
-    const [most] = d.members.filter((m) => value(m.change) < 0).sort((a, b) => value(a.change) - value(b.change));
-    return most?.change && !told(most.name) ? [{ name: most.name, change: most.change }] : [];
-  });
+  const falls = overview.by
+    .flatMap((d) => {
+      const [most] = d.members.filter((m) => value(m.change) < 0).sort((a, b) => value(a.change) - value(b.change));
+      return most?.change && !told(most.name) ? [{ name: most.name, change: most.change }] : [];
+    })
+    .sort((a, b) => value(a.change) - value(b.change));
   if (!falls.length) return null;
   return (
     <p>
@@ -170,7 +172,10 @@ export function LargestFalls({ overview, findings, ctx }: { overview: Overview; 
       {falls.map((f, i) => (
         <span key={f.name}>
           {i ? " and " : ""}
-          {f.name} (<Num id={f.change} ctx={ctx} signed />)
+          {f.name}{" "}
+          <span className="nw">
+            (<Num id={f.change} ctx={ctx} signed />)
+          </span>
         </span>
       ))}
       . The list below keeps to moves beyond the usual ups and downs.

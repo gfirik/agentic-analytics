@@ -51,7 +51,7 @@ describe("a job that read no numbers", () => {
 
   it("only a gzip file: says every file was rejected, and the summary lists it under Files not read", async () => {
     const { report } = await run([{ name: "listings.csv.gz", bytes: new Uint8Array([0x1f, 0x8b, 0x08, 0, 0, 0, 0, 0, 0, 3]) }]);
-    expect(report.summary.headline).toBe("No numbers could be read from these files: every file was rejected (see Files not read).");
+    expect(report.summary.headline).toBe("No numbers could be read from these files: none of them could be opened.");
     expect(report.summary.no_numbers).toBe("files_rejected");
     const t = reportSummaryText(report);
     expect(t).toContain("Files not read:");

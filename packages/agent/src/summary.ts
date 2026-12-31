@@ -57,7 +57,7 @@ export async function noNumbersInput(ws: Workspace, facts: Iterable<{ readonly m
 }
 
 const NO_NUMBERS_TEXT: Record<NoNumbersReason, string> = {
-  files_rejected: "every file was rejected (see Files not read)",
+  files_rejected: "none of them could be opened",
   no_table: "no table was found (add a spreadsheet or CSV with one header row)",
   headers_not_recognised: "no column was recognised as a date and an amount (name them, for example, date and amount)",
   no_dates:

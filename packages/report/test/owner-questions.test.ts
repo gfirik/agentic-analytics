@@ -44,7 +44,7 @@ const falls = (titles: string[]) => {
 
 describe("the largest falls under What changed", () => {
   it("names the largest customer and product fall that no finding tells", () => {
-    expect(falls([])).toMatch(/^The largest falls in money, in Dec 2026: Baraka \(.*4,938,000.*\) and Powder \(.*8,128,000.*\)\./);
+    expect(falls([])).toMatch(/^The largest falls in money, in Dec 2026: Powder \(.*8,128,000.*\) and Baraka \(.*4,938,000.*\)\./);
     expect(falls(["Revenue for “Baraka” fell in 2026-12"])).toMatch(/^The largest fall in money, in Dec 2026: Powder/);
     expect(falls(["Revenue for “Baraka” fell in 2026-12", "Revenue for “Powder” fell in 2026-12"])).toBe("");
   });
