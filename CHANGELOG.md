@@ -22,6 +22,8 @@
   - A lasting change is dated to a period that carried it, not to a nearly flat one beside it.
   - A customer who used to buy and has stopped is named, with what they spent last; a slow buyer is not called lost.
   - A trend is told from its first period to its last, not as a slope; the report opens with the amounts.
+  - The largest fall of a customer and of a product is always named, and a new customer no longer opens the list in a month that fell.
+  - A count that moves by no more than chance (12 customers to 10), or a level that comes back, is no longer reported as a change.
   - Year-ago comparisons follow the calendar; findings state the change on last year too.
   - A level shift must beat a straight line and be more than one spike; a spike that comes back is said to be a one-off.
   - Large dimensions are narrowed to the members that moved most instead of skipped.
