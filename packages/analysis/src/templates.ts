@@ -1,7 +1,16 @@
 // Insight templates (docs/specs/analysis-library.md §3). Each is a pure function over series that returns an
 // `Insight`: every number as a `Calc` (or a reference to a measured point), a materiality verdict, a
 // confidence, and notes for tests skipped for lack of data (each becomes an open question).
-import { type Baseline, chooseBaseline, type Grain, MIN_PERIODS, materiality, noiseBand, relativeChangePct } from "./baselines.ts";
+import {
+  type Baseline,
+  chooseBaseline,
+  countWobble,
+  type Grain,
+  MIN_PERIODS,
+  materiality,
+  noiseBand,
+  relativeChangePct,
+} from "./baselines.ts";
 import { type Contribution, contribution, contributionCalcs, type MemberChange } from "./decompose.ts";
 import { MIN_SPIKE } from "./seasonal.ts";
 import { lineSse, mannKendall, mean, median, outlierZ, sse, theilSen } from "./stats.ts";
@@ -17,6 +26,7 @@ export type TemplateId =
   | "concentration.v1"
   | "dependence.v1"
   | "new_lost.v1"
+  | "gone_quiet.v1"
   | "mix_shift.v1"
   | "ratio_shift.v1"
   | "benchmark_gap.v1";
@@ -94,7 +104,10 @@ export function periodChange(s: Series, grain: Grain = "month", minPct = 5, agai
   // change with 6+ periods). For YoY there are rarely 6 year-over-year changes to measure, so the
   // period-over-period band stands in; recorded in STATE.md.
   const band = noiseBand(s.points, i);
-  const m = materiality(delta.value, relativeChangePct(delta.value, base.value), band, mean(valuesOf(s.points)), { minPct });
+  const m = materiality(delta.value, relativeChangePct(delta.value, base.value), band, mean(valuesOf(s.points)), {
+    minPct,
+    minAbs: countWobble(s.unit, base.value),
+  });
   return {
     template: "period_change.v1",
     series: s.id,
@@ -129,18 +142,37 @@ export function trend(s: Series): Insight | { readonly skipped: string } {
     fn: "theil_sen",
     inputs: refs,
   };
+  const [first, last] = [pts[0] as Point, pts.at(-1) as Point];
+  const [from, to] = [refs[0] as Ref, refs.at(-1) as Ref];
+  // Where it started and where it stands: what the report says. The slope is what makes it a trend.
+  const across: Calc = {
+    name: "across",
+    label: "change from the first period to the last",
+    value: last.value - first.value,
+    unit: s.unit,
+    fn: "delta",
+    inputs: [to, from],
+  };
+  const pct = pctChange("across_pct", to, from, last.value, first.value);
   const p: Calc = { name: "p_value", label: "Mann–Kendall p-value", value: mk.p, unit: "ratio", fn: "mann_kendall", inputs: refs };
   return {
     template: "trend.v1",
     series: s.id,
     metric: s.metric,
     ...(s.member ? { member: s.member } : {}),
-    period: pts[pts.length - 1]?.period ?? "",
+    period: last.period,
     direction: dir(slope.value),
     material: mk.p < 0.05 && slope.value !== 0,
     confidence: mk.p < 0.01 ? "high" : "medium",
-    calcs: [slope, p],
-    roles: { slope: calcRef("slope"), p_value: calcRef("p_value"), first: refs[0] as Ref, last: refs[refs.length - 1] as Ref },
+    calcs: [slope, p, across, ...(pct ? [pct] : [])],
+    roles: {
+      slope: calcRef("slope"),
+      p_value: calcRef("p_value"),
+      first: from,
+      last: to,
+      across: calcRef("across"),
+      ...(pct ? { across_pct: calcRef("across_pct") } : {}),
+    },
     details: { mann_kendall_s: mk.s, z: mk.z, periods: pts.length },
     notes: [],
   };
@@ -150,6 +182,8 @@ export function trend(s: Series): Insight | { readonly skipped: string } {
 
 /** From this many points on, a level shift must also beat a straight line. */
 const LINE_TEST_PERIODS = 8;
+/** The share of a level shift that the break's own period should have moved. */
+const EDGE_SHARE = 0.25;
 
 /**
  * Level shift (spec §3): the single split minimizing within-segment SSE, with at least 3 points per side;
@@ -157,6 +191,13 @@ const LINE_TEST_PERIODS = 8;
  * fit better than one straight line (steady growth is not a break). Reports the change across the break (last
  * point before → first after) and from the last point before to the latest point.
  */
+/** A level that keeps coming back to where it was before has not shifted: at most this share of the later periods may. */
+const BACK_SHARE = 0.25;
+function comesBack(left: readonly Point[], right: readonly Point[], way: number): boolean {
+  const old = median(left.map((p) => p.value));
+  return right.filter((p) => (p.value - old) * way <= 0).length > BACK_SHARE * right.length;
+}
+
 export function trendBreak(s: Series, minPct = 5): Insight | { readonly skipped: string } {
   const pts = s.points.filter((p) => Number.isFinite(p.value));
   const side = MIN_PERIODS.break_side;
@@ -165,12 +206,16 @@ export function trendBreak(s: Series, minPct = 5): Insight | { readonly skipped:
   const splits = Array.from({ length: pts.length - 2 * side + 1 }, (_, i) => side + i).map((k) => {
     const [a, b] = [values.slice(0, k), values.slice(k)];
     const edge = (values[k] as number) - (values[k - 1] as number);
-    return { k, sse: sse(a) + sse(b), atBreak: Math.sign(edge) === Math.sign(mean(b) - mean(a)) };
+    const shift = mean(b) - mean(a);
+    const atBreak = Math.sign(edge) === Math.sign(shift);
+    return { k, sse: sse(a) + sse(b), atBreak, carried: atBreak && Math.abs(edge) >= EDGE_SHARE * Math.abs(shift) };
   });
   // The finding says what happened in the break's own period, so that change must go the way the level did: with three
   // periods needed on each side, a shift in the last two would otherwise be dated to a flat or rising month before it.
+  // A period that moved a real part of the shift is taken first: a fall of 1% is not where a level fell by a third.
   const dated = splits.filter((x) => x.atBreak);
-  const { k: best, sse: bestSse } = (dated.length ? dated : splits).reduce((a, b) => (b.sse < a.sse ? b : a));
+  const carried = dated.filter((x) => x.carried);
+  const { k: best, sse: bestSse } = (carried.length ? carried : dated.length ? dated : splits).reduce((a, b) => (b.sse < a.sse ? b : a));
   const left = pts.slice(0, best);
   const right = pts.slice(best);
   const lastBefore = left[left.length - 1] as Point;
@@ -224,9 +269,19 @@ export function trendBreak(s: Series, minPct = 5): Insight | { readonly skipped:
   const beatsLine = pts.length < LINE_TEST_PERIODS || bestSse < lineSse(pts.map((p) => p.value));
   // One spike lifts a segment's mean but not its median: a level that shifted moves both.
   const typical = median(right.map((p) => p.value)) - median(left.map((p) => p.value));
-  const standing = Math.sign(typical) === Math.sign(shift.value) && band !== undefined && Math.abs(typical) > band;
+  const standing =
+    Math.sign(typical) === Math.sign(shift.value) &&
+    band !== undefined &&
+    Math.abs(typical) > band &&
+    !comesBack(left, right, Math.sign(shift.value));
   const material =
-    dated.length > 0 && standing && beatsLine && band !== undefined && Math.abs(shift.value) > band && Math.abs(shiftPct) >= minPct;
+    dated.length > 0 &&
+    standing &&
+    beatsLine &&
+    band !== undefined &&
+    Math.abs(shift.value) > band &&
+    Math.abs(shift.value) >= countWobble(s.unit, meanBefore.value) &&
+    Math.abs(shiftPct) >= minPct;
   return {
     template: "trend_break.v1",
     series: s.id,
@@ -273,7 +328,10 @@ export function anomalies(s: Series, threshold = 3.5, minPct = 5): Insight[] | {
     const at = pts[i + 1] as Point;
     const prev = pts[i] as Point;
     // An unusual change must also be a real one: the % and absolute thresholds apply (spec §2 materiality).
-    const real = materiality(r, relativeChangePct(r, prev.value), undefined, mean(valuesOf(pts)), { minPct });
+    const real = materiality(r, relativeChangePct(r, prev.value), undefined, mean(valuesOf(pts)), {
+      minPct,
+      minAbs: countWobble(s.unit, prev.value),
+    });
     const center = median(others);
     const differs = Math.abs(r - center) > 1e-9 * Math.max(1, Math.abs(r), Math.abs(center));
     const unusual = Number.isFinite(z) ? Math.abs(z) > threshold : differs;
@@ -401,6 +459,9 @@ export function topContributors(
   };
 }
 
+/** Rows without a customer or a product are not one that came or went. */
+const isNamed = (m: Series): boolean => m.member?.value !== null && String(m.member?.value ?? "").trim() !== "";
+
 // ── new_lost.v1 ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -416,8 +477,9 @@ export function newLost(
   dimension: string,
 ): Insight | undefined {
   const val = (m: Series, p: string) => m.points.find((x) => x.period === p)?.value ?? 0;
-  const lost = members.filter((m) => !isOther(m) && val(m, before) > 0 && val(m, after) === 0);
-  const gained = members.filter((m) => !isOther(m) && val(m, before) === 0 && val(m, after) > 0);
+  const known = members.filter((m) => !isOther(m) && isNamed(m));
+  const lost = known.filter((m) => val(m, before) > 0 && val(m, after) === 0);
+  const gained = known.filter((m) => val(m, before) === 0 && val(m, after) > 0);
   if (!lost.length && !gained.length) return undefined;
   const atRisk: Calc = {
     name: "lost_value",
@@ -454,6 +516,64 @@ export function newLost(
   };
 }
 
+// ── gone_quiet.v1 ─────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Fewer buying periods than this say nothing about how often a customer buys. */
+const QUIET_MIN_ACTIVE = 3;
+/** Silent for longer than this, a customer is history rather than news. */
+const QUIET_MAX_PERIODS = 12;
+
+/**
+ * A customer who used to buy and has stopped (spec §3): nothing for two periods or more, up to the latest one, and for
+ * more than twice the longest gap between its earlier purchases, so a customer who buys every quarter is not called lost
+ * after two quiet months. `newLost` sees only the last two periods; this one stays after that. Material when its usual
+ * value is at least 1% of the metric's mean.
+ */
+export function goneQuiet(total: Series, m: Series): Insight | undefined {
+  const pts = m.points;
+  if (isOther(m) || !m.member || !isNamed(m) || m.unit !== "currency" || pts.some((p) => !Number.isFinite(p.value) || p.value < 0))
+    return undefined;
+  const active = pts.flatMap((p, i) => (p.value > 0 ? [i] : []));
+  const at = active.at(-1);
+  if (at === undefined || active.length < QUIET_MIN_ACTIVE) return undefined;
+  const quiet = pts.slice(at + 1);
+  const gap = Math.max(...active.slice(1).map((x, i) => x - (active[i] as number) - 1));
+  if (quiet.length < 2 || quiet.length <= 2 * gap || quiet.length > QUIET_MAX_PERIODS) return undefined;
+  const [last, first] = [pts[at] as Point, quiet[0] as Point];
+  const usual = mean(pts.slice(active[0], at + 1).map((p) => p.value));
+  const [before, after] = [point(m.id, last.period), point(m.id, first.period)];
+  const delta: Calc = { name: "change", label: "change", value: -last.value, unit: m.unit, fn: "delta", inputs: [after, before] };
+  const pct = pctChange("change_pct", after, before, 0, last.value);
+  const since: Calc = {
+    name: "quiet_total",
+    label: "value since the last purchase",
+    value: 0,
+    unit: m.unit,
+    fn: "sum",
+    inputs: quiet.map((p) => point(m.id, p.period)),
+  };
+  return {
+    template: "gone_quiet.v1",
+    series: m.id,
+    metric: m.metric,
+    member: m.member,
+    period: first.period,
+    direction: "down",
+    material: usual >= 0.01 * Math.abs(mean(valuesOf(total.points))),
+    confidence: active.length >= 6 && gap === 0 ? "high" : "medium",
+    calcs: [delta, ...(pct ? [pct] : []), since],
+    roles: {
+      before,
+      after,
+      change: calcRef("change"),
+      ...(pct ? { change_pct: calcRef("change_pct") } : {}),
+      quiet_total: calcRef("quiet_total"),
+    },
+    details: { last: last.period, quiet_periods: quiet.length, longest_gap: gap },
+    notes: [],
+  };
+}
+
 // ── mix_shift.v1 ──────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -478,7 +598,7 @@ export function mixShift(
   const shifts = members
     .map((m) => ({ m, pp: (val(m, after) / s1 - val(m, before) / s0) * 100 }))
     .sort((a, b) => Math.abs(b.pp) - Math.abs(a.pp));
-  const top = shifts.find((x) => !isOther(x.m));
+  const top = shifts.find((x) => !isOther(x.m) && isNamed(x.m));
   if (!top) return undefined;
   const refs = members.flatMap((m) => [point(m.id, before), point(m.id, after)]);
   const pp: Calc = {

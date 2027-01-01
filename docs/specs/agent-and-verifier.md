@@ -73,6 +73,8 @@ For each top finding, the planner:
 3. checks each one with tools: drill-down, decomposition, document search, web;
 4. assigns each explanation a causal grade.
 
+**Nothing to read, nothing to ask.** Without a document or email and with the web lane off, no tool could find a reason that the decomposition doesn't already give. Then steps 3 and the write-up are skipped (`nothingToRead`): code writes the observed claims, and the report says that there was no document to look for reasons in. On twelve monthly files this takes away about 96% of the input tokens. The model's own list of rejected explanations is never shown, since nothing checks it.
+
 **Causal grades** (enforced by the verifier):
 
 | Grade | When |
@@ -91,7 +93,8 @@ The planner must also record **alternatives considered and rejected**, with the 
 **What reaches the draft.** Before planner text enters the draft:
 - a claim naming an unknown fact or extract id is dropped;
 - placeholders missing from `claim.facts` are added;
-- a grade of `document_supported` or higher with no cited document is downgraded to `correlated`.
+- a grade of `document_supported` or higher with no cited document is downgraded to `correlated`;
+- for a finding about one member (a customer, a product, a shop), a document that does not name that member can only be `correlated`, and an email that does not name the customer is not shown to the model at all: it is another company's letter.
 
 Drops and downgrades go to `verification.claims_dropped/claims_downgraded` already in the draft. The verifier (§7) re-checks everything.
 
@@ -177,7 +180,7 @@ All passes run on the draft report. Results are written to the `verification` ta
     - `gross_margin_pct`: (a − b) ÷ a × 100 over [revenue, cost], a mismatch when a ≤ 0, since such a fact is never created;
     - `pvm_margin.v1`: the effect named by the label (analysis-library §14). Volume, mix, price and cost read the common items in groups of six (r₀, q₀, cost₀, r₁, q₁, cost₁); new reads pairs (r₁, cost₁); lost reads pairs (r₀, cost₀); unpriced reads groups of four (r₀, cost₀, r₁, cost₁) (analysis-library §10);
     - As built (PR 8): `packages/verify/src/recompute.ts` reads `gross_margin`, `gross_margin_pct` (a stored percentage over revenue ≤ 0 has no value to match, so it is a mismatch) and `pvm_margin.v1` (the effect from the label, the inputs through `marginEffect`, the same function the analysis uses);
-    - `pareto_class`, `top_n_share` and `hhi` on the `sql` facts of `pareto.sql.ts` and `concentration.sql.ts`. Besides re-running the template, V2 reads the member totals (the fact's SQL returns a row per member with its plain group-by total) and recomputes the class counts and values, the top-N shares and the HHI in TypeScript, so a bug in the template's window logic is a mismatch (analysis-library §11). As built (PR 9): `packages/verify/src/concentration-check.ts`, keyed by `params.stat` on the fact; the trend slope and p-value are `theil_sen` and `mann_kendall` function facts over the per-period facts;
+    - `pareto_class`, `top_n_share`, `member_rank` (which also holds the member's name) and `hhi` on the `sql` facts of `pareto.sql.ts` and `concentration.sql.ts`. Besides re-running the template, V2 reads the member totals (the fact's SQL returns a row per member with its plain group-by total) and recomputes the class counts and values, the top-N shares and the HHI in TypeScript, so a bug in the template's window logic is a mismatch (analysis-library §11). As built (PR 9): `packages/verify/src/concentration-check.ts`, keyed by `params.stat` on the fact; the trend slope and p-value are `theil_sen` and `mann_kendall` function facts over the per-period facts;
     - `noise_band`: 2 × 1.4826 × MAD of the inputs' consecutive changes, the last change left out (analysis-library §2, §12);
     - the scorecard's `material` flag: recomputed with baselines.ts `materiality()` from the row's change, change %, band and mean facts; a different flag is a mismatch.
     - As built (PR 10): `noise_band` in `recompute.ts`; the flag in `sections-check.ts` (`recheckMaterial`), a `RECOMPUTE_MISMATCH` when it differs, `null` expected when the row has no band or no baseline change; when no change % is stated (a base that is not positive), the change is read against the size of the base (`relativeChangePct` of the change and the change fact's second input); a base of 0 gives no % (not material). V1 drops a not-run entry whose reason has a free numeral or a placeholder and lists it under `claims_dropped` (`checkNotRun`).

@@ -8,18 +8,19 @@ import { formatPeriodLabel } from "./format.ts";
 import { type Ctx, metricName, Num, Text } from "./parts.tsx";
 
 const NA: Readonly<Record<string, string>> = {
-  too_few_periods: "n/a: not enough history",
-  grain_not_comparable: "n/a: not compared at this grain",
+  too_few_periods: "Not enough history to compare",
+  grain_not_comparable: "Not compared at this level",
 };
-const na = (reason: NotRunReason) => <span className="muted">{NA[reason] ?? `n/a: ${reason.replace(/_/g, " ")}`}</span>;
+const na = (reason: NotRunReason) => <span className="muted">{NA[reason] ?? `Not available: ${reason.replace(/_/g, " ")}`}</span>;
 
 type Measured<T> = Exclude<T, { na: unknown }>;
 
 function Change({ part, against, ctx }: { part: Measured<ScorecardRow["vs_base" | "yoy"]>; against: string; ctx: Ctx }) {
   const rise = ctx.facts.get(part.change)?.value ?? 0;
+  if (rise === 0) return <p className="delta muted">Same as {against}</p>;
   return (
     <p className="delta">
-      <span aria-hidden="true">{rise > 0 ? "▲" : rise < 0 ? "▼" : "="}</span> <Num id={part.change_pct ?? part.change} ctx={ctx} signed />{" "}
+      <span aria-hidden="true">{rise > 0 ? "▲" : "▼"}</span> <Num id={part.change_pct ?? part.change} ctx={ctx} signed />{" "}
       <span className="muted">
         {part.change_pct ? (
           <>
@@ -53,24 +54,57 @@ function Tile({ r, ctx }: { r: ScorecardRow; ctx: Ctx }) {
       {points ? <Sparkline points={points} label={label} /> : null}
       <p className="hint">
         {r.material === null ? (
-          "Too little history to say what is usual."
+          "Too little history to say what is usual"
         ) : r.material ? (
-          <b>Bigger than its usual movement</b>
+          <b>More than its usual ups and downs</b>
         ) : (
-          "Within its usual movement"
+          "Its usual ups and downs"
         )}
       </p>
     </article>
   );
 }
 
-/** The scorecard (analysis-library §12): each KPI's latest value, its changes by name, its history and materiality. */
-export function ScorecardView({ scorecard, ctx }: { scorecard: NonNullable<Report["scorecard"]>; ctx: Ctx }) {
-  return (
+/**
+ * The rows without those that say an earlier one again: a model may draft "Total Revenue" over the paid lines beside our revenue
+ * without the refunded ones. Only the numbers show that both are one, so rows with the same unit and the same value in every
+ * period, two or more that differ, are one tile. The metric the report opened with counts as the first.
+ */
+export function withoutRepeats(rows: readonly ScorecardRow[], told: string | undefined, ctx: Pick<Ctx, "facts">): ScorecardRow[] {
+  const seen = new Set<string>();
+  return [...rows]
+    .sort((a, b) => Number(b.metric_id === told) - Number(a.metric_id === told))
+    .filter((r) => {
+      const points = (r.series ?? []).map((p) => ({ period: p.period, fact: ctx.facts.get(p.fact) }));
+      const values = points.map((p) => p.fact?.value);
+      // A number that never moves (five customers every month) is no proof that two metrics are one.
+      if (new Set(values).size < 2 || values.includes(undefined)) return true;
+      const key = JSON.stringify([points[0]?.fact?.unit, ...points.map((p) => [p.period, Number(p.fact?.value.toPrecision(12))])]);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+}
+
+/**
+ * The scorecard (analysis-library §12): each KPI's latest value, its changes by name, its history and materiality. `told` is the metric
+ * the report already opened with.
+ */
+export function ScorecardView({
+  scorecard,
+  told,
+  ctx,
+}: {
+  scorecard: NonNullable<Report["scorecard"]>;
+  told?: string | undefined;
+  ctx: Ctx;
+}) {
+  const rows = withoutRepeats(scorecard.rows, told, ctx).filter((r) => r.metric_id !== told);
+  return rows.length === 0 ? null : (
     <section aria-labelledby="scorecard">
-      <h2 id="scorecard">Scorecard · {formatPeriodLabel(scorecard.period)}</h2>
+      <h2 id="scorecard">{formatPeriodLabel(scorecard.period)} at a glance</h2>
       <div className="tiles">
-        {scorecard.rows.map((r) => (
+        {rows.map((r) => (
           <Tile key={r.metric_id} r={r} ctx={ctx} />
         ))}
       </div>
@@ -103,7 +137,7 @@ function shownShares(shares: Concentration["shares"], at: SharePeriods): Concent
   return shares.filter((s) => s.period === "ttm" || s.period === at.latest || calendarYear(s.period));
 }
 
-const CLASS_NAME = { A: "Biggest (class A)", B: "Middle (class B)", C: "Smallest (class C)" } as const;
+const CLASS_NAME = { A: "Biggest", B: "Middle", C: "Smallest" } as const;
 const CLASS_TONE = { A: "s0", B: "s1", C: "s2" } as const;
 
 /** One metric and dimension's Pareto classes, top-N shares and HHI trend (analysis-library §11). */
@@ -130,26 +164,52 @@ function ConcentrationEntry({ c, at, ctx }: { c: Concentration; at: SharePeriods
       {latest ? (
         <>
           <p className="hint">
-            Who makes up the total, {formatPeriodLabel(latest.from)} to {formatPeriodLabel(latest.to)}
+            The largest, {formatPeriodLabel(latest.from)} to {formatPeriodLabel(latest.to)}
           </p>
-          <ShareBar
-            parts={latest.classes.map((k) => ({ name: CLASS_NAME[k.class], share: k.share, tone: CLASS_TONE[k.class] }))}
-            ctx={ctx}
-          />
-          <ul className="legend">
-            {latest.classes.map((k) => (
-              <li key={k.class}>
-                <span className={`key ${CLASS_TONE[k.class]}`} /> {CLASS_NAME[k.class]}: <Num id={k.count} ctx={ctx} />
-              </li>
-            ))}
-          </ul>
+          {latest.largest ? (
+            <table className="largest">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Amount</th>
+                  <th scope="col">Share</th>
+                </tr>
+              </thead>
+              <tbody>
+                {latest.largest.map((m) => (
+                  <tr key={m.name}>
+                    <th scope="row">{m.name}</th>
+                    <td>
+                      <Num id={m.value} ctx={ctx} />
+                    </td>
+                    <td>
+                      <Num id={m.share} ctx={ctx} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
         </>
       ) : null}
-      {top1 ? <TrendChart points={top1} label={`Share of the largest ${c.dimension.replace(/_/g, " ")}`} ctx={ctx} /> : null}
       <details>
-        <summary className="hint">
-          Classes, top shares and concentration index (<span className="mono">{c.column}</span>)
-        </summary>
+        <summary className="hint">More: how the shares moved</summary>
+        {top1 ? <TrendChart points={top1} label={`Share of the largest ${c.dimension.replace(/_/g, " ")}`} ctx={ctx} /> : null}
+        {latest ? (
+          <>
+            <ShareBar
+              parts={latest.classes.map((k) => ({ name: CLASS_NAME[k.class], share: k.share, tone: CLASS_TONE[k.class] }))}
+              ctx={ctx}
+            />
+            <ul className="legend">
+              {latest.classes.map((k) => (
+                <li key={k.class}>
+                  <span className={`key ${CLASS_TONE[k.class]}`} /> {CLASS_NAME[k.class]}: <Num id={k.count} ctx={ctx} />
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : null}
         <div className="grid">
           {c.pareto.map((w) => (
             <table key={w.window}>
@@ -228,7 +288,7 @@ function ConcentrationEntry({ c, at, ctx }: { c: Concentration; at: SharePeriods
 export function ConcentrationView({ entries, at, ctx }: { entries: readonly Concentration[]; at: SharePeriods; ctx: Ctx }) {
   return (
     <section aria-labelledby="concentration">
-      <h2 id="concentration">Concentration</h2>
+      <h2 id="concentration">Who and what you depend on</h2>
       <div className="list">
         {entries.map((c) => (
           <ConcentrationEntry key={`${c.metric_id}/${c.column}`} c={c} at={at} ctx={ctx} />
@@ -242,11 +302,11 @@ export function ConcentrationView({ entries, at, ctx }: { entries: readonly Conc
 export function NotRunView({ entries }: { entries: NonNullable<Report["analyses_not_run"]> }) {
   return (
     <section aria-labelledby="not-run">
-      <h2 id="not-run">Analyses not run</h2>
+      <h2 id="not-run">What could not be worked out</h2>
       <ul>
         {entries.map((n) => (
           <li key={`${n.analysis}/${n.reason_code}`}>
-            <span className="mono">{n.analysis}</span> — {n.reason}
+            {n.reason}
             {n.needs.length ? <span className="muted"> Needs: {n.needs.map((x) => x.replace(/_/g, " ")).join(", ")}.</span> : null}
           </li>
         ))}
@@ -272,7 +332,7 @@ export function SemanticsView({ report, ctx }: { report: Report; ctx: Ctx }) {
   const file = (id: string) => report.sources.find((s) => s.id === id)?.file ?? id;
   return (
     <section aria-labelledby="semantics">
-      <h2 id="semantics">Column roles and table kinds</h2>
+      <h2 id="semantics">What each column was read as</h2>
       {report.business_model ? (
         <p>
           Business model: <b>{report.business_model.model}</b>{" "}
@@ -296,7 +356,7 @@ export function SemanticsView({ report, ctx }: { report: Report; ctx: Ctx }) {
               </p>
               {roles.length ? (
                 <details>
-                  <summary className="hint">Column roles</summary>
+                  <summary className="hint">Columns</summary>
                   <ul>
                     {roles.map((r) => (
                       <li key={r.column}>

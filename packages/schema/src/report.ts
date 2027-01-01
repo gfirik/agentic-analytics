@@ -129,6 +129,9 @@ export const OpenQuestion = z.object({ id, question: z.string(), why_it_matters:
 export const ASSUMPTION_CAVEATS = ["nominal", "seasonal"] as const;
 export type AssumptionCaveat = (typeof ASSUMPTION_CAVEATS)[number];
 export const Assumption = z.object({ id, text: z.string(), affects: z.array(id), caveat: z.enum(ASSUMPTION_CAVEATS).optional() });
+/** The note of a last month that the files do not finish. The report finds it by this text and says it at the top too. */
+export const PARTIAL_PERIOD_NOTE =
+  "The file stops before the end of its last month, so that month is left out: a part of a month would look like a fall.";
 /** Data-quality kinds that mean a whole file was not read (ingestion spec §1): the report words them, and the plain-text
  * summaries list them under "Files not read". */
 export const FILE_NOT_READ_KINDS: ReadonlySet<string> = new Set([
@@ -140,9 +143,16 @@ export const FILE_NOT_READ_KINDS: ReadonlySet<string> = new Set([
   "too_many_files",
 ]);
 /** Why a job read no numbers at all (report-schema §1, `summary.no_numbers`). */
-export const NO_NUMBERS_REASONS = ["files_rejected", "no_table", "headers_not_recognised", "all_dates_future"] as const;
+export const NO_NUMBERS_REASONS = [
+  "files_rejected",
+  "no_table",
+  "headers_not_recognised",
+  "no_dates",
+  "all_dates_future",
+  "files_not_added",
+] as const;
 /** Why a report with findings has no recommendations (report-schema §1, `recommendations_note`). */
-export const RECOMMENDATIONS_NOTES = ["step_failed", "none_passed"] as const;
+export const RECOMMENDATIONS_NOTES = ["step_failed", "none_passed", "no_model"] as const;
 export type RecommendationsNote = (typeof RECOMMENDATIONS_NOTES)[number];
 export const QualityIssue = z.object({ id, kind: z.string(), severity: level, description: z.string(), citations: z.array(Citation) });
 
@@ -309,6 +319,39 @@ export const ScorecardRow = z.object({
 });
 export const Scorecard = z.object({ period: z.string(), rows: z.array(ScorecardRow) });
 
+// §5d Overview (analysis-library §12a): the total, the largest movers and the customers to call; every number is a fact id.
+export const Overview = z.object({
+  metric_id: id,
+  period: z.string(),
+  /** The period the movers are compared with. Without one, `by` lists the largest of the period and has no changes. */
+  base: z.string().optional(),
+  /** The metric over every period of the report. */
+  total: id.optional(),
+  /** Periods between the first and the last with no sale in the files: a missing file, or a month without sales. */
+  gaps: z.array(z.string()).optional(),
+  /** Files with sales of their own that no figure here holds, with their first and last period. */
+  not_counted: z.array(z.object({ file: z.string(), first: z.string(), last: z.string() })).optional(),
+  /** What each file adds to the total, when the table is made of several; `first` and `last` period with a sale. */
+  files: z.array(z.object({ source_id: id, total: id, first: z.string().optional(), last: z.string().optional() })).optional(),
+  by: z.array(
+    z.object({
+      dimension: z.string(),
+      column: z.string(),
+      members: z.array(z.object({ name: z.string(), before: id.optional(), after: id, change: id.optional() })),
+    }),
+  ),
+  call: z.array(
+    z.object({
+      name: z.string(),
+      /** `stopped`: nothing bought for longer than ever before; `less`: under half of the usual amount. */
+      reason: z.enum(["stopped", "less"]),
+      last: z.string(),
+      now: id,
+      usual: id,
+    }),
+  ),
+});
+
 // §5b Concentration (analysis-library §11): one entry per (metric, dimension); every number is a fact id.
 export const Concentration = z.object({
   metric_id: id,
@@ -321,6 +364,8 @@ export const Concentration = z.object({
       to: z.string(),
       classes: z.array(z.object({ class: z.enum(["A", "B", "C"]), count: id, value: id, share: id })),
       members: id,
+      /** The largest members by name, largest first (at most five; the trailing year only). */
+      largest: z.array(z.object({ name: z.string(), value: id, share: id })).optional(),
       nonpositive_count: id.optional(),
       nonpositive_value: id.optional(),
       unkeyed_value: id.optional(),
@@ -366,6 +411,7 @@ export const Report = z.object({
   table_kinds: z.array(TableKind).optional(),
   business_model: BusinessModel.optional(),
   scorecard: Scorecard.optional(),
+  overview: Overview.optional(),
   concentration: z.array(Concentration).optional(),
   analyses_not_run: z.array(NotRun).optional(),
 });
@@ -394,4 +440,5 @@ export type NotRun = z.infer<typeof NotRun>;
 export type NotRunReason = z.infer<typeof NotRunReason>;
 export type Scorecard = z.infer<typeof Scorecard>;
 export type ScorecardRow = z.infer<typeof ScorecardRow>;
+export type Overview = z.infer<typeof Overview>;
 export type Concentration = z.infer<typeof Concentration>;

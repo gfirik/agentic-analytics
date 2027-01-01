@@ -3,11 +3,19 @@
 // `<out>/agentic-analytics/`.
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { type JobManager, type JobOptions, ManagerError, rolesScreenLines } from "@agentic-analytics/core";
+import { filesQuestionLines, type JobManager, type JobOptions, ManagerError, rolesScreenLines } from "@agentic-analytics/core";
 import type { InputFile } from "@agentic-analytics/ingest";
 import { metricsYaml, parseMetricsYaml, type ReviewChoice, rolesYaml } from "@agentic-analytics/metrics";
 import { reportSummaryText } from "@agentic-analytics/report";
-import { type BusinessModelEntry, type ConfirmView, type MetricDef, type RoleEntry, STAGE_NAMES } from "@agentic-analytics/schema";
+import {
+  type BusinessModelEntry,
+  type ConfirmView,
+  type MetricDef,
+  type RoleEntry,
+  type SameColumnsChoice,
+  STAGE_NAMES,
+  type VersionChoice,
+} from "@agentic-analytics/schema";
 import { endingLines } from "./ending.ts";
 import { ReviewEndedError, reviewEndedLines } from "./prompt.ts";
 import { formatEvent, NO_NUMBERS_EXIT } from "./run.ts";
@@ -18,6 +26,10 @@ export interface ReviewPrompt {
   choose(question: string): Promise<ReviewChoice>;
   /** Returns the edited YAML of one metric (a `metrics:` file with that one entry, or the entry alone). */
   edit(yaml: string): Promise<string>;
+  /** Whether files with the same columns are added together, or only one of them is measured. */
+  files(): Promise<SameColumnsChoice>;
+  /** Which of two files is right for the same days: its place in the list, or both when they are different sales. */
+  version(files: readonly string[]): Promise<number | "both">;
 }
 
 export interface AnalyzeInput {
@@ -141,6 +153,32 @@ async function follow(id: string, out: string, deps: AnalyzeDeps): Promise<Analy
     while (status.status === "awaiting_confirmation" && deps.review) {
       let view = await manager.metrics(id);
       print("");
+      if (view.check?.may_not_add) {
+        for (const l of filesQuestionLines(view.check)) print(l);
+        let answer: SameColumnsChoice;
+        const versions: VersionChoice[] = [];
+        try {
+          for (const v of view.check.versions ?? []) {
+            const chosen = await deps.review.version(v.files.map((f) => f.file));
+            const [a, b] = v.files.map((f) => f.table_id) as [string, string];
+            versions.push({ files: [a, b], use: chosen === "both" ? [a, b] : [chosen === 0 ? a : b] });
+          }
+          answer = versions.length ? "add" : view.check.can_add ? await deps.review.files() : "separate";
+        } catch (err) {
+          if (!(err instanceof ReviewEndedError)) throw err;
+          print("");
+          for (const l of reviewEndedLines(
+            "the job is waiting for your answer about its files",
+            `Continue where you stopped: aa jobs resume ${id}`,
+          ))
+            print(l);
+          return { code: 1, jobId: id };
+        }
+        // JSON is valid YAML, so the answer needs no writer here.
+        await manager.confirm(id, JSON.stringify({ version: 1, same_columns: answer, ...(versions.length ? { versions } : {}) }));
+        status = await manager.wait(id);
+        continue;
+      }
       print("Review the column roles and the drafted metric definitions. Every number in the report is computed from them.");
       print("");
       for (const l of rolesScreenLines(view)) print(l);
@@ -207,7 +245,7 @@ async function follow(id: string, out: string, deps: AnalyzeDeps): Promise<Analy
     print("");
     for (const l of reportSummaryText(report).split("\n")) print(l);
     print("");
-    for (const l of endingLines(report, id)) print(l);
+    for (const l of endingLines(report, id, !status.numbers_only)) print(l);
     print("");
     print(`report: ${join(dest, "report.json")}`);
     print(`html:   ${join(dest, "report.html")}`);
@@ -232,13 +270,14 @@ export async function analyzeCommand(input: AnalyzeInput, deps: AnalyzeDeps): Pr
 /** `aa jobs resume`: a stopped job runs on, one waiting for review is reviewed here, a finished one says so. */
 export async function resumeCommand(id: string, out: string, deps: ResumeDeps): Promise<AnalyzeResult> {
   const { manager, print } = deps;
-  const { status } = await manager.status(id);
+  const { status, numbers_only } = await manager.status(id);
   if (status === "done") {
     print(`job ${id} is already finished; its report: ${join(manager.root, id, "report.html")}`);
-    print(`Ask about it: aa ask ${id} "why did it change?"`);
+    if (!numbers_only) print(`Ask about it: aa ask ${id} "why did it change?"`);
     return { code: 0, jobId: id };
   }
-  if (status === "awaiting_confirmation") await deps.preflight?.();
-  else await manager.resume(id);
+  if (status === "awaiting_confirmation") {
+    if (!numbers_only) await deps.preflight?.();
+  } else await manager.resume(id);
   return follow(id, out, deps);
 }

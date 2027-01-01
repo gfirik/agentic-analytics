@@ -26,26 +26,34 @@ function contrast(a: string, b: string): number {
 }
 
 describe("colour tokens", () => {
-  const themes = {
-    light: tokens(block(":root{")),
-    dark: tokens(block(':root:not([data-theme="light"]){')),
-    "chosen dark": tokens(block(':root[data-theme="dark"]{')),
-  };
-  for (const [theme, t] of Object.entries(themes))
-    it(`${theme}: white text on every segment colour, and every mark on paper, can be read`, () => {
-      expect(t.size).toBeGreaterThan(10);
-      for (const s of ["s0", "s1", "s2"]) expect(contrast("#ffffff", t.get(s) ?? ""), s).toBeGreaterThanOrEqual(4.5);
-      for (const m of ["up", "down", "ago", "s0", "s1", "s2"])
-        expect(contrast(t.get(m) ?? "", t.get("paper") ?? ""), m).toBeGreaterThanOrEqual(3);
-    });
+  const t = tokens(block(":root{"));
+
+  it("there is one light look, whatever the computer is set to", () => {
+    expect(STYLES).toContain("color-scheme:light");
+    expect(STYLES).not.toMatch(/prefers-color-scheme|data-theme/);
+  });
+
+  it("white text on every segment colour, and every mark on paper, can be read", () => {
+    expect(t.size).toBeGreaterThan(10);
+    for (const s of ["s0", "s1", "s2"]) expect(contrast("#ffffff", t.get(s) ?? ""), s).toBeGreaterThanOrEqual(4.5);
+    for (const m of ["up", "down", "ago", "s0", "s1", "s2"])
+      expect(contrast(t.get(m) ?? "", t.get("paper") ?? ""), m).toBeGreaterThanOrEqual(3);
+  });
+
+  it("text reads on the field, the page and the paper", () => {
+    for (const on of ["field", "bg", "paper"]) expect(contrast(t.get("ink") ?? "", t.get(on) ?? ""), on).toBeGreaterThanOrEqual(7);
+    for (const text of ["muted", "accent", "bad", "good"])
+      for (const on of ["bg", "paper"])
+        expect(contrast(t.get(text) ?? "", t.get(on) ?? ""), `${text} on ${on}`).toBeGreaterThanOrEqual(4.5);
+  });
 });
 
 describe("print", () => {
   const print = STYLES.slice(STYLES.indexOf("@media print{"));
 
-  it("opens every closed part but the metric SQL, and hides or clips no numbers", async () => {
-    const selector = /(details\S*)::details-content\{content-visibility:visible;display:block\}/.exec(print)?.[1];
-    expect(selector).toBeDefined();
+  it("prints what the screen shows: closed parts are left out, but not how sure a finding is", async () => {
+    const hidden = /(details\S+)\{display:none\}/.exec(print)?.[1];
+    expect(hidden).toBeDefined();
     const res = validateReport(
       JSON.parse(readFileSync(join(import.meta.dirname, "..", "..", "schema", "test", "fixtures", "report.coffee-roaster.json"), "utf8")),
     );
@@ -53,10 +61,13 @@ describe("print", () => {
     const report: Report = res.report;
     const window = new Window();
     window.document.write(renderReportHtml(report));
-    const closed = [...window.document.querySelectorAll("details")].filter((d) => !d.matches(selector ?? "none"));
-    expect(closed.every((d) => d.querySelector(":scope>summary")?.textContent === "SQL")).toBe(true);
+    const kept = [...window.document.querySelectorAll("details")].filter((d) => !d.matches(hidden ?? "none"));
+    expect(kept).toHaveLength(report.findings.length);
+    expect(kept.every((d) => d.querySelector(":scope>summary")?.textContent?.startsWith("How sure is this?"))).toBe(true);
+    const opened = window.document.querySelector("details.made");
+    opened?.setAttribute("open", "");
+    expect(opened?.matches(hidden ?? "none")).toBe(false);
     await window.happyDOM.close();
-    for (const rule of print.matchAll(/([^{}]+)\{[^}]*display:none[^}]*\}/g)) expect(rule[1]).not.toContain(".numbers");
     expect(print).toContain(".numbers .grid{max-height:none;overflow:visible}");
   });
 });

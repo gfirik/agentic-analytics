@@ -2,9 +2,9 @@
 // validate requests. Every route is a thin call into the job manager; no engine logic lives here.
 import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { extname, join, normalize } from "node:path";
+import { extname, normalize, resolve, sep } from "node:path";
 import { ENGINE_VERSION, type JobManager, ManagerError } from "@agentic-analytics/core";
-import { ConfirmView, CURRENCY_CODE, isCalendarDate, MAX_OBJECTIVE } from "@agentic-analytics/schema";
+import { ConfirmView, CURRENCY_CODE, isCalendarDate, MAX_OBJECTIVE, SAME_COLUMNS } from "@agentic-analytics/schema";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -19,10 +19,14 @@ export interface ServerOptions {
   readonly today?: () => string;
   /** Extra availability checks for /v1/health (model, search, Docling); the engine and DuckDB are always reported. */
   readonly health?: () => Promise<Record<string, { ok: boolean; detail?: string }>>;
+  /** The hosted model providers that receive parts of the data (`GET /v1/about`); none when the models are local. */
+  readonly sendsTo?: readonly string[];
   /** MCP over streamable HTTP, mounted at /mcp. */
   readonly mcp?: (req: Request) => Promise<Response>;
   /** The built viewer (apps/viewer/dist), served at `/`. */
   readonly viewerDir?: string;
+  /** The same files in memory, by path (`index.html`, `assets/…`): the standalone binary carries them inside itself. */
+  readonly viewerFiles?: ReadonlyMap<string, Uint8Array>;
   /**
    * Host names the API answers to (default: localhost, 127.0.0.1, ::1). A request whose Host or Origin names
    * another host is refused (403), so a web page rebound to 127.0.0.1 by DNS can't read jobs or call /mcp.
@@ -31,9 +35,18 @@ export interface ServerOptions {
   /** Upload limit in bytes (default 200 MB). */
   readonly maxUpload?: number;
   readonly version?: string;
+  /** What `/v1/health` names this run by: `aa start` knows its own server by it. */
+  readonly instance?: string;
   /** Receives an unexpected error; the client only gets a generic 500 (the message can name paths or SQL). */
   readonly onError?: (err: unknown) => void;
 }
+
+/** Reads the viewer's files from its build folder; a folder or a missing file is undefined. */
+const fromDir = (dir: string) => (name: string) => {
+  const file = resolve(dir, name);
+  if (!file.startsWith(resolve(dir) + sep)) return undefined;
+  return existsSync(file) && statSync(file).isFile() ? readFileSync(file) : undefined;
+};
 
 const JobId = z
   .string()
@@ -52,14 +65,24 @@ const Status = z
     error: z.object({ code: z.string(), message: z.string(), stage: z.string().optional() }).optional(),
     files: z.array(z.string()).optional(),
     headline: z.string().optional(),
+    numbers_only: z.boolean().optional().openapi({ description: "Made without a model: the report takes no questions" }),
   })
   .openapi("JobStatus");
 export const JobOptionsBody = z
   .object({
     web: z.boolean().optional(),
     objective: z.string().max(MAX_OBJECTIVE).optional(),
-    auto_confirm: z.boolean().optional(),
+    /** `when_plain`: go on without the questions when the files can be read in only one way. */
+    auto_confirm: z.union([z.boolean(), z.literal("when_plain")]).optional(),
     small_model: z.boolean().optional(),
+    same_columns: z.enum(SAME_COLUMNS).optional().openapi({
+      description:
+        "Files with the same columns: `add` reads them as one table, `separate` measures one and says so. Left out: added when nothing speaks against it, else the report asks",
+    }),
+    numbers_only: z
+      .boolean()
+      .optional()
+      .openapi({ description: "Run without a model: every number, driver and chart, no explanations, recommendations or documents" }),
     currency: z.string().regex(CURRENCY_CODE).optional(),
     // The pattern goes into the OpenAPI spec; the refine also refuses dates not on the calendar (2026-02-30).
     today: z
@@ -101,6 +124,7 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
   ".json": "application/json",
   ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
 };
 
 export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHono {
@@ -168,6 +192,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
     app.use("/v1/jobs/*", guard);
     app.use("/v1/jobs", guard);
     app.use("/mcp", guard);
+    app.use("/v1/about", guard);
   }
   app.use("/mcp", bodyLimit({ maxSize: MAX_MCP }));
   app.openAPIRegistry.registerComponent("securitySchemes", "bearer", { type: "http", scheme: "bearer" });
@@ -222,6 +247,8 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
         ...(parsed.objective ? { objective: parsed.objective } : {}),
         ...(parsed.web ? { web: true } : {}),
         ...(parsed.small_model ? { smallModel: true } : {}),
+        ...(parsed.same_columns ? { sameColumns: parsed.same_columns } : {}),
+        ...(parsed.numbers_only ? { numbersOnly: true } : {}),
         autoConfirm: parsed.auto_confirm ?? true,
       });
       return c.json(s, 202);
@@ -292,6 +319,17 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
 
   app.openapi(
     createRoute({
+      method: "post",
+      path: "/v1/jobs/{id}/reopen",
+      summary: "Ask a finished job's questions again: it waits at the confirm screen, and a new report takes the old one's place",
+      request: { params: z.object({ id: JobId }) },
+      responses: { 202: json(Status, "Queued; it will wait for confirmation"), ...problems },
+    }),
+    async (c) => c.json(await manager.reopen(c.req.valid("param").id), 202),
+  );
+
+  app.openapi(
+    createRoute({
       method: "get",
       path: "/v1/jobs/{id}/report",
       summary: "report.json (Accept: application/json) or report.html (Accept: text/html, or ?format=html)",
@@ -312,7 +350,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
       // (an opaque origin, no storage or cookies of ours) so one escaping slip can't become token theft (security §4).
       if (html)
         return c.html(await manager.reportHtml(id), 200, {
-          "content-security-policy": "sandbox allow-scripts",
+          "content-security-policy": "sandbox allow-scripts allow-modals",
           "x-content-type-options": "nosniff",
         });
       return c.json(await manager.report(id), 200);
@@ -399,6 +437,16 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
   app.openapi(
     createRoute({
       method: "get",
+      path: "/v1/about",
+      summary: "Whether an AI model is connected, and the hosted providers that receive parts of the data",
+      responses: { 200: json(z.object({ ai: z.boolean(), sends_to: z.array(z.string()) }), "About this server"), ...problems },
+    }),
+    async (c) => c.json({ ai: await manager.hasModel(), sends_to: [...(o.sendsTo ?? [])] }, 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
       path: "/v1/health",
       summary: "Engine, DuckDB, model, search and Docling availability",
       responses: {
@@ -406,6 +454,7 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
           z.object({
             ok: z.boolean(),
             version: z.string(),
+            instance: z.string().optional(),
             checks: z.record(z.string(), z.object({ ok: z.boolean(), detail: z.string().optional() })),
           }),
           "Health",
@@ -420,7 +469,15 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
         duckdb: { ok: true, detail: "in-process (the jobs use it; not probed here)" },
         ...(o.health && authorized(c) ? await o.health() : {}),
       };
-      return c.json({ ok: checks.engine?.ok === true && checks.duckdb?.ok === true, version: o.version ?? ENGINE_VERSION, checks }, 200);
+      return c.json(
+        {
+          ok: checks.engine?.ok === true && checks.duckdb?.ok === true,
+          version: o.version ?? ENGINE_VERSION,
+          ...(o.instance ? { instance: o.instance } : {}),
+          checks,
+        },
+        200,
+      );
     },
   );
 
@@ -445,13 +502,14 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
     // Its buttons delete and start jobs, so no other page may show it in a frame and borrow a click.
     c.header("content-security-policy", "frame-ancestors 'none'");
     c.header("x-frame-options", "DENY");
-    const dir = o.viewerDir;
-    if (!dir)
+    const read = o.viewerFiles ? (name: string) => o.viewerFiles?.get(name) : o.viewerDir ? fromDir(o.viewerDir) : undefined;
+    if (!read)
       return c.html(
-        "<!doctype html><title>agentic-analytics</title><p>The API is running. This build has no viewer (the standalone binary doesn't include it): a job's report is at <code>/v1/jobs/{id}/report?format=html</code>. API spec: <a href=\"/openapi.json\">/openapi.json</a>.</p>",
+        '<!doctype html><title>agentic-analytics</title><p>The API is running. This build has no viewer: a job\'s report is at <code>/v1/jobs/{id}/report?format=html</code>. API spec: <a href="/openapi.json">/openapi.json</a>.</p>',
         200,
       );
-    if (!existsSync(join(dir, "index.html")))
+    const page = read("index.html");
+    if (!page)
       return c.html(
         '<!doctype html><title>agentic-analytics</title><p>The API is running. The viewer is not built: run <code>bun run --filter @agentic-analytics/viewer build</code>. API spec: <a href="/openapi.json">/openapi.json</a>.</p>',
         200,
@@ -462,11 +520,11 @@ export function createApp(manager: JobManager, o: ServerOptions = {}): OpenAPIHo
     } catch {
       return c.json({ error: { code: "BAD_REQUEST", message: "malformed path" } }, 400);
     }
-    const rel = normalize(path).replace(/^([/\\])+/, "");
-    const file = join(dir, rel);
-    if (rel && !rel.startsWith("..") && existsSync(file) && statSync(file).isFile())
-      return c.body(readFileSync(file), 200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" });
-    return c.html(readFileSync(join(dir, "index.html"), "utf8"), 200);
+    const name = normalize(path.replaceAll("\\", "/")).replaceAll("\\", "/").replace(/^\/+/, "");
+    const file = name && !name.startsWith("..") ? read(name) : undefined;
+    return c.body(new Uint8Array(file ?? page), 200, {
+      "content-type": file ? (TYPES[extname(name)] ?? "application/octet-stream") : "text/html; charset=UTF-8",
+    });
   });
   return app;
 }

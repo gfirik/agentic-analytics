@@ -184,9 +184,7 @@ describe("evalRepeat (CI path: scripted variation)", () => {
         object: {
           title: "A change with no stated cause",
           explanations: [],
-          alternatives_rejected: [],
           confidence: "low",
-          confidence_reasons: ["No document explains this change."],
         },
       },
       ...baselineScript(),

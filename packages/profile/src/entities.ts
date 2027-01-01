@@ -13,7 +13,7 @@ const KIND_BY_LABEL: readonly [RegExp, EntityKind][] = [
 ];
 
 /** Legal-form tokens stripped before matching (spec §7: LLC, ООО, MChJ, Ltd, …), compared after transliteration. */
-const LEGAL = new Set([
+export const LEGAL: ReadonlySet<string> = new Set([
   "llc",
   "ltd",
   "inc",

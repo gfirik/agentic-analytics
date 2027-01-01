@@ -17,7 +17,7 @@ interface Props {
   description?: string;
   /** False for the 404: no canonical URL, not indexed. */
   index?: boolean;
-  /** The landing page: preload the hero headline's faces (FontPreloads.astro). */
+  /** The landing page: its first screen has code too (FontPreloads.astro). */
   hero?: boolean;
 }
 const { title, description = SITE_DESCRIPTION, index = true, hero = false } = Astro.props;
@@ -30,14 +30,14 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
-    <FontPreloads hero={hero} />
+    <FontPreloads code={hero} />
     <CopyCode />
     <meta name="description" content={description} />
     {index ? <link rel="canonical" href={canonical} /> : <meta name="robots" content="noindex" />}
     <link rel="icon" href={withBase("favicon.ico")} sizes="32x32" />
     <link rel="icon" href={withBase("favicon.svg")} type="image/svg+xml" />
     <link rel="sitemap" href={withBase("sitemap-index.xml")} />
-    <meta name="theme-color" content="#f8f8f6" />
+    <meta name="theme-color" content="#f0f5ee" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={SITE_NAME} />
     <meta property="og:title" content={title} />

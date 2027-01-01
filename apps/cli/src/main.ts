@@ -1,11 +1,11 @@
-import { spawn } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { acquireLock, ENGINE_VERSION, ManagerError } from "@agentic-analytics/core";
 import { mcpHttpHandler, serveStdio } from "@agentic-analytics/mcp";
 import type { ReviewChoice, ReviewIO } from "@agentic-analytics/metrics";
 import { createModelClient, dailyTokenLimit, type ModelClient, ModelError, resolveModelConfig } from "@agentic-analytics/models";
+import type { SameColumnsChoice } from "@agentic-analytics/schema";
 import { ServeError, startServer } from "@agentic-analytics/server";
 import { duckdbVersion } from "@agentic-analytics/store";
 import { defineCommand, runCommand as runCommand_, runMain } from "citty";
@@ -16,16 +16,23 @@ import { exitCode, formatReport, runDoctor } from "./doctor.ts";
 import { loadDotEnv } from "./env.ts";
 import { evalCmd } from "./eval-command.ts";
 import { askCommand, explainCommand, jobsList } from "./followup.ts";
+import { dataDir, openedSettings } from "./home.ts";
 import { runMetricsCommand } from "./metrics.ts";
 import { lineReader } from "./prompt.ts";
 import { NO_NUMBERS_EXIT, runCommand } from "./run.ts";
-import { configFile, jobsRoot, logCall, print, runtime } from "./runtime.ts";
+import { callLog, configFile, jobsRoot, logCall, print, runtime } from "./runtime.ts";
 import { isStandalone, runtimeVersion } from "./standalone.ts";
+import { openBrowser, ownRun, start } from "./start.ts";
 import { todayOf, todayProblem } from "./today.ts";
 import { UsageError, usageCommand } from "./usage.ts";
+import { viewerFiles } from "./viewer-files.ts";
 
-// .env from the folder `aa` runs in; one outside the repo is named (env.ts, security §6).
-loadDotEnv(import.meta.dirname);
+// .env from the folder `aa` runs in; one outside the repo is named (env.ts, security §6). The opened binary runs in
+// whatever folder the system picks, often Downloads, so it reads only the person's own.
+const opened = openedSettings(process.argv.slice(2));
+if (opened && existsSync(".env")) print(`The .env here is not read. Settings go in ${opened}`);
+loadDotEnv(import.meta.dirname, opened);
+if (!opened && isStandalone(process.env) && !existsSync(".env")) loadDotEnv(import.meta.dirname, dataDir());
 
 const doctor = defineCommand({
   meta: {
@@ -54,7 +61,7 @@ const logInternal = (err: unknown) =>
   process.stderr.write(`internal error: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
 
 /** Terminal review: one letter per choice; edits are YAML typed or pasted, ended by an empty line. */
-function terminalIO(): ReviewIO & { close(): void } {
+function terminalIO(): ReviewIO & Pick<ReviewPrompt, "files" | "version"> & { close(): void } {
   const rl = lineReader(process.stdin, process.stdout);
   const keys: Record<string, ReviewChoice> = { a: "accept", e: "edit", d: "drop" };
   return {
@@ -76,13 +83,36 @@ function terminalIO(): ReviewIO & { close(): void } {
       }
       return lines.join("\n");
     },
+    async files() {
+      for (;;) {
+        const answer = (await rl.question("Add them together? [y]es / [n]o, use only one of them: ")).trim().toLowerCase().charAt(0);
+        if (answer === "y") return "add";
+        if (answer === "n") return "separate";
+      }
+    },
+    async version(files) {
+      for (;;) {
+        const answer = (
+          await rl.question(`${files.map((f, i) => `[${i + 1}] ${f}`).join(" / ")} / [b]oth, they are different sales: `)
+        ).trim();
+        if (/^b/i.test(answer)) return "both";
+        if (files[Number(answer) - 1] !== undefined) return Number(answer) - 1;
+      }
+    },
     close: () => rl.close(),
   };
 }
 
 function terminalReview(): ReviewPrompt & { close(): void } {
   const io = terminalIO();
-  return { show: io.show, choose: (q) => io.choose(q, ["accept", "edit", "drop"]), edit: io.edit, close: io.close };
+  return {
+    show: io.show,
+    choose: (q) => io.choose(q, ["accept", "edit", "drop"]),
+    edit: io.edit,
+    files: io.files,
+    version: io.version,
+    close: io.close,
+  };
 }
 
 /** Stops the command with a one-line message (exit 1) when an argument is not usable. */
@@ -103,6 +133,8 @@ const analyze = defineCommand({
     objective: { type: "string", description: "The business goal recommendations are ranked by" },
     yes: { type: "boolean", description: "Keep drafted metrics as assumptions without asking" },
     "small-model": { type: "boolean", description: "Small-model mode" },
+    "same-columns": { type: "string", description: "Files with the same columns: add (one table) or separate (measure one)" },
+    "numbers-only": { type: "boolean", description: "No AI model needed: numbers, drivers and charts, without explanations or advice" },
     out: { type: "string", description: "Folder for the report (default: the current folder)" },
     open: { type: "boolean", description: "Open report.html when done" },
     currency: { type: "string", description: "ISO 4217 code for money columns with no currency marked" },
@@ -112,6 +144,7 @@ const analyze = defineCommand({
   },
   async run({ args }) {
     if (refuse("analyze", todayProblem(args.today) ?? currencyProblem(args.currency))) return;
+    if (args["same-columns"] && !["add", "separate"].includes(args["same-columns"])) throw new Error("--same-columns is add or separate");
     const paths = collectPaths(args._ as string[]);
     if (!paths.length) throw new Error("give one or more files or folders: aa analyze <paths…>");
     const rt = runtime(args.embedder);
@@ -125,6 +158,8 @@ const analyze = defineCommand({
             ...(args.currency ? { currency: args.currency.toUpperCase() } : {}),
             ...(args.objective ? { objective: args.objective } : {}),
             ...(args["small-model"] ? { smallModel: true } : {}),
+            ...(args["same-columns"] ? { sameColumns: args["same-columns"] as SameColumnsChoice } : {}),
+            ...(args["numbers-only"] ? { numbersOnly: true } : {}),
             ...(args.web ? { web: true } : {}),
           },
           out: args.out ?? ".",
@@ -133,8 +168,7 @@ const analyze = defineCommand({
       );
       process.exitCode = r.code;
       if (args.open && r.htmlPath) {
-        const opener = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
-        spawn(opener, [r.htmlPath], { detached: true, stdio: "ignore" }).unref();
+        openBrowser(pathToFileURL(r.htmlPath).href);
       }
     } finally {
       review?.close();
@@ -160,6 +194,50 @@ const explain = defineCommand({
   args: { job: { type: "positional", required: true }, fact: { type: "positional", required: true } },
   async run({ args }) {
     process.exitCode = await explainCommand(runtime("hash").manager(), args.job, args.fact, print);
+  },
+});
+
+/** The page's files: inside the binary, or the build in a clone. */
+const viewer = () => {
+  const inside = viewerFiles();
+  return inside ? { viewerFiles: inside } : { viewerDir: fileURLToPath(new URL("../../viewer/dist", import.meta.url)) };
+};
+
+const startCmd = defineCommand({
+  meta: { name: "start", description: "Open agentic-analytics in your browser (what a double-click on the download does)" },
+  args: {
+    port: { type: "string", description: "First port to try (default 8080)" },
+    browser: { type: "boolean", default: true, negativeDescription: "Only print the address" },
+  },
+  async run({ args }) {
+    if (refuse("start", args.port === undefined ? undefined : portProblem(args.port))) return;
+    // The binary has one embedder, so there is nothing to tell a person who only clicked.
+    const rt = runtime(isStandalone(process.env) ? "hash" : undefined);
+    const manager = rt.manager();
+    const run = ownRun(dataDir(), ENGINE_VERSION);
+    await start(
+      {
+        // This computer only: no host option, and no token to type unless the person set one.
+        serve: async (port) => {
+          const token = process.env.API_TOKEN;
+          const s = await startServer(manager, {
+            port,
+            sendsTo: rt.sendsTo,
+            onError: logInternal,
+            version: ENGINE_VERSION,
+            instance: run.id,
+            ...(token ? { token } : {}),
+            ...viewer(),
+          });
+          run.keep();
+          return s.url;
+        },
+        mine: run.mine,
+        open: args.browser ? openBrowser : () => {},
+        print,
+      },
+      args.port === undefined ? undefined : Number(args.port),
+    );
   },
 });
 
@@ -212,6 +290,7 @@ const serveCmd = defineCommand({
           .filter(Boolean),
       ],
       health,
+      sendsTo: rt.sendsTo,
       onError: logInternal,
       mcp: mcpHttpHandler(manager, {
         version: ENGINE_VERSION,
@@ -221,8 +300,7 @@ const serveCmd = defineCommand({
           .map((r) => r.trim())
           .filter(Boolean),
       }),
-      // The binary carries no viewer build: the API, MCP and report.html still work.
-      ...(isStandalone(process.env) ? {} : { viewerDir: fileURLToPath(new URL("../../viewer/dist", import.meta.url)) }),
+      ...viewer(),
       version: ENGINE_VERSION,
     }).catch((err: unknown) => {
       // A refused network bind is a configuration message, not a crash.
@@ -234,9 +312,7 @@ const serveCmd = defineCommand({
       throw err;
     });
     if (!s) return;
-    print(
-      `agentic-analytics API on ${s.url} (${isStandalone(process.env) ? "no viewer in the standalone binary" : "viewer at /"}, OpenAPI at /openapi.json, MCP at /mcp)`,
-    );
+    print(`agentic-analytics API on ${s.url} (viewer at /, OpenAPI at /openapi.json, MCP at /mcp)`);
   },
 });
 
@@ -361,7 +437,7 @@ const usage = defineCommand({
     }
     try {
       process.stdout.write(
-        usageCommand(args.log ?? join("data", "logs", "model-calls.jsonl"), {
+        usageCommand(args.log ?? callLog(), {
           ...(args.day !== undefined ? { day: args.day } : {}),
           ...(args.json ? { json: true } : {}),
           limitOf: (r) => dailyTokenLimit(config, r),
@@ -447,10 +523,13 @@ const run = defineCommand({
 
 export const main = defineCommand({
   meta: { name: "aa", version: ENGINE_VERSION, description: "agentic-analytics: files in, verified report out" },
-  subCommands: { analyze, ask, explain, serve: serveCmd, mcp, jobs, eval: evalCmd, doctor, metrics, run, usage },
+  subCommands: { analyze, ask, explain, start: startCmd, serve: serveCmd, mcp, jobs, eval: evalCmd, doctor, metrics, run, usage },
 });
 
-const raw = process.argv.slice(2);
+const given = process.argv.slice(2);
+// A double-click gives no command: the binary opens the page.
+const clicked = given.length === 0 && isStandalone(process.env);
+const raw = clicked ? ["start"] : given;
 // Help and version are citty's; everything else is checked and run here, so a mistake prints one line, not a stack.
 if (raw.includes("--help") || raw.includes("-h") || (raw.length === 1 && raw[0] === "--version")) await runMain(main);
 else {
@@ -465,4 +544,10 @@ else {
       fail(errorLine(err));
       if (process.env.AA_DEBUG && err instanceof Error) process.stderr.write(`${err.stack}\n`);
     });
+  // The window a double-click opened would close on the message.
+  if (clicked && process.exitCode && process.stdin.isTTY) {
+    const io = lineReader(process.stdin, process.stdout);
+    await io.question("Press Enter to close. ").catch(() => "");
+    io.close();
+  }
 }

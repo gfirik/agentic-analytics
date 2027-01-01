@@ -11,12 +11,17 @@ describe("file rejection wording", () => {
     expect(t).toContain("gunzip");
   });
 
-  it("a file with NUL bytes: names the cause and says to save as UTF-8", () => {
+  it("says what an empty file, a picture and a false workbook are, in an owner's words", () => {
+    expect(fileIssueText("unsupported_type", "empty", "a.xlsx")).toMatch(/^“a.xlsx” is empty/);
+    expect(fileIssueText("unsupported_type", "picture", "a.png")).toMatch(/is a picture\. Add the table itself/);
+    expect(fileIssueText("unreadable_file", "not_a_workbook", "a.xlsx")).toMatch(/named like an Excel file but is not one/);
+  });
+
+  it("a file with NUL bytes: names the cause and says what to save it as", () => {
     const t = fileIssueText("unsupported_type", "nul_bytes", "form10k_2023.txt");
     expect(t).toContain("“form10k_2023.txt”");
     expect(t).toMatch(/NUL bytes/);
-    expect(t).toContain("“UTF-16”");
-    expect(t).toContain("plain “UTF-8” text");
+    expect(t).toContain("Save it as Excel or CSV");
   });
 
   it("a too-large file: names the file, which limit, and the ways to shrink it", () => {

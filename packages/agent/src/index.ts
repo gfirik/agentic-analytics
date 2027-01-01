@@ -26,6 +26,7 @@ export {
   severity,
   topDrivers,
 } from "./claims.ts";
+export { MAX_ASKED_TABLES, shapes, suggestColumns, unread } from "./columns.ts";
 export { type DateEdge, type NormalisedDate, normaliseDateFilter } from "./dates.ts";
 export {
   bindIds,

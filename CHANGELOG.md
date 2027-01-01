@@ -1,28 +1,52 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 (2027-01-01)
 
+Ready to install and use: one download that opens in the browser, monthly files and 1C reports read as they are, and a full report without an AI model.
+
+- **Without an AI model.**
+  - `--numbers-only` (`numbers_only` in the API and MCP) makes the report with no model: every number, driver and chart, no explanations, recommendations or documents. The viewer offers it when no model is connected.
+  - Documents and emails work again inside `aa serve` and Docker: the document model could never be downloaded there.
 - **Reading files.**
+  - Reports as 1C saves them: customer, document and product under each other, sales with documents, the universal report, the account card, months across, and a month named only in the title.
+  - The same sales in two files count once. A corrected file beside the old one is asked about. A column renamed from one month to the next, and one customer's spellings, are read as one, and the report says so.
+  - A currency column gives amounts their currency. With several, only the most common is counted and the report says what was left out.
+  - Headers that say nothing ("F2"): the amount is found from the figures, and a connected AI may suggest the customer and product from the headers and the shape of three values. It never sees a name or an amount, code checks its answer, and you are always asked.
   - Months or quarters across the columns become one row per period, with the 1C-style nested rows split.
   - Total and subtotal rows are told apart from customers and payments named "Total …".
   - Number styles are decided per column and then per table; a column that could be read two ways says so.
   - Headers and month names in Indonesian, Spanish, Portuguese, French, German, Italian and Turkish.
   - A day, month and year in separate columns are one date. Unit sales are units, not money.
   - A group that is new since the compared month is no longer said to have sold "nothing before".
-  - When several files have the same columns, the report says that only one was measured.
+  - Several files with the same columns (a file a month) are added together when nothing speaks against it, and each number still cites its file. When they may not add up (a month in two files, running totals, another unit), nothing is measured and the report asks; `--same-columns add` or `separate` answers.
   - More encodings, ids longer than 15 digits kept as text, bounds against files made to exhaust memory.
 - **Analysis.**
+  - A lasting change is dated to a period that carried it, not to a nearly flat one beside it.
+  - A customer who used to buy and has stopped is named, with what they spent last; a slow buyer is not called lost.
+  - A trend is told from its first period to its last, not as a slope; the report opens with the amounts.
+  - The largest fall of a customer and of a product is always named, and a new customer no longer opens the list in a month that fell.
+  - A count that moves by no more than chance (12 customers to 10), or a level that comes back, is no longer reported as a change.
   - Year-ago comparisons follow the calendar; findings state the change on last year too.
   - A level shift must beat a straight line and be more than one spike; a spike that comes back is said to be a one-off.
   - Large dimensions are narrowed to the members that moved most instead of skipped.
 - **Report.**
+  - A new look, one light theme, in the app and the report.
+  - Opens with the total, what changed since the month before, who and what moved it, and whom to call. With several files it shows what was counted from each, and names missing months.
   - Tiles with a sparkline per metric, a trend chart per finding with last year behind it, driver bars and class shares.
-  - Findings come first. Dark mode, phone, print and keyboard use.
+  - Opens with the answer and its amounts, in plain words and dates (Nov 2025, not 2025-11), one column, with the source panel shown when a number is clicked. Trend charts start at zero.
+  - The largest customers and products are named with their amount and share.
+  - Findings come first. Phone, print and keyboard use.
 - **Verifier.**
   - Number words, wrong directions, wrong periods and swapped before and after are refused.
   - Titles and headlines may say only what the finding measured or a quote states; otherwise code writes them.
   - A sentence nothing could judge is replaced by its quotation.
 - **Doors.**
+  - The download carries the page: open it with no command and it starts on this computer and opens in your browser (`aa start`). It keeps its jobs in one per-user folder.
+  - Docker: reaches Ollama by its service name, keeps logs and downloaded models in `./data`, writes files as you instead of root, and comes back after a reboot.
+  - The viewer is redrawn: one place to drop files, a progress bar, and the finished report in the whole window. It says before the start when no AI model is connected.
+  - Files that can be read in only one way need no questions; “Change what was counted” opens them later.
+  - Otherwise the viewer asks three plain questions before the analysis (which column is the money, in which currency, who bought what) instead of showing roles and YAML, which move under "Advanced". It has a sample file and says where the data goes.
+  - Files that may not add up are asked about in the viewer, the terminal and MCP, and the answer is used in the same job.
   - The model is checked before a job starts. A failed model step costs its own text, not the job.
   - Resume, delete and ask in the viewer. One owner per job across processes.
   - Mistyped options and paths get an error that says what to do.
@@ -30,6 +54,8 @@
   - Small files that froze the server for seconds to minutes are read quickly: huge merged ranges, blank rows, very long cells, mixed number styles.
   - Only the server's own page may start, resume or delete jobs, and no other page may frame the viewer.
   - The release workflow uses actions pinned by commit.
+- **Whose letter it is.** An email that does not name a customer is never given as the reason for that customer's change.
+- **AI cost.** The free models we recommend run in small-model mode by themselves, also from the page: a report takes minutes, not half an hour. Without a document to read, the AI is no longer asked for reasons it could not find: about 96% fewer input tokens on twelve monthly files. Its text that nothing checks is not shown.
 - **Speed.** Batched inserts, parallel independent reads and shared queries: a 100,000-row file takes a fraction of the time it did.
 
 ## v0.1.0 (2026-11-12)

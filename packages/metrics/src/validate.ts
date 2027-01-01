@@ -228,7 +228,8 @@ function fillCurrency(
       ? agreed(cols.map((c) => headerUnitsOf(c).scale))
       : referencedScale(raw as Shape, accepted);
   const withScale = scale ? { ...withoutScale(raw), scale } : withoutScale(raw);
-  if (r.currency) return withScale;
+  // The model's own `currency` is not evidence either: only the file, or the owner's saved or confirmed definition, says one.
+  if (r.currency && options.keepStatus) return withScale;
   // A currency marked in the column, then one the header names, then the job default.
   const marked = cols.map((c) => c.currency).find(Boolean);
   const fromHeader = marked ? undefined : agreed(cols.map((c) => headerUnitsOf(c).currency));

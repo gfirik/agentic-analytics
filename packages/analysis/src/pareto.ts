@@ -29,7 +29,11 @@ export type ParetoPart =
 export const TOP_NS = [1, 3, 5, 10] as const;
 export type TopN = (typeof TOP_NS)[number];
 export type ConcentrationPart = `top${TopN}_share` | "hhi";
-export type StatPart = ParetoPart | ConcentrationPart;
+/** The largest members the section names, by rank. */
+export const RANKS = [1, 2, 3, 4, 5] as const;
+export type Rank = (typeof RANKS)[number];
+export type RankPart = `rank${Rank}_${"value" | "share"}`;
+export type StatPart = ParetoPart | ConcentrationPart | RankPart;
 
 export const PARETO_PARTS: readonly ParetoPart[] = [
   ...CLASSES.flatMap((c) => [`${c}_count`, `${c}_value`, `${c}_share`] as const),
@@ -39,6 +43,11 @@ export const PARETO_PARTS: readonly ParetoPart[] = [
   "unkeyed_value",
 ];
 export const CONCENTRATION_PARTS: readonly ConcentrationPart[] = [...TOP_NS.map((n) => `top${n}_share` as const), "hhi"];
+
+export const RANK_PARTS: readonly RankPart[] = RANKS.flatMap((n) => [`rank${n}_value`, `rank${n}_share`] as const);
+
+/** The rank a part is about (1 = the largest member), or undefined for a statistic of the whole curve. */
+export const rankOf = (part: StatPart): Rank | undefined => RANKS.find((n) => part.startsWith(`rank${n}_`));
 
 // Ties by key in code-unit order, which is the SQL template's ORDER BY (binary collation).
 const byValue = (a: Member, b: Member) => b.total - a.total || ((a.key ?? "") < (b.key ?? "") ? -1 : (a.key ?? "") > (b.key ?? "") ? 1 : 0);
@@ -84,6 +93,12 @@ function statOf(
   cuts: ParetoCuts,
   cls: () => ParetoClass[] = () => classes(c.positive, c.total, cuts),
 ): number | undefined {
+  const rank = rankOf(part);
+  if (rank !== undefined) {
+    const own = c.positive[rank - 1]?.total;
+    if (own === undefined) return undefined;
+    return part.endsWith("_value") ? own : (own / c.total) * 100;
+  }
   switch (part) {
     case "members":
       return c.positive.length;

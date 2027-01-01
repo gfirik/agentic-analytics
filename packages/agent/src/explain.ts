@@ -7,6 +7,7 @@ import { nextFactNumber, persistFacts, type StoredDecomposition, type StoredInsi
 import { type ModelClient, ModelError, type ModelErrorCode, type ToolSet } from "@agentic-analytics/models";
 import { type Citation, type Claim, type Fact, type Finding, placeholders } from "@agentic-analytics/schema";
 import { z } from "zod";
+import { aboutMember } from "./about.ts";
 import { contributionDrivers, decompositionClaims, findingType, observedClaim, q, severity, topDrivers } from "./claims.ts";
 import { lostStep } from "./degrade.ts";
 import type { Extract } from "./extractor.ts";
@@ -36,9 +37,7 @@ export const ExplainOutput = z.object({
   explanations: z
     .array(z.object({ text: Text, facts: z.array(z.string()).max(12), extract_ids: z.array(z.string()).max(5), causal_grade: Grade }))
     .max(4),
-  alternatives_rejected: z.array(z.object({ explanation: Plain(600), reason: Plain(600) })).max(4),
   confidence: z.enum(["high", "medium", "low"]),
-  confidence_reasons: z.array(Plain(600)).max(4),
 });
 export type ExplainOutput = z.infer<typeof ExplainOutput>;
 
@@ -72,6 +71,11 @@ export interface ExplainResult {
 }
 
 export interface ExplainOptions {
+  /**
+   * No document was given and the web is off, so there is no cause to look for: code writes the findings and the model is
+   * not called. It could only word the same facts again, at most of a report's tokens (agent-and-verifier §2).
+   */
+  readonly nothingToRead?: boolean;
   readonly small: boolean;
   /** A model failure is thrown instead of costing only the explanation (`lostStep`). */
   readonly strict?: boolean;
@@ -96,6 +100,7 @@ function checkClaim(
   extracts: ReadonlyMap<string, Extract>,
   dropped: Dropped[],
   downgraded: Downgraded[],
+  unnamed: ReadonlySet<string>,
 ): Claim | undefined {
   const ids = [...new Set([...c.facts, ...placeholders(c.text)])];
   const unknownFact = ids.find((id) => !facts.has(id));
@@ -113,6 +118,10 @@ function checkClaim(
     downgraded.push({ claim: c.text, from: grade, to: "correlated", reason: "no source document cited" });
     grade = "correlated";
   }
+  if (GRADE_RANK[grade] >= GRADE_RANK.document_supported && c.extract_ids.every((id) => unnamed.has(id))) {
+    downgraded.push({ claim: c.text, from: grade, to: "correlated", reason: "the document does not name what the finding is about" });
+    grade = "correlated";
+  }
   return {
     text: c.text,
     facts: ids,
@@ -125,6 +134,12 @@ function checkClaim(
 /** A finding the model could not explain says so in its confidence reasons. */
 const NOT_WRITTEN =
   "No explanation was written for this change because the model step failed; the numbers above are computed by code. Run the job again to try for one.";
+
+/** A job without a document or an email has nothing for a model to find a cause in. */
+const NOTHING_TO_READ = "There were no documents to look for a cause in, so this says what the numbers show, not why.";
+/** A job that was asked to run without a model. */
+const NO_MODEL =
+  "This report was made without an AI model, so no reason is suggested for this change; the numbers above are computed by code.";
 
 /** The longest series a chart draws (report-schema §5c). */
 const SERIES_POINTS = 36;
@@ -209,7 +224,8 @@ export async function explainFindings(
   ctx: ToolContext,
   tools: ToolSet,
   budget: Budget,
-  model: ModelClient,
+  /** Absent in a numbers-only job: code writes every finding. */
+  model: ModelClient | undefined,
   top: readonly StoredInsight[],
   decompositions: readonly StoredDecomposition[],
   sheet: FactSheet,
@@ -270,7 +286,7 @@ export async function explainFindings(
     let read = 0;
     let failed = down;
     try {
-      if (!failed) {
+      if (model && !failed && !options.nothingToRead) {
         if (!options.small) {
           const run = await model.generateWithTools({
             role: "planner",
@@ -303,7 +319,11 @@ export async function explainFindings(
             searchFailed(found.error);
           }
         }
-        const evidence = ctx.found.extracts.filter((e) => !known.has(e.id));
+        const { evidence, unnamed } = await aboutMember(
+          ctx.ws,
+          insight.member,
+          ctx.found.extracts.filter((e) => !known.has(e.id)),
+        );
         read = evidence.length;
         const extracts = new Map(evidence.map((e) => [e.id, e]));
         const after = await facts();
@@ -331,11 +351,11 @@ export async function explainFindings(
           });
           title = object.title;
           for (const e of object.explanations) {
-            const c = checkClaim({ ...e, causal_grade: e.causal_grade }, after, extracts, dropped, downgraded);
+            const c = checkClaim({ ...e, causal_grade: e.causal_grade }, after, extracts, dropped, downgraded, unnamed);
             if (c) claims.push(c);
           }
-          for (const a of object.alternatives_rejected) reasons.push(`Considered and rejected: ${a.explanation} (${a.reason})`);
-          reasons.push(...object.confidence_reasons);
+          // The model's own reasons and rejected explanations are not shown: they carry no fact, so nothing checks them
+          // ("a new customer with no prior history" was one who had bought for nine months).
           confidence = lower(confidence, object.confidence);
         } else {
           const { object } = await model.generateObject({
@@ -354,6 +374,7 @@ export async function explainFindings(
               extracts,
               dropped,
               downgraded,
+              unnamed,
             );
             if (c) claims.push(c);
           }
@@ -375,11 +396,12 @@ export async function explainFindings(
     const split = contributionDrivers(ds, before);
     const drivers = split?.drivers.slice(0, 3).map((d) => ({ ...d, label: q(d.label) }));
     const type = findingType(insight, def);
-    if (failed) {
+    if (failed || !model || options.nothingToRead) {
       claims = [...observed];
-      reasons = [NOT_WRITTEN, ...insight.notes.filter(noNumerals)];
+      reasons = [options.nothingToRead ? NOTHING_TO_READ : model ? NOT_WRITTEN : NO_MODEL, ...insight.notes.filter(noNumerals)];
       title = codeTitle({ claims: observed, type, ...(drivers ? { drivers } : {}) }, before, ctx.defs) ?? NEUTRAL_TITLE;
-      warn("EXPLAIN_FAILED", "the model could not explain some findings; their numbers are computed by code. Run the job again");
+      if (failed && model)
+        warn("EXPLAIN_FAILED", "the model could not explain some findings; their numbers are computed by code. Run the job again");
     }
     const total = split?.decomposition.facts.total;
     const series = insight.history?.slice(-SERIES_POINTS);

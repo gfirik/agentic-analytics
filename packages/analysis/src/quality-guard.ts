@@ -5,7 +5,7 @@
 // Found by the first real-model runs (M11/M12): a model drafted a "packaging cost" metric over the costs sheet and
 // the planted ×1000 typo became every top finding.
 import type { MetricDef } from "@agentic-analytics/schema";
-import { ident, sql, tableName, type Workspace } from "@agentic-analytics/store";
+import { ident, loadUnions, sql, tableName, type Workspace } from "@agentic-analytics/store";
 import type { Insight } from "./templates.ts";
 
 export interface Flagged {
@@ -23,6 +23,7 @@ export async function flaggedPeriods(ws: Workspace, defs: readonly MetricDef[]):
   const issues = await ws.all<{ source_id: string | null; column_name: string | null; rows: number[] | null; message: string }>(
     sql`SELECT source_id, column_name, rows, message FROM quality_issues WHERE kind = 'unit_error' AND rows IS NOT NULL`,
   );
+  const unions = [...(await loadUnions(ws))];
   const out = new Map<string, { periods: Set<string>; why: string }>();
   const add = (id: string, periods: Iterable<string>, why: string) => {
     const f = out.get(id) ?? { periods: new Set<string>(), why };
@@ -39,8 +40,10 @@ export async function flaggedPeriods(ws: Workspace, defs: readonly MetricDef[]):
     ).flatMap((r) => (r.p ? [r.p] : []));
     if (!periods.length) continue;
     const column = q.column_name;
+    // A flagged cell of one file distorts the table its rows were added to as well.
+    const tables = new Set([table, ...unions.filter(([, ids]) => ids.includes(q.source_id ?? "")).map(([id]) => tableName(id))]);
     const reads = (t: { table?: string | undefined; expression?: string | undefined } | undefined) =>
-      t?.table === table && mentions(t.expression, column);
+      t?.table !== undefined && tables.has(t.table) && mentions(t.expression, column);
     for (const d of defs) {
       const terms = d.type === "ratio" ? [d.numerator, d.denominator].map((t) => (t && "table" in t ? t : undefined)) : [];
       if (reads(d) || terms.some(reads)) add(d.id, periods, q.message);

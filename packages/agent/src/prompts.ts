@@ -2,7 +2,7 @@
 // header comment, `[[name]]` slots (not `{{…}}`, which is the fact-placeholder syntax the model must write).
 import { PROMPTS } from "./prompts.gen.ts";
 
-export type PromptName = "extract" | "explain" | "explain-write" | "explain-form" | "decide" | "summary" | "judge" | "ask";
+export type PromptName = "extract" | "explain" | "explain-write" | "explain-form" | "decide" | "summary" | "judge" | "ask" | "columns";
 
 /**
  * Data for a delimited block (<facts>, <evidence>, <findings>): JSON with "<" escaped, so text from the user's

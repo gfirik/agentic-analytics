@@ -3,7 +3,7 @@
 // records every number as a fact with its computation and citations (AGENTS.md §2.1–2.2).
 import type { Catalog, Grain, NotDrafted } from "@agentic-analytics/metrics";
 import { sliceParents } from "@agentic-analytics/metrics";
-import type { Fact, MetricDef, NotRun, Scorecard } from "@agentic-analytics/schema";
+import type { Fact, MetricDef, NotRun, Overview, Scorecard } from "@agentic-analytics/schema";
 import type { Workspace } from "@agentic-analytics/store";
 import { ConcentrationFacts } from "./concentration-facts.ts";
 import { notRun, sectionFacts, setupConcentration, unsplitPackColumns } from "./concentration-pack.ts";
@@ -13,6 +13,7 @@ import { detectInsights, dropFlagged, dropSeasonal } from "./detect.ts";
 import { FactBook, type SeriesInfo } from "./factbook.ts";
 import { concentrationMembers, measureMetrics } from "./measure.ts";
 import { analysesNotRun, COST_ROLES } from "./not-run.ts";
+import { filesFacts, overviewFacts } from "./overview.ts";
 import { persist } from "./persist.sql.ts";
 import { flaggedPeriods } from "./quality-guard.ts";
 import { insightChange, type Ranked, rankInsights, topForExplain } from "./rank.ts";
@@ -82,9 +83,13 @@ export interface AnalysisResult {
   readonly notRun: NotRun[];
   /** The scorecard section (§12); undefined when the job has no period. */
   readonly scorecard?: Scorecard;
+  /** The overview section (§12a); undefined when no additive money metric was measured. */
+  readonly overview?: Overview;
   /** The concentration section (§11), one entry per pack dimension. */
   readonly concentration: ConcentrationEntry[];
 }
+
+const at = (s: Series, period: string): boolean => s.points.some((p) => p.period === period && Number.isFinite(p.value));
 
 export async function analyzeJob(
   ws: Workspace,
@@ -168,7 +173,9 @@ export async function analyzeJob(
   const { stored, idOf } = await recordInsights(book, found, scoreOf);
   const storedDecomp = await recordSplits(book, decompositions, idOf);
   const drivers = splitDrivers(decompositions);
-  const explain = topForExplain(ranked, 7, { drivers, objective, slices: sliceParents(defs) }).flatMap((r) => {
+  const [before, latest] = (totals.find((t) => t.id === objective)?.points ?? []).filter((p) => Number.isFinite(p.value)).slice(-2);
+  const fell = before !== undefined && latest !== undefined && latest.value < before.value;
+  const explain = topForExplain(ranked, 7, { drivers, objective, slices: sliceParents(defs), fell }).flatMap((r) => {
     const id = idOf.get(r.insight);
     return id ? [{ id, score: r.score }] : [];
   });
@@ -179,8 +186,33 @@ export async function analyzeJob(
   // The report sections built by code (§11–§13): the scorecard, the concentration facts by label, and what could not run.
   const card = planScorecard(defs, new Map(totals.map((t) => [t.id, t])), jobPeriods, grain);
   const scorecard = card ? await scorecardFacts(book, card) : undefined;
+  const packTotal = setup.pack ? totals.find((t) => t.id === setup.pack?.id) : undefined;
+  const packBase = card?.rows.find((r) => r.metric === setup.pack?.id)?.vsBase;
+  const overview =
+    setup.pack && packTotal && card && at(packTotal, card.period)
+      ? await overviewFacts(book, {
+          def: setup.pack,
+          total: packTotal,
+          period: card.period,
+          grain,
+          files: await filesFacts(ws, book, defs, catalog, setup.pack, range),
+          ...(packBase && "method" in packBase && packBase.method === "previous_period" ? { base: packBase.periods[0] as string } : {}),
+          // One column per kind (a name before its code), as an owner thinks of it: customers, then products.
+          dimensions: ["customer", "product"].flatMap((dim) => {
+            const column = setup.dimensions.find((d) => d.dim === dim)?.column;
+            const split = (members.get(setup.pack?.id ?? "") ?? []).find((m) => m.dimension === column);
+            return column && split ? [{ dim, column, series: split.series }] : [];
+          }),
+        })
+      : undefined;
   const byLabel = new Map(book.facts.map((f) => [f.label, f.id]));
   const dependent = new Map(stored.filter((i) => i.template === "dependence.v1").map((i) => [String(i.details.dimension), i.id]));
+  const rankedMember = new Map(
+    book.facts.flatMap((f) => {
+      const member = (f.computation.params?.stat as { member?: unknown } | undefined)?.member;
+      return typeof member === "string" ? [[f.id, member] as const] : [];
+    }),
+  );
   const sales = setup.pack ? await pvmReadiness(ws, catalog, setup.pack) : undefined;
   const insights = await recordHistory(book, stored, top, series);
   const result: AnalysisResult = {
@@ -200,7 +232,8 @@ export async function analyzeJob(
       periods: jobPeriods,
     }),
     ...(scorecard ? { scorecard } : {}),
-    concentration: concentrationSection(setup, byLabel, dependent),
+    ...(overview ? { overview } : {}),
+    concentration: concentrationSection(setup, byLabel, dependent, (id) => rankedMember.get(id)),
   };
   await persist(ws, result);
   return result;

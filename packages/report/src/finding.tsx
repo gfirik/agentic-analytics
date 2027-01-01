@@ -4,7 +4,7 @@
 import type { FactSeries, Finding, Report } from "@agentic-analytics/schema";
 import { assumesOrder } from "./caveats.ts";
 import { chartPoints, DriverBar, TrendChart } from "./charts/charts.tsx";
-import { ClaimView, type Ctx, factName, Text } from "./parts.tsx";
+import { afterTitle, ClaimView, type Ctx, factName, Text } from "./parts.tsx";
 
 /** The finding's own series, or its metric's from the scorecard when the finding compares points of that series. */
 function seriesOf(f: Finding, scorecard: Report["scorecard"]): FactSeries | undefined {
@@ -12,6 +12,8 @@ function seriesOf(f: Finding, scorecard: Report["scorecard"]): FactSeries | unde
   const compared = new Set(f.claims[0]?.facts);
   return scorecard?.rows.find((r) => r.series?.some((s) => compared.has(s.fact)))?.series;
 }
+
+const CAME_OR_WENT = "new_lost.v1";
 
 function FindingChart({ f, scorecard, ctx }: { f: Finding; scorecard: Report["scorecard"]; ctx: Ctx }) {
   const points = chartPoints(seriesOf(f, scorecard), ctx);
@@ -23,6 +25,8 @@ function FindingChart({ f, scorecard, ctx }: { f: Finding; scorecard: Report["sc
   // Of those two, the ones the chart reaches are marked: an older one is never stood in for by a later value.
   const onLine = new Set(points.map((p) => p.fact.id));
   const compared = (f.claims[0]?.facts ?? []).slice(0, 2).filter((id) => onLine.has(id));
+  // Who came and who went is about names: the total's line shows none of it.
+  if (f.method === CAME_OR_WENT && !compared.length) return null;
   return <TrendChart points={points} label={label} marks={new Set(compared)} ctx={ctx} />;
 }
 
@@ -38,31 +42,27 @@ function Drivers({ f, ctx }: { f: Finding; ctx: Ctx }) {
   return (
     <div className="grid">
       <table className="drivers">
-        <caption>What drove the change</caption>
+        <caption>Where the change came from</caption>
         <thead>
           <tr>
-            <th scope="col">Driver</th>
+            <th scope="col">Name</th>
             <th scope="col" className="barcol">
-              Fall · rise
+              Down or up
             </th>
             <th scope="col">Change</th>
-            <th scope="col">Share of change</th>
           </tr>
         </thead>
         <tbody>
           {drivers.map((d) => (
             <tr key={d.label}>
               <th scope="row">
-                <Text text={d.label} ctx={ctx} />
+                <Text text={d.label.replace(/^“(.*)”$/, "$1")} ctx={ctx} />
               </th>
               <td className="barcol">
                 <DriverBar value={value(d.fact)} max={max} />
               </td>
               <td>
                 <Text text={`{{${d.fact}}}`} ctx={ctx} />
-              </td>
-              <td>
-                <Text text={`{{${d.share_of_change}}}`} ctx={ctx} />
               </td>
             </tr>
           ))}
@@ -72,7 +72,7 @@ function Drivers({ f, ctx }: { f: Finding; ctx: Ctx }) {
               <td className="barcol">
                 <DriverBar value={rest} max={max} />
               </td>
-              <td colSpan={2}>the rest of the total</td>
+              <td>the rest of the total</td>
             </tr>
           ) : null}
         </tbody>
@@ -84,7 +84,6 @@ function Drivers({ f, ctx }: { f: Finding; ctx: Ctx }) {
               <td>
                 <Text text={`{{${f.drivers_total}}}`} ctx={ctx} />
               </td>
-              <td />
             </tr>
           </tfoot>
         ) : null}
@@ -93,65 +92,80 @@ function Drivers({ f, ctx }: { f: Finding; ctx: Ctx }) {
   );
 }
 
+const CONFIDENCE: Record<Finding["confidence"], string> = { high: "Very sure", medium: "Fairly sure", low: "Not very sure" };
+
+const KIND: Record<Finding["type"], string> = {
+  regression: "Getting worse",
+  improvement: "Getting better",
+  trend_break: "A lasting change",
+  anomaly: "Out of the ordinary",
+  concentration_risk: "Depends on a few",
+  benchmark_gap: "Compared with others",
+  data_quality: "A problem in the data",
+};
+
 export function FindingView({ f, scorecard, ctx }: { f: Finding; scorecard: Report["scorecard"]; ctx: Ctx }) {
   const assumes = assumesOrder(f.assumptions, ctx.caveats);
-  const caveats = assumes.filter((a) => ctx.caveats.has(a));
-  const others = assumes.filter((a) => !ctx.caveats.has(a));
+  // The amounts caveat stands once under all the findings.
+  const caveats = assumes.filter((a) => ctx.caveats.get(a) === "seasonal");
+  const others = assumes.filter((a) => !caveats.includes(a));
   const [lead, ...rest] = f.claims;
   return (
     <article id={f.id} className={`panel finding sev-${f.severity} ${f.type}`}>
-      <span className="kind">
-        {f.id} · {f.type.replace(/_/g, " ")} · {f.severity} severity · {f.confidence} confidence
-      </span>
-      <h3>
-        <Text text={f.title} ctx={ctx} />
-      </h3>
-      {lead ? <ClaimView claim={lead} ctx={ctx} /> : null}
-      <FindingChart f={f} scorecard={scorecard} ctx={ctx} />
-      <Drivers f={f} ctx={ctx} />
-      {rest.map((c, i) => (
-        <ClaimView key={i} claim={c} ctx={ctx} />
-      ))}
-      {caveats.map((a) => (
-        <p key={a} className="note">
-          {ctx.assumptions.get(a)}
-        </p>
-      ))}
-      <details>
-        <summary className="hint">Why {f.confidence} confidence, and what this assumes</summary>
-        <dl className="kv">
-          {f.confidence_reasons.length ? (
-            <>
-              <dt>Confidence</dt>
-              <dd>
-                <ul className="reasons">
-                  {f.confidence_reasons.map((r) => (
-                    <li key={r}>
-                      <Text text={r} ctx={ctx} />
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </>
-          ) : null}
-          {others.length ? (
-            <>
-              <dt>Assumes</dt>
-              <dd>
-                <ul className="reasons">
-                  {others.map((a) => (
-                    <li key={a}>
-                      <Text text={ctx.assumptions.get(a) ?? a} ctx={ctx} />
-                    </li>
-                  ))}
-                </ul>
-              </dd>
-            </>
-          ) : null}
-          <dt>Method</dt>
-          <dd className="mono">{f.method}</dd>
-        </dl>
-      </details>
+      <div className="top">
+        <h3>
+          <Text text={f.title} ctx={ctx} />
+        </h3>
+        <span className="kind">{f.method === CAME_OR_WENT ? "Who came and went" : KIND[f.type]}</span>
+      </div>
+      <div className="told">
+        {lead ? <ClaimView claim={{ ...lead, text: afterTitle(f.title, lead.text) }} ctx={ctx} /> : null}
+        {rest.map((c, i) => (
+          <ClaimView key={i} claim={c} ctx={ctx} />
+        ))}
+        {caveats.map((a) => (
+          <p key={a} className="note">
+            {ctx.assumptions.get(a)}
+          </p>
+        ))}
+        <details className="sure">
+          <summary className="hint">How sure is this? {CONFIDENCE[f.confidence]}</summary>
+          <dl className="kv">
+            {f.confidence_reasons.length ? (
+              <>
+                <dt>Why</dt>
+                <dd>
+                  <ul className="reasons">
+                    {f.confidence_reasons.map((r) => (
+                      <li key={r}>
+                        <Text text={r} ctx={ctx} />
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </>
+            ) : null}
+            {others.length ? (
+              <>
+                <dt>Assumes</dt>
+                <dd>
+                  <ul className="reasons">
+                    {others.map((a) => (
+                      <li key={a}>
+                        <Text text={ctx.assumptions.get(a) ?? a} ctx={ctx} />
+                      </li>
+                    ))}
+                  </ul>
+                </dd>
+              </>
+            ) : null}
+          </dl>
+        </details>
+      </div>
+      <div className="shown">
+        <FindingChart f={f} scorecard={scorecard} ctx={ctx} />
+        <Drivers f={f} ctx={ctx} />
+      </div>
     </article>
   );
 }

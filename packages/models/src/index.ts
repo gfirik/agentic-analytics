@@ -14,6 +14,7 @@ export {
   describeRoleModel,
   type Env,
   expandUrl,
+  hostedModelHosts,
   OPENAI_COMPATIBLE_PRESETS,
   parseModelSpec,
   resolveModelConfig,

@@ -45,7 +45,7 @@ describe("a table whose headers are not recognised, with review on", () => {
     expect((await manager.metrics("odd")).metrics).toEqual([]);
     await manager.confirm("odd", EMPTY_YAML);
     expect((await manager.wait("odd")).status).toBe("done");
-    expect((await manager.report("odd")).summary.no_numbers).toBe("headers_not_recognised");
+    expect((await manager.report("odd")).summary.no_numbers).toBe("no_dates");
   }, 120_000);
 
   it("the library entry point accepts it too", async () => {

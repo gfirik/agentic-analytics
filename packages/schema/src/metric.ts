@@ -1,5 +1,7 @@
 // Metric YAML (docs/specs/metric-layer.md §1), compatible with Apache Ossie metric concepts.
 import { z } from "zod";
+import { CURRENCY_CODE } from "./job-options.ts";
+import { SAME_COLUMNS } from "./stages.ts";
 
 const ident = z.string().regex(/^[a-z][a-z0-9_]*$/, "snake_case identifier");
 
@@ -89,8 +91,22 @@ export const MetricFile = z.object({
   business_model: BusinessModelEntry.optional(),
 });
 
+const TableId = z.string().regex(/^T\d+$/);
+/** Two files that tell the same days differently, and which of them to use: one, or both when they are different sales. */
+export const VersionChoice = z.object({ files: z.tuple([TableId, TableId]), use: z.array(TableId).min(1).max(2) });
+export type VersionChoice = z.infer<typeof VersionChoice>;
+
 /** The body of a confirmation (interfaces §1): `metrics` may be left out to revise only the roles (then `grain` too). */
-export const ConfirmFile = MetricFile.extend({ grain: Grain.optional(), metrics: z.array(MetricDef).optional() });
+export const ConfirmFile = MetricFile.extend({
+  grain: Grain.optional(),
+  metrics: z.array(MetricDef).optional(),
+  /** The currency of amounts that name none: the metrics are drafted again with it. */
+  currency: z.string().regex(CURRENCY_CODE).optional(),
+  /** The answer about files with the same columns (ingestion spec §7a): the files are read again with it. */
+  same_columns: z.enum(SAME_COLUMNS).optional(),
+  /** With `same_columns: add`: for each two files that tell the same days differently, the one to use, or both. */
+  versions: z.array(VersionChoice).optional(),
+});
 export type ConfirmFile = z.infer<typeof ConfirmFile>;
 
 export type MetricDef = z.infer<typeof MetricDef>;

@@ -9,6 +9,7 @@ import type { ReviewChoice } from "@agentic-analytics/metrics";
 import { hashEmbedder } from "@agentic-analytics/retrieval";
 import type { Report } from "@agentic-analytics/schema";
 import { afterAll, describe, expect, it } from "vitest";
+import type { ReviewPrompt } from "../src/analyze.ts";
 import { analyzeCommand, resumeCommand } from "../src/analyze.ts";
 import { askCommand, explainCommand, jobsList } from "../src/followup.ts";
 import { ReviewEndedError } from "../src/prompt.ts";
@@ -67,6 +68,8 @@ describe("aa analyze", () => {
     const lines: string[] = [];
     const asked: string[] = [];
     const review = {
+      files: async () => "add" as const,
+      version: async () => 0,
       show: (l: string) => lines.push(l),
       async choose(q: string): Promise<ReviewChoice> {
         asked.push(q);
@@ -100,6 +103,8 @@ describe("aa analyze", () => {
     const asked: string[] = [];
     let edits = 0;
     const review = {
+      files: async () => "add" as const,
+      version: async () => 0,
       show: (l: string) => lines.push(l),
       async choose(q: string): Promise<ReviewChoice> {
         asked.push(q);
@@ -146,6 +151,8 @@ describe("aa analyze", () => {
     const answers: ReviewChoice[] = [];
     let round = 0;
     const review = {
+      files: async () => "add" as const,
+      version: async () => 0,
       show: (l: string) => lines.push(l),
       async choose(q: string): Promise<ReviewChoice> {
         // Round 1: edit revenue badly. Round 2: accept revenue, drop "units" (nothing divides by it; dropping "orders" would also refuse aov, which needs it), accept the rest.
@@ -174,6 +181,8 @@ describe("aa analyze", () => {
     const lines: string[] = [];
     let asked = 0;
     const review = {
+      files: async () => "add" as const,
+      version: async () => 0,
       show: (l: string) => lines.push(l),
       async choose(): Promise<ReviewChoice> {
         asked++;
@@ -217,7 +226,13 @@ describe("how a run ends, and resuming", () => {
     model: coffeePlanner(),
     deps: () => ({ model: coffeePlanner(), embedder: hashEmbedder() }),
   });
-  const review = { show: () => {}, choose: async (): Promise<ReviewChoice> => "accept", edit: async () => "" };
+  const review = {
+    show: () => {},
+    choose: async (): Promise<ReviewChoice> => "accept",
+    edit: async () => "",
+    files: async () => "add" as const,
+    version: async () => 0,
+  };
 
   it("says what was shown and checked, the job id, and the next commands with a real fact id", async () => {
     const lines: string[] = [];
@@ -241,6 +256,44 @@ describe("how a run ends, and resuming", () => {
     expect(r.code).toBe(0);
     expect(lines[0]).toMatch(/^job cli-end is already finished/);
   });
+
+  const months = (customer: string, from: number) =>
+    ["date,customer,amount", ...["01", "02", "03", "04"].map((m, i) => `2026-${m}-25,${customer},${from + i}`)].join("\n");
+  const askedAbout = async (jobId: string, second: string, answer: Partial<ReviewPrompt>) => {
+    const lines: string[] = [];
+    const two = [months("City Mart", 100), second].map((text, i) => ({
+      name: `sales-${i + 1}.csv`,
+      bytes: new TextEncoder().encode(text),
+    }));
+    const r = await analyzeCommand(
+      { files: two, options: { ...options, numbersOnly: true }, out: join(tmp, `out-${jobId}`), jobId },
+      { manager: ending, print: (l) => lines.push(l), review: { ...review, ...answer } },
+    );
+    expect(r.code).toBe(0);
+    expect(lines).toContain("  sales-1.csv: 4 rows, 2026-01-25 to 2026-04-25, total 406");
+    const { facts } = await ending.report(jobId);
+    return (month: string) => facts.find((f) => f.label === `revenue_${month}`)?.value;
+  };
+
+  it("files that may not add up are asked about before anything else, and the answer is used", async () => {
+    let asked = 0;
+    const revenue = await askedAbout("cli-files", months("Hill Store", 500), { files: async () => (asked++, "add" as const) });
+    expect(asked).toBe(1);
+    expect(revenue("2026-01")).toBe(600);
+  }, 60_000);
+
+  it("of two versions of one file, the one the person picks is counted, once", async () => {
+    let names: readonly string[] = [];
+    const corrected = months("City Mart", 100).replace(",103", ",104");
+    const revenue = await askedAbout("cli-versions", corrected, {
+      version: async (files: readonly string[]) => {
+        names = files;
+        return 1 as const;
+      },
+    });
+    expect(names).toEqual(["sales-1.csv", "sales-2.csv"]);
+    expect([revenue("2026-01"), revenue("2026-04")]).toEqual([100, 104]);
+  }, 60_000);
 
   it("a job waiting for review is continued from the command line", async () => {
     const stopped = {

@@ -3,6 +3,7 @@
 import { addr, colLetter, rangeA1 } from "./a1.ts";
 import { MAX_CELLS_PER_SHEET } from "./limits.ts";
 import { periodLabel } from "./months.ts";
+import { splitJoined, unnest } from "./nested.ts";
 import { parseNumber } from "./numbers.ts";
 import { pivot } from "./pivot.ts";
 import { isDate, rowTotal, totalFlags, totalLabel } from "./totals.ts";
@@ -17,6 +18,8 @@ export interface Grid {
   readonly cells: (Cell | undefined)[][];
   /** Merged ranges in sheet coordinates (0-based, inclusive). */
   readonly merges: readonly { s: { r: number; c: number }; e: { r: number; c: number } }[];
+  /** Outline level (Excel's row grouping) per sheet row (0-based), for the rows that have one. */
+  readonly levels?: ReadonlyMap<number, number>;
 }
 
 export interface DetectedTable {
@@ -283,6 +286,15 @@ function stringy(view: View, r: number, b: Box): boolean {
   return strings >= 2 && strings / occ >= 0.6;
 }
 
+const MAX_STACKED = 3;
+const MAX_HEADER_ROWS = 8;
+
+/** Whether every cell of the row but the first is the cell above it, merged down over both. */
+function sameHeader(view: View, prev: number, next: number, b: Box): boolean {
+  const others = cols(b.c0 + 1, b.c1).filter((c) => view.occupied(prev, c) || view.occupied(next, c));
+  return others.length > 0 && isString(view.cell(next, b.c0)) && others.every((c) => view.cell(prev, c) === view.cell(next, c));
+}
+
 function analyze(view: View, b: Box, options: DetectOptions): Layout | undefined {
   const all = rows(b.r0, b.r1).filter((r) => occupiedCount(view, r, b) > 0);
   const width = b.c1 - b.c0 + 1;
@@ -298,9 +310,16 @@ function analyze(view: View, b: Box, options: DetectOptions): Layout | undefined
   if (options.headerFirstRow || stringy(view, h, b)) {
     headerRows.push(h);
     // Stacked header rows under a row with merged parents or gaps ("Sales" over "Revenue | Orders").
-    for (let k = 1; k < 3 && k < body.length - 1; k++) {
+    for (let k = 1; k < MAX_HEADER_ROWS && k < body.length - 1; k++) {
       const prev = body[k - 1] ?? 0;
       const next = body[k] ?? 0;
+      // A grouped report names its groups under each other ("Customer", "Document", "Product") while every other header
+      // cell is merged over those rows: the merged cells say the header goes on.
+      if (next === prev + 1 && !options.headerFirstRow && sameHeader(view, prev, next, b)) {
+        headerRows.push(next);
+        continue;
+      }
+      if (k >= MAX_STACKED) break;
       if (next !== prev + 1 || options.headerFirstRow || !stringy(view, next, b)) break;
       const parentMerged = view.mergedIn(prev, b.c0, b.c1);
       const parentGaps = cols(b.c0, b.c1).some((c) => !view.occupied(prev, c) && view.occupied(next, c));
@@ -377,8 +396,9 @@ function headerName(view: View, headerRows: readonly number[], c: number): strin
 function build(view: View, l: Layout): DetectedTable {
   const { box, headerRows, dataRows } = l;
   const notes = [...l.topNotes, ...l.bottomNotes].map((r) => {
-    const c = cols(box.c0, box.c1).find((x) => view.occupied(r, x)) ?? box.c0;
-    return String(view.cell(r, c)?.v ?? "").trim();
+    // "Parameters:" with "Period: January" two columns on is one note; a merged title is one cell seen many times.
+    const cells = new Set(cols(box.c0, box.c1).flatMap((c) => (view.occupied(r, c) ? [view.cell(r, c)] : [])));
+    return [...cells].map((c) => String(c?.v ?? "").trim()).join(" ");
   });
   const names = dedupe(l.cols.map((c) => headerName(view, headerRows, c) || `column_${colLetter(c + view.grid.c0)}`));
   const sheetRow = (r: number) => r + view.grid.r0 + 1;
@@ -418,11 +438,20 @@ function build(view: View, l: Layout): DetectedTable {
   const checks = long.checks.length ? { checks: long.checks } : {};
   if (long.pivot) return { ...base, ...checks, ...long.pivot, transposed: true };
 
+  const columns = l.cols.map((c, i) => ({ name: names[i] ?? "", letter: colLetter(c + view.grid.c0) }));
+  const headers = l.cols.map((c) => [
+    ...new Set(headerRows.flatMap((r) => (view.occupied(r, c) ? [String(view.cell(r, c)?.v).trim().replace(/\s+/g, " ")] : []))),
+  ]);
+  // Groups under each other in one column, then several names in one cell (§3.6).
+  const groups = unnest({ columns, headers, rows: plain, levelOf: (row) => view.grid.levels?.get(row - 1) ?? 0 });
+  const lines = groups && "rows" in groups ? groups : { columns, rows: plain };
+  const flat = splitJoined(lines.columns, lines.rows) ?? lines;
+  const unique = dedupe(flat.columns.map((c) => c.name));
   return {
     ...base,
-    ...checks,
-    columns: l.cols.map((c, i) => ({ name: names[i] ?? "", letter: colLetter(c + view.grid.c0) })),
-    rows: plain,
+    ...(groups && "check" in groups ? { checks: [...long.checks, groups.check] } : checks),
+    columns: flat.columns.map((c, i) => ({ ...c, name: unique[i] ?? c.name })),
+    rows: flat.rows,
     transposed: false,
   };
 }

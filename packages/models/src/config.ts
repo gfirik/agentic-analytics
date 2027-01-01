@@ -1,6 +1,7 @@
 // Resolves which provider and model serve each role (docs/specs/models.md §3–4).
 // Sources, later wins: built-in defaults < config file < env (PLANNER_MODEL=ollama:qwen3.5:9b, …).
 // Providers are always explicit; there is no fallback to the AI SDK's default gateway.
+import { BlockList, isIP } from "node:net";
 import { Config, type ConfigInput, type RoleModel } from "@agentic-analytics/schema";
 import { ModelError } from "./errors.ts";
 
@@ -174,6 +175,49 @@ export function resolveModelConfig(env: Env, file?: unknown): Config {
   const compatible = parsed.data.providers["openai-compatible"] ?? {};
   for (const e of Object.values(compatible)) e.base_url = expandUrl(e.base_url, env);
   return parsed.data;
+}
+
+/**
+ * The hosts outside this machine that receive prompts, over every role that is sent text from the files and its
+ * fallbacks: what a page must say before a person uploads a file. A model server on this machine or a private
+ * network address is not one.
+ */
+export function hostedModelHosts(config: Config): string[] {
+  const { planner, extractor, judge, embedder } = config.models;
+  const routes = [planner, extractor, judge, embedder].flatMap((m) => [m, ...(m.fallbacks ?? [])]);
+  const urls = routes.map((m) =>
+    m.provider === "openai-compatible"
+      ? config.providers["openai-compatible"]?.[m.endpoint ?? ""]?.base_url
+      : m.provider === "ollama"
+        ? // Ollama runs its "cloud" models on its own servers, through the local program.
+          /[:-]cloud$/i.test(m.model)
+          ? "https://ollama.com"
+          : config.providers.ollama?.base_url
+        : undefined,
+  );
+  const hosts = urls.flatMap((u) => (u && URL.canParse(u) ? [new URL(u).hostname] : []));
+  return [...new Set(hosts)].filter((h) => !isPrivateHost(h));
+}
+const PRIVATE = new BlockList();
+for (const [net, bits] of [
+  ["127.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["172.16.0.0", 12],
+  ["192.168.0.0", 16],
+  ["169.254.0.0", 16],
+  // Carrier and VPN ranges (Tailscale).
+  ["100.64.0.0", 10],
+] as const)
+  PRIVATE.addSubnet(net, bits, "ipv4");
+PRIVATE.addAddress("::1", "ipv6");
+PRIVATE.addSubnet("fc00::", 7, "ipv6");
+PRIVATE.addSubnet("fe80::", 10, "ipv6");
+
+function isPrivateHost(hostname: string): boolean {
+  const h = hostname.replace(/^\[|\]$/g, "");
+  const ip = isIP(h);
+  // A name without a dot (localhost, a Docker service) or under a private ending never leaves the network.
+  return ip ? PRIVATE.check(h, ip === 6 ? "ipv6" : "ipv4") : /^[^.]+$|\.(?:localhost|internal|local)$/.test(h);
 }
 
 /** "ollama:qwen3.5:9b" style label for logs and doctor output. */

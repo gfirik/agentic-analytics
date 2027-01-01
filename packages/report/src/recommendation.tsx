@@ -4,6 +4,7 @@
 import type { Recommendation } from "@agentic-analytics/schema";
 import { formatFact } from "./format.ts";
 import { ClaimView, type Ctx, factName, metricName, Text } from "./parts.tsx";
+import { fillPlaceholders } from "./text.ts";
 
 const COMPARATOR: Readonly<Record<string, string>> = { ">=": "is at least", "<=": "is at most", between: "is within reach of" };
 
@@ -21,15 +22,6 @@ export function RecommendationView({ r, ctx }: { r: Recommendation; ctx: Ctx }) 
   const rangeText = low && high ? `${formatFact(low)} to ${formatFact(high)}` : "no range";
   return (
     <article id={r.id} className="panel rec">
-      <span className="kind">
-        {r.id} · because of{" "}
-        {r.because.map((b, i) => (
-          <span key={b}>
-            {i ? ", " : ""}
-            <a href={`#${b}`}>{b}</a>
-          </span>
-        ))}
-      </span>
       <h3>
         <Text text={r.action} ctx={ctx} />
       </h3>
@@ -56,7 +48,16 @@ export function RecommendationView({ r, ctx }: { r: Recommendation; ctx: Ctx }) 
         </p>
       </div>
       <dl className="kv">
-        <dt>Confidence</dt>
+        <dt>Because</dt>
+        <dd>
+          {r.because.map((b, i) => (
+            <span key={b}>
+              {i ? "; " : ""}
+              <a href={`#${b}`}>{fillPlaceholders(ctx.findings.get(b)?.title ?? b, ctx.facts)}</a>
+            </span>
+          ))}
+        </dd>
+        <dt>How sure</dt>
         <dd>{r.confidence}</dd>
         <dt>Effort</dt>
         <dd>{r.effort}</dd>

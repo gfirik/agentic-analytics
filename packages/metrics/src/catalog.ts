@@ -1,5 +1,5 @@
 // What a job's workspace holds, as the metric layer sees it: tables, typed columns, date columns.
-import { type ColumnType, sql, type Workspace } from "@agentic-analytics/store";
+import { type ColumnType, loadUnions, sql, tableName, type Workspace } from "@agentic-analytics/store";
 
 export interface CatalogColumn {
   readonly name: string;
@@ -29,6 +29,8 @@ export interface CatalogTable {
   /** The table's period column from profiling, if it has a date column, or `PERIOD_COLUMN` when its period is year and month columns. */
   readonly dateColumn?: string;
   readonly periodParts?: PeriodParts;
+  /** A table read from several files (`t_u1`): their table names. Its rows are cited in the file they came from. */
+  readonly members?: readonly string[];
 }
 
 export type Catalog = ReadonlyMap<string, CatalogTable>;
@@ -75,5 +77,45 @@ export async function loadCatalog(ws: Workspace): Promise<Catalog> {
     tables.set(name, t);
   }
   for (const t of tables.values()) if (t.periodParts) t.columns.set(PERIOD_COLUMN, { name: PERIOD_COLUMN, label: "Period", type: "date" });
-  return new Map([...tables].map(([name, t]) => [name, { name, ...t }]));
+  const catalog = new Map<string, CatalogTable>([...tables].map(([name, t]) => [name, { name, ...t }]));
+  for (const [id, ids] of await loadUnions(ws)) {
+    const members = ids.map(tableName);
+    const t = await unionTable(ws, id, members, catalog);
+    if (t) catalog.set(t.name, t);
+  }
+  return catalog;
+}
+
+/** A union's columns are the view's own; labels come from the first file that has the column. */
+async function unionTable(ws: Workspace, id: string, members: readonly string[], catalog: Catalog): Promise<CatalogTable | undefined> {
+  const rows = await ws.all<{ name: string; type: ColumnType }>(sql`SELECT name, type FROM profile_columns WHERE table_id = ${id}`);
+  const dated = await ws.one<{ date_column: string | null; year_column: string | null; month_column: string | null }>(
+    sql`SELECT p.date_column, pp.year_column, pp.month_column FROM profile_tables p
+        LEFT JOIN profile_period_parts pp ON pp.table_id = p.table_id WHERE p.table_id = ${id}`,
+  );
+  const parts = members.flatMap((m) => catalog.get(m) ?? []);
+  if (!parts.length || !rows.length) return undefined;
+  const type = new Map(rows.map((r) => [r.name, r.type]));
+  const columns = new Map<string, CatalogColumn>();
+  for (const p of parts)
+    for (const c of p.columns.values()) {
+      const t = type.get(c.name);
+      const had = columns.get(c.name);
+      if (t && (!had || (!had.currency && c.currency))) columns.set(c.name, { ...c, type: t });
+    }
+  const periodParts =
+    !dated?.date_column && dated?.year_column
+      ? { year: dated.year_column, ...(dated.month_column ? { month: dated.month_column } : {}) }
+      : undefined;
+  if (periodParts) columns.set(PERIOD_COLUMN, { name: PERIOD_COLUMN, label: "Period", type: "date" });
+  const dateColumn = dated?.date_column ?? (periodParts ? PERIOD_COLUMN : undefined);
+  return {
+    name: tableName(id),
+    id,
+    label: parts.map((p) => p.label).join(", "),
+    columns,
+    ...(dateColumn ? { dateColumn } : {}),
+    ...(periodParts ? { periodParts } : {}),
+    members,
+  };
 }

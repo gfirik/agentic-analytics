@@ -68,6 +68,7 @@ export function rankInsights(insights: readonly Insight[], ctx: RankContext): Ra
 
 /** Which template speaks for an event when several detect it (same series, same period). */
 export const TEMPLATE_PRIORITY: readonly string[] = [
+  "gone_quiet.v1",
   "trend_break.v1",
   "anomaly.v1",
   "period_change.v1",
@@ -111,6 +112,8 @@ export interface TopOptions {
   readonly objective?: string;
   /** Slice id to the id of the metric it slices, by definition (metrics' `sliceParents`); ids it does not name fall back to the id-suffix rule. */
   readonly slices?: ReadonlyMap<string, string>;
+  /** The objective's total fell in the latest period: a new customer or product then doesn't open the list. */
+  readonly fell?: boolean;
 }
 
 export function topForExplain(ranked: readonly Ranked[], max = 7, o: TopOptions = {}): Ranked[] {
@@ -222,8 +225,36 @@ export function topForExplain(ranked: readonly Ranked[], max = 7, o: TopOptions 
   // ahead of the material changes they took slots 4–7 and pushed the planted member story out of the top 5
   // (online_store-v3, M15 PR 7). They stay in the list, after everything that moved.
   const others = rest.filter((r) => r !== rate && r.score > 0).sort(otherEventsFirst);
-  const lead = [...(primary ? [primary] : []), ...(rate ? [rate] : []), ...(member ? [member] : []), ...others];
-  return [...lead, ...reps.filter((r) => !lead.includes(r))].slice(0, max);
+  // A customer who stopped buying is always told, however small next to the rest: it is the one an owner can still call.
+  const quiet = reps.find((r) => r.insight.template === "gone_quiet.v1" && r !== member);
+  const lead = [...(primary ? [primary] : []), ...(rate ? [rate] : []), ...(member ? [member] : []), ...(quiet ? [quiet] : []), ...others];
+  // The units a new or lost customer brought say again what the objective's own line says.
+  const comesAndGoes = new Set(
+    reps.flatMap((r) => (r.insight.template === "new_lost.v1" && r.insight.metric === o.objective ? [r.insight.period] : [])),
+  );
+  const again = (r: Ranked) =>
+    r.insight.template === "new_lost.v1" && r.insight.metric !== o.objective && r.score === 0 && comesAndGoes.has(r.insight.period);
+  const all = [...lead, ...reps.filter((r) => !lead.includes(r) && !again(r))];
+  // "No revenue from X" and "X's revenue fell to 0" are one event: the member's own change says it, with its figures.
+  const hasOwn = (r: Ranked, dimension: unknown, value: unknown) =>
+    all
+      .slice(0, max)
+      .some(
+        ({ insight: x }) =>
+          x.metric === r.insight.metric && x.period === r.insight.period && x.member?.dimension === dimension && x.member?.value === value,
+      );
+  const toldByOwn = (r: Ranked) => {
+    const { details, template } = r.insight;
+    if (template !== "new_lost.v1") return false;
+    const names = [details?.lost, details?.new].flatMap((x) => (Array.isArray(x) ? x : []));
+    return names.length > 0 && names.every((n) => hasOwn(r, details.dimension, n));
+  };
+  const top = all.filter((r) => !toldByOwn(r)).slice(0, max);
+  // In a month that fell, "a new customer came" is the least of what happened: it goes behind the falls that are told.
+  const [first] = top;
+  const lastFall = top.findLastIndex((r) => r.insight.period === first?.insight.period && r.insight.direction === "down" && r.score > 0);
+  if (!o.fell || first?.insight.template !== "new_lost.v1" || first.insight.direction !== "up" || lastFall < 1) return top;
+  return [...top.slice(1, lastFall + 1), first, ...top.slice(lastFall + 1)];
 }
 
 /**

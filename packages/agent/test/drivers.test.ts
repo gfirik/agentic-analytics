@@ -152,6 +152,44 @@ describe("a member beyond the whole change is stated in magnitudes (M14a, analys
   });
 });
 
+describe("price, quantity and mix claim", () => {
+  const d: StoredDecomposition = {
+    id: "X3",
+    method: "pvm.v1",
+    insight: "I1",
+    dimension: "product",
+    facts: { price: "P", volume: "V", mix: "M" },
+    details: {},
+  };
+  const of = (p: number, v: number, m: number, unit = "currency") =>
+    decompositionClaims(
+      [d],
+      new Map(
+        [
+          ["P", p],
+          ["V", v],
+          ["M", m],
+        ].map(([id, value]) => [id, { value, unit } as unknown as Fact] as [string, Fact]),
+      ),
+    );
+
+  it("says each part that moved, and says so when prices did not", () => {
+    expect(of(5, -20, -3)[0]?.text).toBe(
+      "By product, {{P}} of this came from prices, {{V}} from the quantity sold and {{M}} from which items were sold.",
+    );
+    expect(of(0, -20, -3)[0]?.text).toBe(
+      "By product, {{V}} of this came from the quantity sold and {{M}} from which items were sold, and nothing from prices.",
+    );
+    expect(of(0, -20, -3)[0]?.facts).toEqual(["V", "M", "P"]);
+  });
+
+  it("is left out where only the quantity can move: units sold", () => {
+    expect(of(0, -20, 0, "count")).toEqual([]);
+    // What adding decimals leaves behind is not a movement.
+    expect(of(0, -20, 7e-15, "count")).toEqual([]);
+  });
+});
+
 describe("margin PVM claim (analysis-library §10)", () => {
   const facts = { price: "M1", cost: "M2", volume: "M3", mix: "M4", total: "M5" };
   const d: StoredDecomposition = { id: "X4", method: "pvm_margin.v1", insight: "I1", dimension: "product", facts, details: {} };
@@ -159,7 +197,7 @@ describe("margin PVM claim (analysis-library §10)", () => {
   it("states price, unit cost, volume and mix, citing each; no decline word can meet a negative effect", () => {
     const [c] = decompositionClaims([d], new Map());
     expect(c?.text).toBe(
-      "By product, the change in margin split into a price effect of {{M1}}, a purchase-price effect of {{M2}}, a volume effect of {{M3}} and a mix effect of {{M4}}.",
+      "By product, {{M1}} of the change in margin came from selling prices, {{M2}} from purchase prices, {{M3}} from the quantity sold and {{M4}} from which items were sold.",
     );
     expect(c?.facts).toEqual(["M1", "M2", "M3", "M4"]);
   });

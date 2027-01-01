@@ -17,10 +17,10 @@ Report = {
   assumptions: Assumption[],     // anything not confirmed by the user
   data_quality: QualityIssue[],
   summary: { headline: string, bullets: Claim[],            // ≤ 5 bullets
-             no_numbers?: "files_rejected"|"no_table"|"headers_not_recognised"|"all_dates_future" },  // additive (pre-tag 1), see below
+             no_numbers?: "files_rejected"|"no_table"|"headers_not_recognised"|"no_dates"|"all_dates_future"|"files_not_added" },  // additive (pre-tag 1), see below
   findings: Finding[],
   recommendations: Recommendation[],
-  recommendations_note?: "step_failed"|"none_passed",       // additive (pre-tag 3), see below
+  recommendations_note?: "step_failed"|"none_passed"|"no_model",       // additive (pre-tag 3), see below
   open_questions: OpenQuestion[],
   facts: Fact[],                 // every number referenced anywhere
   verification: VerificationSummary,
@@ -112,12 +112,12 @@ OpenQuestion = { id: string, question: string, why_it_matters: string, would_cha
 Assumption   = { id: string, text: string, affects: string[], caveat?: "nominal"|"seasonal" /* the engine's fixed caveats, below */ }
 QualityIssue = { id: string, kind: string, severity: "high"|"medium"|"low", description: string, citations: Citation[] }
 ```
-**Engine caveats (backtest pre-tag 5).** Two fixed one-line assumptions are added by code (`packages/agent/src/caveats.ts`, called from `buildDraft`), each linked to the findings it qualifies through `affects` and the finding's `assumptions`: "Amounts are nominal, as in the files; they are not adjusted for inflation." once per report, when a code-built claim of a finding cites a money (`currency`) fact (a before and after, a change, a trend slope); and "December is often a seasonal peak; compare it with December of last year." once per report, for each finding whose code-built before/after claim compares two consecutive months at month grain with December the later one. They carry no numerals; the periods come from the claim's facts, not from the text. Only the claims code builds (`observedClaim`, `decompositionClaims`) decide either; a model claim never does, however it is graded. These two carry `caveat` (`nominal` or `seasonal`; additive and optional, no new schema version), which readers use instead of matching text: the HTML lists a finding's caveats first in its "Assumes" (seasonal, then nominal); the plain-text summary prints `  Note: <seasonal caveat>` under each listed finding that carries it and the nominal caveat once after the findings; VERIFY removes a caveat left with no finding to affect (other assumptions are kept as they are).
+**Engine caveats (backtest pre-tag 5).** Two fixed one-line assumptions are added by code (`packages/agent/src/caveats.ts`, called from `buildDraft`), each linked to the findings it qualifies through `affects` and the finding's `assumptions`: "Amounts are nominal, as in the files; they are not adjusted for inflation." once per report, when a code-built claim of a finding cites a money (`currency`) fact (a before and after, a change, a trend slope); and "December often differs from other months because of the season; compare it with December of last year." once per report, for each finding whose code-built before/after claim compares two consecutive months at month grain with December the later one. They carry no numerals; the periods come from the claim's facts, not from the text. Only the claims code builds (`observedClaim`, `decompositionClaims`) decide either; a model claim never does, however it is graded. These two carry `caveat` (`nominal` or `seasonal`; additive and optional, no new schema version), which readers use instead of matching text: the HTML lists a finding's caveats first in its "Assumes" (seasonal, then nominal); the plain-text summary prints `  Note: <seasonal caveat>` under each listed finding that carries it and the nominal caveat once after the findings; VERIFY removes a caveat left with no finding to affect (other assumptions are kept as they are).
 
 
-**`summary.no_numbers`** (additive, optional; the schema stays `agentic-analytics.report/v1`). Set by code when no metric was computed (no fact carries a `metric_id`). The reason is deterministic: `files_rejected` (no source was registered and some file was not read), `no_table` (no table was found, or only documents), `headers_not_recognised` (tables exist, but no metric could be drafted from their headers: no date and amount), `all_dates_future` (tables exist, and no date of a table falls in a whole period before the job's `today` (every date is after it, or the only dates before it share today's period with later ones), so none counts as history: "no date falls in a whole period before today's date (check the date the job ran as, or the dates)"). The headline is then written by code ("No numbers could be read from these files: <reason>.") and never says "No material changes", which is kept for jobs that did read numbers. The period of such a job may be the placeholder `0000`–`9999`, or the span of dates profiling saw; the HTML report shows "no period" for any no-numbers report. A rejected file next to another reason adds "; some files were not read". The plain-text summary adds a "Read: <file> (<kind>), …" line (names and kinds only, no counts). The model stages that have nothing to work on make no model call.
+**`summary.no_numbers`** (additive, optional; the schema stays `agentic-analytics.report/v1`). Set by code when no metric was computed (no fact carries a `metric_id`). The reason is deterministic: `files_rejected` (no source was registered and some file was not read), `no_table` (no table was found, or only documents), `headers_not_recognised` (tables exist, but no metric could be drafted from their headers: no date and amount), `no_dates` (tables exist, and none has a date column or a period; the text says to export the list of sales, one row a sale, instead of a totals report), `all_dates_future` (tables exist, and no date of a table falls in a whole period before the job's `today` (every date is after it, or the only dates before it share today's period with later ones), so none counts as history: "no date falls in a whole period before today's date (check the date the job ran as, or the dates)"). The headline is then written by code ("No numbers could be read from these files: <reason>.") and never says "No material changes", which is kept for jobs that did read numbers. The period of such a job may be the placeholder `0000`–`9999`, or the span of dates profiling saw; the HTML report shows "no period" for any no-numbers report. A rejected file next to another reason adds "; some files were not read". The plain-text summary adds a "Read: <file> (<kind>), …" line (names and kinds only, no counts). The model stages that have nothing to work on make no model call.
 
-**`recommendations_note`** (additive, optional; the schema stays `agentic-analytics.report/v1`). Set by code when the report has findings and no recommendation shipped, so an empty Recommendations section is never silent. `step_failed`: the step that drafts actions returned no valid answer (after the validation retries) or its request did not fit the input budget. `none_passed`: candidates came back but none survived DECIDE's rules or VERIFY. Never set when a recommendation shipped, when there are no findings, or when `summary.no_numbers` is set. The HTML shows a line under "Recommendations" and the plain-text summary one line under "Recommendations:", both written by code ("No recommendation could be produced: the step that drafts actions did not return a valid result. The findings above still stand." / "Recommendations were drafted but none passed the checks. The findings above still stand."); the raw validation message stays in `verification.claims_dropped`, which is unchanged.
+**`recommendations_note`** (additive, optional; the schema stays `agentic-analytics.report/v1`). Set by code when the report has findings and no recommendation shipped, so an empty Recommendations section is never silent. `step_failed`: the step that drafts actions returned no valid answer (after the validation retries) or its request did not fit the input budget. `no_model`: the job was asked to run without a model (`numbers_only`). `none_passed`: candidates came back but none survived DECIDE's rules or VERIFY. Never set when a recommendation shipped, when there are no findings, or when `summary.no_numbers` is set. The HTML shows a line under "Recommendations" and the plain-text summary one line under "Recommendations:", both written by code ("No recommendation could be produced: the step that drafts actions did not return a valid result. The findings above still stand." / "Recommendations were drafted but none passed the checks. The findings above still stand."); the raw validation message stays in `verification.claims_dropped`, which is unchanged.
 
 ## 5. Verification summary
 
@@ -187,7 +187,8 @@ Concentration = {
   metric_id: string, dimension: string /* entity or role, §14 */, column: string,
   pareto: { window: "ttm"|"ttm_prev", from: string, to: string,
             classes: { class: "A"|"B"|"C", count: string, value: string, share: string }[],   // fact ids
-            members: string, nonpositive_count?: string, nonpositive_value?: string, unkeyed_value?: string }[],
+            members: string, largest?: { name: string, value: string, share: string }[],              // at most five, trailing year only
+            nonpositive_count?: string, nonpositive_value?: string, unkeyed_value?: string }[],
   shares: { period: string, top1?: string, top3?: string, top5?: string, top10?: string, hhi: string }[],
   trend?: { hhi_slope: string, hhi_p: string, top1_slope?: string, top1_p?: string },
   dependence?: string                                         // Finding id of a dependence.v1 finding
@@ -232,10 +233,26 @@ ScorecardRow.series?: FactSeries                            // the row's metric
 
 `checkReportIntegrity` resolves every fact id in them. A period without a value has no point, so a chart may have gaps. A table excerpt's column built from several sheet columns (months across the sheet) has no `letter`.
 
+## 5d. Overview (additive)
+
+The first screen of a sales report (`overview`, analysis-library §12a): the total, the last period against the one before, who and what moved it, whom to call, and what was counted. Every number is a fact id.
+
+```ts
+Overview.total?: string                 // the metric over every period of the report
+Overview.base?: string                  // absent with one period: `by` then lists the largest, without `before` and `change`
+Overview.gaps?: string[]                // periods between the first and the last with no sale in the files
+Overview.not_counted?: { file, first, last }[]   // files with sales of their own that no figure here holds
+Overview.files?: { source_id, total, first?, last? }[]   // what each file adds to the total, when there are several
+```
+
+`checkReportIntegrity` resolves every id, and holds a file's `source_id` to a source of the report.
+
+Said from it by code, in the owner's words (owner test of 2026-12-31): under "What changed", the largest fall of a customer and of a product when no finding names it; in the opening, that the files name no currency when the metric's is unknown, and which files were sent twice and counted once.
+
 ## 6. HTML report requirements
 
 - **One self-contained file.** Inline CSS and JS, no external requests, works offline. Its content security policy allows only its own script, by hash, and loads nothing.
-- **Order:** headline and summary, a warning for high-severity data-quality issues, the scorecard, findings, recommendations, concentration (when it ran), open questions, then one closed part, "How this report was made": the other data-quality notes, analyses not run, assumptions, metric definitions with column roles and table kinds, sources and the verification panel. A section with nothing to show is left out. A summary bullet that repeats a finding's claim word for word is shown as a link to the finding.
+- **Order:** the headline as the page's title with the first finding's amounts under it and the other findings as a list, a warning for high-severity data-quality issues, the scorecard, findings, recommendations (left out in a report made without a model: "What would make this report better" says one can be connected), concentration (when it ran), open questions, then one closed part, "How this report was made": the other data-quality notes, analyses not run, assumptions, metric definitions with column roles and table kinds, sources and the verification panel. A section with nothing to show is left out. A summary bullet that repeats a finding's claim word for word is shown as a link to the finding.
 - **Charts** (§5c): a small line on each scorecard tile, a trend per finding with the compared values marked and the same periods a year earlier behind it (three pairs or more), driver bars on one shared scale, and the shares behind concentration.
   - Every number on a chart is a fact's own value: the scale is labelled by the highest and lowest points, never by round ticks. Bar and line geometry may be computed; a computed remainder is drawn and named, without a number.
   - The horizontal axis is the calendar. A line breaks where the gap is wider than the series' usual step (the year-ago line takes the main series' step); a value alone between two gaps is a dot.
@@ -243,13 +260,18 @@ ScorecardRow.series?: FactSeries                            // the row's metric
   - Labels on the chart drop decimals from a thousand up, and the gutter and label spacing are sized for the larger phone text. A share's colour belongs to its class.
   - Each point opens its fact, and a table of the same numbers sits under each trend. Charts are server-rendered SVG, so they show without JavaScript.
   - The noise band measures movement between periods, not a level, so it is never shaded around the line.
+  - A trend's scale starts at zero, so the height of a fall is its real size. One series of up to 24 periods with no value below zero is drawn as bars; with last year behind it, more periods or a value below zero it is a line.
+- **Plain words:** a period is shown as a reader says it (`2025-11` → Nov 2025, `2026-Q2` → Q2 2026) at display time only; the stored text and names in quotation marks stay as written. The source column stays shut until a number or citation is clicked.
+- **Named, not only counted:** the concentration section lists the largest members by name with their value and share. Each is a fact with its member in `computation.params.stat.member`; V2 recomputes the rank and refuses another member's name, and report integrity holds the shown name to it.
 - **Baselines are named:** a scorecard change says which period, or which three, it is measured against.
 - **Clicking a number** shows its computation (SQL, inputs, definition).
 - **Clicking a citation** shows the source:
   - table citations render the cited rows with the cells highlighted, and say so when the excerpt holds only some of them;
   - document citations show the quoted span with page;
   - web citations show title, URL and fetch date with an **External** badge.
-- **Accessibility and print:** light and dark theme, keyboard navigation, WCAG AA contrast (4.5:1 for text on a segment, 3:1 for chart marks), print-friendly CSS. Print opens every closed part and unclips the numbers tables; only metric SQL stays closed. Closing the number panel returns the focus to what opened it.
+- **What was counted:** with several files, a table names each with its months and its total, and a sentence names the months that no file has.
+- **Tiles:** a scorecard row with the same unit and the same value in every period as an earlier one (the headline metric counts as the first) is not drawn again; it stays in the JSON.
+- **Accessibility and print:** one light theme, keyboard navigation, WCAG AA contrast (4.5:1 for text on a segment, 3:1 for chart marks), print-friendly CSS. Print shows what the screen shows: a part the reader opened prints in full (numbers tables unclipped), a closed one is left out, and each finding keeps its line on how sure it is. Closing the number panel returns the focus to what opened it.
 - **Visual reference:** the input-output section of `docs/assets/blueprint.html`.
 
 ## 7. Fixtures

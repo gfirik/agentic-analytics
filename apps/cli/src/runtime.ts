@@ -2,7 +2,7 @@
 // lane and job manager built from the environment, the same way for every door.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createLogger, ENGINE_VERSION, type JobDeps, JobManager, jsonLines, type StoredOptions } from "@agentic-analytics/core";
 import { coffeePlanner } from "@agentic-analytics/core/testing";
 import {
@@ -10,6 +10,7 @@ import {
   createModelClient,
   describeRoleModel,
   fileCache,
+  hostedModelHosts,
   type ModelClient,
   profileFor,
   resolveModelConfig,
@@ -17,12 +18,23 @@ import {
 import { type Embedder, hashEmbedder, transformersEmbedder } from "@agentic-analytics/retrieval";
 import { searxngProvider } from "@agentic-analytics/web";
 import { parse } from "yaml";
+import { dataDir, openedSettings } from "./home.ts";
 import { modelProblem } from "./preflight.ts";
 import { embedderChoice } from "./standalone.ts";
 
 const CONFIG_FILE = "agentic-analytics.config.yaml";
-export const configFile = () => (existsSync(CONFIG_FILE) ? (parse(readFileSync(CONFIG_FILE, "utf8")) as unknown) : undefined);
-export const jobsRoot = () => process.env.AA_JOBS_DIR ?? join("data", "jobs");
+let named = false;
+/** The config file of the folder `aa` runs in, or of the person's own folder when the binary was opened (home.ts). Named once. */
+export const configFile = (): unknown => {
+  const path = resolve(openedSettings() ?? ".", CONFIG_FILE);
+  if (!existsSync(path)) return undefined;
+  if (!named) process.stderr.write(`aa: reading settings from ${JSON.stringify(path)}\n`);
+  named = true;
+  return parse(readFileSync(path, "utf8"));
+};
+export const jobsRoot = () => process.env.AA_JOBS_DIR ?? join(dataDir(), "jobs");
+/** The call log `aa usage` reads. */
+export const callLog = () => join(dataDir(), "logs", "model-calls.jsonl");
 export const print = (l: string) => process.stdout.write(`${l}\n`);
 
 /**
@@ -32,8 +44,8 @@ export const print = (l: string) => process.stdout.write(`${l}\n`);
 export function logCall(c: CallRecord): void {
   const line = `${JSON.stringify({ at: new Date().toISOString(), ...c })}\n`;
   try {
-    mkdirSync(join("data", "logs"), { recursive: true });
-    appendFileSync(join("data", "logs", "model-calls.jsonl"), line);
+    mkdirSync(dirname(callLog()), { recursive: true });
+    appendFileSync(callLog(), line);
   } catch {
     // Logging must never stop a job (a read-only folder, for example).
   }
@@ -107,5 +119,5 @@ export function runtime(embedderArg?: string) {
       preflight,
       defaults: { embedder: embedderName, ...(smallModel ? { smallModel: true } : {}) },
     });
-  return { smallModel, deps, preflight, manager };
+  return { smallModel, deps, preflight, manager, sendsTo: scripted ? [] : hostedModelHosts(config) };
 }

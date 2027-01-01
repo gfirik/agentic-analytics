@@ -38,24 +38,23 @@ export function startMachine(root: HTMLElement): void {
   const viewport = root.querySelector<HTMLElement>("[data-viewport]");
   const head = root.querySelector<HTMLElement>(".aa-engine-head-in");
   const card = root.querySelector<HTMLElement>("[data-card]");
-  const list = root.querySelector<HTMLElement>(".aa-engine-list");
   const bar = root.querySelector<HTMLElement>("[data-bar]");
   const exploreBtn = root.querySelector<HTMLButtonElement>("[data-explore]");
   const backBtn = root.querySelector<HTMLButtonElement>("[data-back]");
   const announcer = root.querySelector<HTMLElement>("[data-announce]");
   const json = root.querySelector("script[data-machine-data]")?.textContent;
-  if (!track || !stage || !viewport || !head || !card || !list || !bar || !exploreBtn || !backBtn || !announcer || !json) return;
+  if (!track || !stage || !viewport || !head || !card || !bar || !exploreBtn || !backBtn || !announcer || !json) return;
   const data = JSON.parse(json) as MachineData;
   let kickerEl = card.querySelector<HTMLElement>("[data-card-kicker]");
   let titleEl = card.querySelector<HTMLElement>("[data-card-title]");
   let bodyEl = card.querySelector<HTMLElement>("[data-card-body]");
   const overview = bodyEl?.firstElementChild?.cloneNode(true) ?? null;
   const overviewHead = [kickerEl?.textContent ?? "", titleEl?.textContent ?? ""] as const;
-  const stops = data.tour.length;
+  const line = data.scene.pieces.map((p) => p.key);
+  const stops = line.length;
   const wide = () => matchMedia(WIDE).matches;
 
-  // The card: a piece's own entry in the list (cloned), a stop's group (its template), explore's start, or the
-  // overview at the home view.
+  // The card: a piece's entry in the story (cloned), explore's start, or the overview at the home view.
   let shown: string | null = "";
   // The card's kicker, title and body are replaced by new nodes, not edited in place: a title that wraps to another
   // line would otherwise move the body under it, which counts as a layout shift; new content is not a shift.
@@ -74,13 +73,12 @@ export function startMachine(root: HTMLElement): void {
     bodyEl.replaceChildren(...(body ? [body] : []));
     card.scrollTop = 0;
   };
-  const fromTemplate = (sel: string, id: string, prefix?: string) => {
+  const fromTemplate = (sel: string, id: string, kicker?: string) => {
     const c = root.querySelector<HTMLElement>(sel);
     if (!c || shown === id) return;
     shown = id;
-    const k = c.querySelector("[data-k]")?.textContent ?? "";
     fill(
-      prefix ? `${prefix} · ${k}` : k,
+      kicker ?? c.querySelector("[data-k]")?.textContent ?? "",
       c.querySelector("[data-t]")?.textContent ?? "",
       c.querySelector(".aa-station-body")?.cloneNode(true) ?? null,
     );
@@ -93,15 +91,7 @@ export function startMachine(root: HTMLElement): void {
       fill(overviewHead[0], overviewHead[1], overview ? overview.cloneNode(true) : null);
       return;
     }
-    const li = list.querySelector<HTMLElement>(`[data-station="${key}"]`);
-    if (!li) return;
-    shown = id;
-    const k = li.querySelector(".aa-station-kicker")?.textContent ?? "";
-    fill(
-      prefix ? `${prefix} · ${k}` : k,
-      li.querySelector(".aa-station-title")?.textContent ?? "",
-      li.querySelector(".aa-station-body")?.cloneNode(true) ?? null,
-    );
+    fromTemplate(`[data-stop-card="${key}"]`, id, prefix);
   };
 
   // The scroll: how far through the band the reader is, in stops (0 is the home view). Each stop, the home view
@@ -125,16 +115,9 @@ export function startMachine(root: HTMLElement): void {
     return Math.min(1, Math.max(0, -top / spanPx));
   };
   const showStop = (s: number) => {
-    const t = s === 0 ? null : data.tour[s - 1];
-    if (!t) {
-      show(null);
-      live?.highlight([]);
-      return;
-    }
-    const prefix = `Stop ${s} of ${stops}`;
-    if (t.members.length > 1) fromTemplate(`[data-stop-card="${s}"]`, `stop|${s}`, prefix);
-    else show(t.key, prefix);
-    live?.highlight(t.members);
+    const key = line[s - 1];
+    show(key ?? null, `Stop ${s} of ${stops}`);
+    live?.highlight(key ? [key] : []);
   };
   let barScale = "";
   let headOpacity = "";
@@ -191,7 +174,7 @@ export function startMachine(root: HTMLElement): void {
     exploreBtn.hidden = true;
     if (fromButton) backBtn.focus();
     announce(
-      "Explore mode: drag to turn the machine, scroll or pinch to zoom, and choose a station to see what it does. Back to tour or Escape returns.",
+      "Explore mode: drag to turn the machine, scroll or pinch to zoom, and choose a part to see what it does. Back to tour or Escape returns.",
     );
   };
   const leave = () => {
@@ -261,7 +244,7 @@ export function startMachine(root: HTMLElement): void {
 
   /** Scroll the page so the camera stops at the stop that shows this piece. */
   const go = (key: string) => {
-    const i = data.tour.findIndex((t) => t.members.includes(key));
+    const i = line.indexOf(key);
     if (i < 0) return;
     const y = track.getBoundingClientRect().top + scrollY + ((i + 1.5) / (stops + 1)) * span() - stickyTop();
     scrollTo({ top: Math.ceil(y), behavior: "smooth" });

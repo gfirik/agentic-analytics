@@ -30,6 +30,7 @@
   - NFKC folding, invisible characters removed, accents dropped from Latin letters, Latin look-alikes folded, spaced-out letters joined.
   - Every column label and every distinct text cell of every table is screened right after PROFILE, before METRICS_DRAFT shows cell samples to a model. Flagged samples and labels are withheld from the digest.
   - A quarantined table's numbers still go through analysis, so its text can travel on in fact labels (`revenue[customer=<cell>]`), member values, decomposition keys (`change:<cell>`) and the code-written claims that quote a member. Every such string is screened again on its way into a planner prompt: the fact sheet, the EXPLAIN brief, `drill_down`, DECIDE's findings, the headline and `ask` (`withhold.ts`). Flagged text is replaced by "(text withheld: it addresses a model)"; ids and values stay, so the planner can still cite the fact, and the report the reader sees keeps the real names.
+  - Columns whose headers say nothing (semantics §2.6): the model gets headers and the shape of three values, never the values, and answers with column numbers only.
   - The extractor's own prose (its paraphrase, the actor, the topic, the date) is screened too: an instruction there counts as the extractor's flag and quarantines the source.
   - Identifiers are read as words: the screen treats `_` as a space, since a flagged header becomes a snake_case column, dimension or metric id. The screen lives in `packages/schema` (`screen`), so every layer uses the same one:
     - the METRICS_DRAFT digest leaves out a column whose label or name is flagged, and screens by default for every caller;
@@ -73,13 +74,14 @@
 
 - **Defaults:** Ollama, local, and **no telemetry** anywhere.
 - **Hosted endpoints.** When a hosted free endpoint is configured, `agentic-analytics doctor` and the first-run CLI print a warning: "Your data will be sent to <provider>; some free tiers use prompts for training. Use local models for real client data."
-- **Settings files.** The CLI reads `.env` from the folder it runs in. A `.env` anywhere but the repo's own is named on stderr (`aa: reading settings from <path>`), because one inside a client's files could set the model routes; its values are never printed. The standalone binary has no repo, so it names every `.env`.
+- **Settings files.** The CLI reads `.env` from the folder it runs in. A `.env` anywhere but the repo's own is named on stderr (`aa: reading settings from <path>`), because one inside a client's files could set the model routes; its values are never printed. The standalone binary has no repo, so it names every `.env`. Opened by a double-click or `aa start` it runs in whatever folder the system picks, often Downloads, so it reads `.env` and `agentic-analytics.config.yaml` from the person's own data folder only and says so when one lies where it started. The config file is named as `.env` is.
+- **A shared computer.** `aa start` listens on 127.0.0.1, which every account of the computer reaches. A second start opens a running copy only when its `instance` (`/v1/health`) is the one kept in the person's own data folder; another person's is passed over for the next port. Other accounts can still open the page: set `API_TOKEN` there.
 - **Logs** never include raw cell values or document text.
 - **Keys** never leave the process in text: provider error messages (and their cause chain) and call records mask the configured key values (≥ 8 characters, any format) and key-like prefixes (`gsk_`, `sk-`, `csk-`, `sk_`, `AIza`, `nvapi-`, `bearer …`) before they reach a log, `status.json`, an SSE event, an API or MCP reply or a chat.
 
 ## 7. Retention
 
-- Job data lives in `./data/jobs/<id>/`.
+- Job data lives in `./data/jobs/<id>/`; the standalone binary keeps it in the per-user data folder instead (DECISIONS D16).
 - `DELETE /v1/jobs/{id}` and `agentic-analytics jobs rm <id>` delete the folder.
 - Not in v0.1: automatic deletion of old jobs (a `JOB_TTL_DAYS` setting). Jobs stay until they are deleted.
 

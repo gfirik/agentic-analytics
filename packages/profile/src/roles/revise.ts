@@ -7,6 +7,7 @@ import type { ColumnRoles, TableRoles } from "./detect.ts";
 import { RoleError } from "./errors.ts";
 import { classifyTable, type KindResult } from "./kinds.ts";
 import type { SemanticsSummary } from "./report.ts";
+import { PROPOSE_AT } from "./score.ts";
 import { saveTableKind } from "./store.ts";
 import { parseRole, type Role } from "./vocabulary.ts";
 
@@ -89,6 +90,8 @@ export async function reviseSemantics(
   current: SemanticsSummary,
   edits: readonly RoleEdit[],
   businessModel?: { readonly model: string },
+  /** A model's suggestion (§2.6) stays a proposal, ranked below everything the code read. */
+  by: "user" | "model" = "user",
 ): Promise<Revision> {
   const resolved = resolve(tables, edits);
   let model: BusinessModelName | undefined;
@@ -116,13 +119,18 @@ export async function reviseSemantics(
         ...c,
         role: edit.role,
         // The user's word outranks every candidate: readers that rank by score pick it first.
-        score: 1,
-        source: "user" as const,
+        score: by === "user" ? 1 : PROPOSE_AT,
+        source: by,
         evidence: [
           {
-            signal: "user" as const,
-            text: edit.role === "none" ? `no role: dropped by the user (proposed ${c.role})` : `set by the user (proposed ${c.role})`,
-            weight: 1,
+            signal: by,
+            text:
+              by === "model"
+                ? "suggested by the AI model from the headers"
+                : edit.role === "none"
+                  ? `no role: dropped by the user (proposed ${c.role})`
+                  : `set by the user (proposed ${c.role})`,
+            weight: by === "user" ? 1 : 0,
           },
         ],
       };
@@ -139,7 +147,7 @@ export async function reviseSemantics(
     const row = roles.find((t) => t.table_id === r.table.table_id)?.columns.find((c) => c.column === r.column);
     if (!row) continue;
     await ws.run(
-      sql`UPDATE profile_roles SET role = ${row.role}, score = ${row.score}, status = 'confirmed', source = ${row.source}, evidence_json = ${JSON.stringify(row.evidence)}::JSON WHERE table_id = ${r.table.table_id} AND column_name = ${r.column}`,
+      sql`UPDATE profile_roles SET role = ${row.role}, score = ${row.score}, status = ${by === "user" ? "confirmed" : "proposed"}, source = ${row.source}, evidence_json = ${JSON.stringify(row.evidence)}::JSON WHERE table_id = ${r.table.table_id} AND column_name = ${r.column}`,
     );
   }
 

@@ -8,7 +8,7 @@ import { screen } from "@agentic-analytics/schema";
 import { z } from "zod";
 import type { Catalog } from "./catalog.ts";
 import { buildDigest, type Digest } from "./digest.ts";
-import { type KpiPack, type NotDrafted, salesKpiPack } from "./kpi-pack.ts";
+import { heldBack, type KpiPack, type NotDrafted, salesKpiPack } from "./kpi-pack.ts";
 import { mergeMetricSets } from "./merge.ts";
 import { timeColumn, withGroupingDimensions, withRole } from "./profile-columns.ts";
 import { type ValidateOptions, type Validation, validateMetrics } from "./validate.ts";
@@ -75,7 +75,7 @@ function assemble(
 ): Pick<DraftResult, "validation" | "notDrafted" | "merged"> {
   const pack = salesKpiPack(summary);
   const packed = validateMetrics(pack.defs, catalog, options);
-  const later = model ?? validateMetrics(fallbackSlices(summary, pack), catalog, options);
+  const later = model ? withoutInventedOrders(model, pack.notDrafted) : validateMetrics(fallbackSlices(summary, pack), catalog, options);
   const { accepted, merged, dropped } = mergeMetricSets([packed.accepted, later.accepted], catalog);
   const ids = new Set(accepted.map((d) => d.id));
   const rejected = [
@@ -94,6 +94,31 @@ function assemble(
   return { validation: { accepted, rejected, assumptions }, notDrafted: pack.notDrafted, merged };
 }
 
+const ORDERS = /(?:^|[^a-z])(?:orders?|receipts?|invoices?|transactions?|tickets?|baskets?|aov)(?![a-z])|заказ|чек|накладн|buyurtma/i;
+
+/**
+ * Code found no order number, so nothing counts orders: a model's "Number of orders" counted the rows, and its average
+ * order value was built on that. Both are left out, with the reason.
+ */
+function withoutInventedOrders(v: Validation, notDrafted: KpiPack["notDrafted"]): Validation {
+  if (!notDrafted.some((n) => n.reason === "no_order_id")) return v;
+  const bad = new Set<string>();
+  const uses = (d: MetricDef) =>
+    [d.numerator, d.denominator].some((t) => t && "metric" in t && bad.has(t.metric)) ||
+    (d.type === "derived" && [...bad].some((id) => new RegExp(`\\b${id}\\b`).test(d.expression ?? "")));
+  for (const d of v.accepted) if (d.type !== "sum" && ORDERS.test(`${d.id.replace(/_/g, " ")} ${d.label}`)) bad.add(d.id);
+  for (let before = -1; before !== bad.size; ) {
+    before = bad.size;
+    for (const d of v.accepted) if (uses(d)) bad.add(d.id);
+  }
+  const reasons = ["the file has no order number, so orders can't be counted"];
+  return {
+    ...v,
+    accepted: v.accepted.filter((d) => !bad.has(d.id)),
+    rejected: [...v.rejected, ...v.accepted.filter((d) => bad.has(d.id)).map((d) => ({ id: d.id, proposal: d, reasons }))],
+  };
+}
+
 export async function draftMetrics(
   summary: ProfileSummary,
   catalog: Catalog,
@@ -106,6 +131,11 @@ export async function draftMetrics(
   const digest = buildDigest(summary, options.suspicious ? { suspicious: options.suspicious } : {});
   let note: string;
   let modelDraft: DraftResult["modelDraft"];
+  if (heldBack(summary)) {
+    const nothing: Validation = { accepted: [], rejected: [], assumptions: [] };
+    note = "several files have the same columns and may not add up; nothing is measured until a person answers";
+    return { source: "fallback", proposals: [], validation: nothing, notDrafted: [], merged: [], digest, note };
+  }
   if (options.model) {
     try {
       const { object } = await options.model.generateObject({
@@ -159,6 +189,7 @@ export interface PriorDraft {
  * the confirmed roles, and the two are merged as in the first draft. The same inputs always give the same definitions.
  */
 export function redraftMetrics(summary: ProfileSummary, catalog: Catalog, prior: PriorDraft, options: ValidateOptions = {}): Validation {
+  if (heldBack(summary)) return { accepted: [], rejected: [], assumptions: [] };
   if (prior.source === "model" && prior.proposals) {
     const model = validateModelDraft(prior.proposals, summary, catalog, options);
     if (model.accepted.length) return assemble(summary, catalog, options, model).validation;

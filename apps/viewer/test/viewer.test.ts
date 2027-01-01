@@ -11,8 +11,9 @@ import { createApp } from "@agentic-analytics/server";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, describe, expect, it } from "vitest";
-import { Pipeline, UploadPage } from "../src/App.tsx";
 import { createApi, initialView, reduce } from "../src/index.ts";
+import { Pipeline } from "../src/job-page.tsx";
+import { UploadPage } from "../src/upload-page.tsx";
 
 const root = mkdtempSync(join(tmpdir(), "aa-viewer-"));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -47,6 +48,23 @@ describe("viewer", () => {
     expect((await api.jobs()).map((j) => j.job_id)).toContain(id);
   }, 180_000);
 
+  it("a report made again starts its steps over, so the bar is not full from the first time", () => {
+    let v = initialView();
+    for (const [seq, stage] of (["INGEST", "PROFILE", "RENDER"] as const).entries())
+      for (const type of ["stage_started", "stage_completed"] as const)
+        v = reduce(v, {
+          job_id: "j",
+          seq,
+          at: "2026-07-01T00:00:00.000Z",
+          type,
+          stage,
+          ...(type === "stage_completed" ? { ms: 1 } : {}),
+        } as JobEvent);
+    expect(v.stages.RENDER).toBe("done");
+    v = reduce(v, { job_id: "j", seq: 9, at: "2026-07-01T00:00:00.000Z", type: "stage_started", stage: "PROFILE" });
+    expect([v.stages.INGEST, v.stages.PROFILE, v.stages.RENDER]).toEqual(["done", "running", "pending"]);
+  });
+
   it("a failed stage shows its error; warnings are kept", () => {
     const base = { job_id: "j", seq: 0, at: "2026-07-01T00:00:00.000Z" };
     let v = reduce(initialView(), { ...base, type: "stage_started", stage: "EXPLAIN" });
@@ -62,9 +80,9 @@ describe("viewer", () => {
         view: reduce(initialView(), { job_id: "j", seq: 0, at: "2026-07-01T00:00:00.000Z", type: "stage_started", stage: "PROFILE" }),
       }),
     );
-    expect(html).toContain('class="stage running" aria-current="step">Profiling tables <span class="state">running</span>');
+    expect(html).toContain('class="stage running" aria-current="step">Checking your columns <span class="state">running</span>');
     // a stage the pipeline passed by is shown as skipped, not left waiting
-    expect(html).toContain('class="stage pending">Drafting metrics <span class="state">to do</span>');
-    expect(renderToStaticMarkup(createElement(UploadPage, { api }))).toContain("Analyze your business files");
+    expect(html).toContain('class="stage pending">Preparing the calculations <span class="state">to do</span>');
+    expect(renderToStaticMarkup(createElement(UploadPage, { api }))).toContain("See what changed in your sales, and why");
   });
 });

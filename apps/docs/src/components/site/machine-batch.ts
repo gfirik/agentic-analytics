@@ -4,8 +4,7 @@
 // mesh's world transform into its geometry and merges what shares a material into one mesh, so the same picture is drawn
 // in about fifteen calls:
 //   - meshes with the same colour, side, opacity and draw order become one mesh;
-//   - all hairline edges of one material become one set of line segments, and the dashed cables one more (their dash
-//     distances are carried over, so the dashes are the ones the cables had);
+//   - all hairline edges of one material become one set of line segments;
 //   - a piece keeps its identity for the page: an invisible pick mesh (never drawn, never in the scene) holds its geometry
 //     for picking and its bounds for fitView, and a hidden set of ink edges is drawn over its outline while it is
 //     highlighted (the same lines as before, swapped for ink).
@@ -15,10 +14,8 @@ import {
   Box3,
   BufferGeometry,
   DoubleSide,
-  Float32BufferAttribute,
   Group,
   type Light,
-  type Line,
   LineBasicMaterial,
   LineSegments,
   type Material,
@@ -46,7 +43,6 @@ interface Bucket<M extends Material> {
 }
 
 const isMesh = (o: Object3D): o is Mesh => (o as Mesh).isMesh === true;
-const isLine = (o: Object3D): o is Line => (o as Line).isLine === true;
 const isSegments = (o: Object3D): o is LineSegments => (o as LineSegments).isLineSegments === true;
 const isLight = (o: Object3D): o is Light => (o as Light).isLight === true;
 
@@ -73,36 +69,6 @@ const merged = (geos: Geo[]): Geo => {
   return out;
 };
 
-/** A cable (one Line strip with dash distances) as separate segments that keep each point's distance along the strip. */
-const cableSegments = (o: Line): Geo | null => {
-  const src = o.geometry;
-  const pos = src.getAttribute("position");
-  const dist = src.getAttribute("lineDistance");
-  if (!pos || !dist) return null;
-  o.updateMatrixWorld();
-  const p: number[] = [];
-  const d: number[] = [];
-  const v = { x: 0, y: 0, z: 0 };
-  const at = (i: number) => {
-    v.x = pos.getX(i);
-    v.y = pos.getY(i);
-    v.z = pos.getZ(i);
-    return v;
-  };
-  for (let i = 0; i + 1 < pos.count; i++) {
-    for (const k of [i, i + 1]) {
-      const q = at(k);
-      p.push(q.x, q.y, q.z);
-      d.push(dist.getX(k));
-    }
-  }
-  const g = new BufferGeometry();
-  g.setAttribute("position", new Float32BufferAttribute(p, 3));
-  g.setAttribute("lineDistance", new Float32BufferAttribute(d, 1));
-  g.applyMatrix4(o.matrixWorld);
-  return g;
-};
-
 /**
  * @param tick  awaited between pieces to give the page back its thread (a setTimeout 0, in the browser)
  */
@@ -114,6 +80,8 @@ export async function batchMachine(built: Built, tick: () => Promise<void>): Pro
     for (let p: Object3D | null = o; p; p = p.parent) if (typeof p.userData.id === "string") return p.userData.id;
     return null;
   };
+  /** The sheet that rides the belt moves, so it stays a group of its own (a few calls more). */
+  const rides = (o: Object3D): boolean => o === built.rider || (o.parent !== null && rides(o.parent));
   // The original bounds, taken before anything moves: fitView frames the machine from them, and must keep framing it the
   // same way (a rotated part's box is looser than its baked one).
   const bounds = new Map<string, Box3>();
@@ -121,8 +89,6 @@ export async function batchMachine(built: Built, tick: () => Promise<void>): Pro
 
   const meshes = new Map<string, Bucket<Material>>();
   const edges = new Map<Material, Bucket<Material>>();
-  const cables = new Map<Material, Bucket<Material>>();
-  const keep: Object3D[] = [];
   const lights: Light[] = [];
   const pick = new Map<string, Geo[]>();
   const ink = new Map<string, Geo[]>();
@@ -143,7 +109,7 @@ export async function batchMachine(built: Built, tick: () => Promise<void>): Pro
       await tick();
       sliceStart = performance.now();
     }
-    if (marks.has(o)) continue;
+    if (marks.has(o) || rides(o)) continue;
     if (isLight(o)) {
       lights.push(o);
       continue;
@@ -165,11 +131,6 @@ export async function batchMachine(built: Built, tick: () => Promise<void>): Pro
       continue;
     }
     if (isSegments(o)) {
-      // The graph-paper grid has vertex colours: it is drawn as it is.
-      if ((o.material as LineBasicMaterial).vertexColors) {
-        keep.push(o);
-        continue;
-      }
       const g = baked(o, false);
       const m = o.material as Material;
       toDispose.add(m);
@@ -179,13 +140,6 @@ export async function batchMachine(built: Built, tick: () => Promise<void>): Pro
         list.push(g);
         ink.set(id, list);
       }
-      continue;
-    }
-    if (isLine(o) && !isSegments(o)) {
-      const g = cableSegments(o);
-      const m = o.material as Material;
-      toDispose.add(m);
-      if (g) add(cables, m, m, o.renderOrder, g);
     }
   }
 
@@ -204,8 +158,7 @@ export async function batchMachine(built: Built, tick: () => Promise<void>): Pro
   for (const b of meshes.values()) addMerged(b, "mesh");
   await tick();
   for (const b of edges.values()) addMerged(b, "lines");
-  for (const b of cables.values()) addMerged(b, "lines");
-  for (const o of keep) scene.add(o);
+  scene.add(built.rider);
   for (const m of built.marks.values()) scene.add(m);
 
   // The ink outline of each piece: hidden, drawn after the base edges, over exactly the same lines.
@@ -235,10 +188,10 @@ export async function batchMachine(built: Built, tick: () => Promise<void>): Pro
     grp.add(new Mesh(g, pickMat));
     groups.set(id, grp);
   }
+  const riding = new Set<Object3D>(objects.filter(rides));
   // The scene as built is no longer needed: free what it held that the batched one did not take over.
   const owned = new Set<Material>(toDispose);
-  for (const o of objects)
-    if (isMesh(o) || isSegments(o) || isLine(o)) if (!marks.has(o) && o.geometry && !keep.includes(o)) o.geometry.dispose();
+  for (const o of objects) if (isMesh(o) || isSegments(o)) if (!marks.has(o) && o.geometry && !riding.has(o)) o.geometry.dispose();
   old.clear();
 
   const used = new Set<Material>();
@@ -255,7 +208,7 @@ export async function batchMachine(built: Built, tick: () => Promise<void>): Pro
       for (const g of made) g.dispose();
       for (const grp of groups.values()) for (const c of grp.children) (c as Mesh).geometry?.dispose();
       for (const m of new Set([...owned, ...used, pickMat, inkMat])) m.dispose();
-      for (const o of keep) (o as Mesh).geometry?.dispose();
+      built.rider.traverse((o) => (o as Mesh).geometry?.dispose());
       for (const m of built.marks.values()) m.geometry.dispose();
       scene.clear();
     },

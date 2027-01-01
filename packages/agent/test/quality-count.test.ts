@@ -26,7 +26,7 @@ afterAll(async () => {
 });
 
 const count = async (kind: string, column: string, prefixes: string[] = []) => {
-  const q = qualityCount(kind, "T1", column, prefixes);
+  const q = qualityCount(kind, "T1", column, { prefixes });
   return q ? Number((await ws.one<{ value: number }>(q))?.value) : undefined;
 };
 

@@ -2,7 +2,7 @@
 // from a sales table's roles, so a small model cannot miss them. Each KPI is drafted only when its roles exist; one
 // that cannot be drafted is listed with the reason (§13 "Analyses not run"). Nothing here computes a number: the
 // definitions go through the metric layer's validation and compiler like any others.
-import { isUnitWord, type ProfileSummary, salesInUnits, unitWords } from "@agentic-analytics/profile";
+import { type FileGroup, fileRole, isUnitWord, type ProfileSummary, salesInUnits, unitWords } from "@agentic-analytics/profile";
 import type { MetricDef, RatioTerm } from "@agentic-analytics/schema";
 import { marginPack } from "./margin-pack.ts";
 import { groupingColumns, type ProfiledTable, REFUND_VALUE, timeColumn, withRole } from "./profile-columns.ts";
@@ -130,7 +130,8 @@ function pivotIsMoney(summary: ProfileSummary, table: ProfiledTable): boolean {
   if (named.some((c) => valuesOf(c).filter((v) => STATEMENT_LINE.test(v.trim())).length >= 2)) return false;
   const title = [...(table.titles ?? []), table.sheet ?? "", table.file].join(" ").replace(/_/g, " ");
   if (QUANTITY_TITLE.test(title) && !MONEY_TITLE.test(title)) return false;
-  return !summary.issues.some((i) => i.source_id === table.table_id && (i.kind === "possible_subtotals" || i.kind === "total_mismatch"));
+  const ids = table.members ?? [table.table_id];
+  return !summary.issues.some((i) => ids.includes(i.source_id ?? "") && (i.kind === "possible_subtotals" || i.kind === "total_mismatch"));
 }
 
 /** A column headed only "Value" may hold anything: a statement's figures, a reading, a score. */
@@ -161,7 +162,11 @@ function revenueOf(summary: ProfileSummary, table: ProfiledTable): { expression:
 function salesTable(
   summary: ProfileSummary,
 ): { table: ProfiledTable; revenue: NonNullable<ReturnType<typeof revenueOf>>; sales: boolean } | undefined {
-  const dated = [...summary.tables].filter((t) => timeColumn(summary, t)).sort((a, b) => b.detail_rows - a.detail_rows);
+  // A plan or a purchases file with the columns of the sales is not the sales, however long it is.
+  const other = (t: ProfiledTable) => Number(!t.members && fileRole([t.file, t.sheet ?? ""]) !== "plain");
+  const dated = [...summary.tables]
+    .filter((t) => timeColumn(summary, t))
+    .sort((a, b) => other(a) - other(b) || b.detail_rows - a.detail_rows);
   const groups = [
     ...KIND_ORDER.map((k) => dated.filter((t) => kindOf(summary, t) === k)),
     dated.filter((t) => !KIND_ORDER.includes(kindOf(summary, t) as never)),
@@ -174,16 +179,44 @@ function salesTable(
   return undefined;
 }
 
-/** A table that counts what was sold and has no money in it ("Unit sales" per day): its units, the latest table first. */
-function unitsPack(summary: ProfileSummary): KpiPack {
-  const none = { defs: [], notDrafted: [], assumptions: [] };
-  const found = summary.tables
+/**
+ * The files a person has to answer about before anything is measured (ingestion spec §7a): the table the pack would be
+ * built on is one of several that may or may not add up. Undefined when they are not what the report is about.
+ */
+export function heldBack(summary: ProfileSummary): FileGroup | undefined {
+  if (!summary.held?.length) return undefined;
+  const all: ProfileSummary = { ...summary, tables: [...summary.tables, ...summary.held], held: [] };
+  const id = salesTable(all)?.table.table_id ?? unitsTable(all)?.table.table_id;
+  return summary.file_groups?.find((g) => g.decision === "asked" && g.files.some((f) => f.table_id === id));
+}
+
+/** Dated tables with an amount that no metric reads: their sales are missing from every total, so a person is told. */
+export function notCounted(summary: ProfileSummary, defs: readonly MetricDef[]): ProfileSummary["tables"] {
+  const read = new Set(
+    defs.flatMap((d) =>
+      [d.table, d.numerator, d.denominator].flatMap((x) => (typeof x === "string" ? [x] : x && "table" in x ? [x.table] : [])),
+    ),
+  );
+  if (!read.size) return [];
+  const kinds = new Set(["sales_lines", "invoices", "period_summary"]);
+  return summary.tables.filter(
+    (t) => !read.has(t.name) && t.date_first && kinds.has(kindOf(summary, t) ?? "") && withRole(summary, t, "amount").length > 0,
+  );
+}
+
+const unitsTable = (summary: ProfileSummary) =>
+  summary.tables
     .filter((t) => !t.transposed && timeColumn(summary, t))
     .flatMap((table) => {
       const qty = withRole(summary, table, "quantity").find((c) => c.type !== "id" && salesInUnits(c.label)?.own);
       return qty ? [{ table, qty }] : [];
     })
     .sort((a, b) => (b.table.date_last ?? "").localeCompare(a.table.date_last ?? "") || b.table.detail_rows - a.table.detail_rows)[0];
+
+/** A table that counts what was sold and has no money in it ("Unit sales" per day): its units, the latest table first. */
+function unitsPack(summary: ProfileSummary): KpiPack {
+  const none = { defs: [], notDrafted: [], assumptions: [] };
+  const found = unitsTable(summary);
   if (!found) return none;
   const { table, qty } = found;
   const classes = statusClasses(summary, table);
@@ -219,6 +252,7 @@ const first = (cols: readonly Column[], ...types: Column["type"][]) => cols.find
  * give the same definitions, and no model is called.
  */
 export function salesKpiPack(summary: ProfileSummary): KpiPack {
+  if (heldBack(summary)) return { defs: [], notDrafted: [], assumptions: [] };
   const found = salesTable(summary);
   if (!found) return unitsPack(summary);
   const { table, revenue, sales } = found;

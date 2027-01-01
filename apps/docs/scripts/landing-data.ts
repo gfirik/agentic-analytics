@@ -441,14 +441,15 @@ export function statusStrip(s: StatusInputs): StripItem[] {
   if (!m) throw new LandingDataError("CHANGELOG.md has no release heading");
   const checks = s.real.datasets.flatMap((d) => d.checks);
   const passed = checks.filter((c) => c.pass).length;
-  const wrong = s.smoke.mismatches === null ? "" : `, ${s.smoke.mismatches} wrong number${s.smoke.mismatches === 1 ? "" : "s"}`;
+  const wrong =
+    s.smoke.mismatches === null ? "" : `, ${s.smoke.mismatches} number${s.smoke.mismatches === 1 ? "" : "s"} differed on a second count`;
   return [
     { text: `${m[1]} ${m[2] ? "pre-release" : "release"}` },
     { text: `real public data: ${passed}/${checks.length} checks` },
-    { text: `real-model smoke: ${s.smoke.completed}/${s.smoke.datasets} jobs${wrong}` },
+    { text: `test with a free AI model: ${s.smoke.completed}/${s.smoke.datasets} jobs${wrong}` },
     { text: `${s.tests.toLocaleString("en-US")} tests` },
-    { text: "verifier on every report" },
-    { text: `nightly regression: ${s.full.datasets} generated businesses`, href: "#results", more: "latest results in section 3" },
+    { text: "every report checked before you see it" },
+    { text: `nightly test: ${s.full.datasets} made-up businesses`, href: "#results", more: "latest results in section 3" },
   ];
 }
 
@@ -505,7 +506,7 @@ export function proofChips(s: ProofInputs): ProofChip[] {
     chips.push({
       id: "real",
       figure: `${checks.filter((c) => c.pass).length}/${checks.length}`,
-      text: "real-data checks",
+      text: "public-data checks",
       href: "#results",
       source: `checks passed on real public datasets, ${s.real.file}`,
     });
@@ -513,7 +514,7 @@ export function proofChips(s: ProofInputs): ProofChip[] {
     chips.push({
       id: "numbers",
       figure: String(s.smoke.mismatches),
-      text: `wrong number${s.smoke.mismatches === 1 ? "" : "s"}`,
+      text: s.smoke.mismatches === 1 ? "mismatched number" : "mismatched numbers",
       href: "#results",
       source: `numbers the verifier found wrong in the latest real-model run (${s.smoke.completed}/${s.smoke.datasets} jobs), ${s.smoke.file}`,
     });
@@ -522,8 +523,8 @@ export function proofChips(s: ProofInputs): ProofChip[] {
   if (ids.length && ordered)
     chips.push({
       id: "verifier",
-      figure: ids.length > 1 ? `${ids[0]}–${ids.at(-1)}` : (ids[0] as string),
-      text: "verifier",
+      figure: String(ids.length),
+      text: "checks per report",
       href: "how-it-works/verifier/",
       source: `${ids.length} checks on every report before it ships, the verifier's check table in the recorded run`,
     });
@@ -532,7 +533,7 @@ export function proofChips(s: ProofInputs): ProofChip[] {
     chips.push({
       id: "local",
       figure: "",
-      text: "runs on free local models",
+      text: "runs on your computer",
       href: "models/running-free/",
       source: `the default install: ${roles.map(([role, m]) => `${role} ${m.provider}:${m.model}`).join(", ")}`,
     });

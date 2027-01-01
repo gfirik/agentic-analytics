@@ -1,27 +1,46 @@
 ---
-// <EngineMachine />: the engine drawn as a factory line, live in its own band under the hero (DESIGN.md §6 "Engine
-// machine", the one 3D exception of §1, §2.6 and §9; its motion in §7). The still frame (rendered at build time from the
-// same scene by scripts/site-assets.ts) shows at once; three.js (machine-3d.ts, its own chunk) starts on idle after load
-// once the band is near, and draws over it. Site v5: the stage fills the screen and stays put while the reader scrolls
-// through the band (the tour: seven stops, the camera easing between them); a click on the canvas (or the Explore
-// button on phones) hands the camera to the reader (explore: rotate, zoom, pan, pick a station), and Back to tour, Esc
-// or a click outside hands it back. The section's head (the "head" slot) sits over the stage's top left at the home
-// view and fades as the tour starts. The labels, the card, the buttons and the station list are this HTML.
-// Without JS, under reduced motion and on weak devices it is the still frame with the station list, and three never
-// loads. Every station, its stages and its figures come from the recorded run (engine-machine.ts).
+// <EngineMachine />: what the product does, drawn as a factory line, live in its own band under the hero (DESIGN.md §6
+// "Engine machine", the one 3D exception of §1, §2.6 and §9; its motion in §7). The still frame (rendered at build time
+// from the same scene by scripts/site-assets.ts) shows at once; three.js (machine-3d.ts, its own chunk) starts on idle
+// after load once the band is near, and draws over it. The stage fills the screen and stays put while the reader scrolls
+// through the band (the tour: six stops, the camera walking round the line and looking at each from its own side); a
+// click on the canvas (or the Explore button on phones) hands the camera to the reader (explore: rotate, zoom, pan,
+// pick a piece), and Back to tour, Esc or a click outside hands it back. The section's head (the "head" slot) sits over
+// the stage's top left at the home view and fades as the tour starts. The labels, the card, the buttons, the story and
+// the station list are this HTML.
+// Without JS, under reduced motion and on weak devices it is the still frame, the story in pictures (one still per stop)
+// and the station list, and three never loads. Every station, its stages and its figures come from the recorded run
+// (engine-machine.ts).
 import { getCollection } from "astro:content";
 import pipeline from "../../../../../docs/assets/readme/pipeline.json";
+import coffee from "../../data/coffee.json";
 import type { PipelineData } from "../pipeline-scene.ts";
-import { type LearnStage, learnPath, machineStations, STILLS, type Station, sceneInput, sidePieces, tourStops } from "./engine-machine.ts";
+import {
+  type LearnStage,
+  learnPath,
+  machineStations,
+  reportPicture,
+  STILLS,
+  type Station,
+  sceneInput,
+  sidePieces,
+  tourStops,
+} from "./engine-machine.ts";
 import { withBase } from "./site.ts";
 
 const run = pipeline as unknown as PipelineData;
 const stations = machineStations(run);
 const sides = sidePieces(run);
 const tour = tourStops(stations);
-const data = { scene: sceneInput(run), tour: tour.map((t) => ({ key: t.key, members: t.members })) };
-const pieces = [...stations, ...sides];
-const pieceOf = (key: string) => pieces.find((p) => p.key === key);
+const facts = coffee.report.facts;
+const data = { scene: sceneInput(run, facts) };
+// The report's two notes, in the example's own figures: what fell, and who stopped buying.
+const picture = reportPicture(run, facts);
+const month = new Date(`${run.change.period}-01T00:00:00Z`).toLocaleDateString("en", { month: "long", timeZone: "UTC" });
+const notes = [
+  { id: "fell", lead: "What fell", text: `${run.change.metric} in ${month}, ${run.change.pct.text}` },
+  ...(picture.stopped ? [{ id: "stopped", lead: "Who stopped buying", text: picture.stopped.name }] : []),
+];
 
 // The Learn pages' own titles, so a link reads as the page it opens (and a missing page fails the build).
 const learnPages = await getCollection("docs", (e) => e.id.startsWith("learn/stages/"));
@@ -33,18 +52,12 @@ const learnTitle = (slug: LearnStage) => {
 const factHref = (fid: string) => `${withBase("")}#fact-${fid}`;
 const check = `<svg class="aa-check" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.5l3.2 3.2L13 4.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>`;
 const img = (file: string) => withBase(file);
-const callers = stations.filter((s) => s.info.calls.length > 0).map((s) => s.info.name);
 const and = (xs: readonly string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 const kicker = (s: Station) =>
   // The stages, unless the only one is the station's own name ("Verify · Verify").
   `${s.n ? `Station ${s.n}` : "Beside the line"} · ${s.info.name}${s.stages.length && !(s.stages.length === 1 && s.stages[0]?.toLowerCase() === s.info.name.toLowerCase()) ? ` · ${s.stages.join(" · ")}` : ""}`;
-/** A group stop's kicker: its stations' numbers only, so it stays one line (the card's title and list name the rest). */
-const groupKicker = (members: readonly string[]) => {
-  const ns = members.map((k) => pieceOf(k)?.n).filter((n): n is string => !!n);
-  return ns.length > 1 ? `Stations ${ns[0]}–${ns.at(-1)}` : ns.length ? `Station ${ns[0]}` : "Beside the line";
-};
-const groupLearn = (members: readonly string[]) => [...new Set(members.flatMap((k) => (pieceOf(k)?.info.learn ?? []) as LearnStage[]))];
-const stillAlt = `The engine drawn as a factory line: ${stations.length} stations on a conveyor from the doors to the report, the job's database file in front and the model room behind glass. Every station is described in "Every station, as a list" below.`;
+const stillAlt =
+  "A factory line on a mint plate. Sales sheets go in on the left. The line reads them, works out the numbers and checks each one; a glass booth beside it looks for reasons and is optional. On the right stands the finished report: one month's bar has fallen, and one customer has stopped buying.";
 ---
 
 <div class="aa-engine" data-machine data-view="tour" style={`--aa-engine-stops: ${tour.length + 1}`}>
@@ -73,11 +86,19 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
         </picture>
         <div class="aa-engine-tags" data-tags>
           {
-            pieces.map((s) => (
-              <button type="button" class:list={["aa-engine-tag", { "is-side": !s.n }]} data-tag data-id={s.key} aria-pressed="false">
-                {s.n ? <span class="aa-engine-tag-n">{s.n}</span> : null}
-                <span class="aa-engine-tag-t">{s.info.simple}</span>
+            tour.map((t, i) => (
+              <button type="button" class="aa-engine-tag" data-tag data-id={t.key} aria-pressed="false">
+                <span class="aa-engine-tag-n">{i + 1}</span>
+                {t.short}
               </button>
+            ))
+          }
+          {
+            notes.map((n) => (
+              <p class="aa-engine-note is-far" data-note data-id={n.id}>
+                <b>{n.lead}</b>
+                {n.text}
+              </p>
             ))
           }
         </div>
@@ -96,11 +117,11 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
         <div class="aa-engine-card-body" data-card-body>
           <div class="aa-station-body" data-overview>
             <p>
-              {and(callers)} sit behind glass: they call a model, and no model is allowed to write a number. Every number is computed by the database,
-              then computed again by the verifier.
+              The line reads your files, works out the numbers, checks every one a second time and hands you a report: what fell, by how much, and
+              who stopped buying.
             </p>
-            <p>The long tank in front is the job's database file, where every station saves its work; the room at the back holds the models.</p>
-            <p class="aa-engine-live-only">Scroll to move down the line, or explore the machine yourself.</p>
+            <p>The glass booth beside the line is the AI. It is optional, it only looks for reasons, and it never writes a number.</p>
+            <p class="aa-engine-live-only">Scroll to walk round it, step by step.</p>
           </div>
         </div>
       </div>
@@ -108,42 +129,36 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
     </div>
   </div>
   <script type="application/json" data-machine-data set:html={JSON.stringify(data)} />
-  {/* The card's content for each stop that shows several pieces, and for explore's start (hidden: the card clones
-      it); a single piece's stop shows that piece's own entry from the list. */}
-  {
-    tour.map((t, i) =>
-      t.members.length > 1 ? (
-        <div hidden data-stop-card={i + 1}>
-          <p data-k>{groupKicker(t.members)}</p>
-          <p data-t>{t.title}</p>
+  {/* The story: each stop's picture and words. Live it is hidden and the card clones its words; where nothing may move
+      (reduced motion, a weak device, no JS) it is the tour itself, in pictures. */}
+  <ol class="aa-engine-story" aria-label="What happens to your files, step by step">
+    {
+      tour.map((t, i) => (
+        <li class="aa-engine-chapter" data-stop-card={t.key}>
+          <img src={img(`machine-${t.kind}.webp`)} width={STILLS.stop[0]} height={STILLS.stop[1]} alt="" loading="lazy" decoding="async" />
+          <p class="aa-label" data-k>
+            Step {i + 1}
+          </p>
+          <p class="aa-station-title" data-t>
+            {t.title}
+          </p>
           <div class="aa-station-body">
-            <ul class="aa-engine-members">
-              {t.members.map((k) => (
-                <li>
-                  <span class="aa-engine-member">{pieceOf(k)?.info.simple}</span>
-                  <span class="aa-engine-member-lead"> {pieceOf(k)?.info.plain[0]}</span>
-                </li>
-              ))}
-            </ul>
+            <p>{t.text}</p>
             <p class="aa-station-learn">
-              Learn:{" "}
-              {groupLearn(t.members).map((slug, j) => (
-                <>
-                  {j > 0 ? " · " : null}
-                  <a href={withBase(learnPath(slug))}>{learnTitle(slug)}</a>
-                </>
-              ))}
+              <a href={withBase(learnPath(t.learn))}>
+                More about this step<span class="aa-engine-sr">: {learnTitle(t.learn)}</span>
+              </a>
             </p>
           </div>
-        </div>
-      ) : null,
-    )
-  }
+        </li>
+      ))
+    }
+  </ol>
   <div hidden data-explore-card>
     <p data-k>Explore</p>
-    <p data-t>Turn it, zoom in, pick a station</p>
+    <p data-t>Turn it, zoom in, pick a part</p>
     <div class="aa-station-body">
-      <p>Drag to turn the machine, scroll or pinch to zoom, and right-drag or use two fingers to move it. Choose any station to see what it does.</p>
+      <p>Drag to turn the machine, scroll or pinch to zoom, and right-drag or use two fingers to move it. Choose any part to see what it does.</p>
       <p>Back to tour (or Esc) returns to the stop you scrolled to.</p>
     </div>
   </div>
@@ -232,15 +247,15 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
     text-align: left;
   }
 
-  /* The frame (index.astro's .aa-cell): the head and the list keep the page's 1440px frame and its side rules; the
+  /* The frame (index.astro's .aa-cell): the head and the list keep the page's 1440px frame; the
      live stage between them is full-bleed, with no box around it (site v5). */
   .aa-engine-head,
   .aa-engine-list,
+  .aa-engine-story,
   .aa-engine:not([data-mode="live"]) .aa-engine-track {
     max-width: var(--aa-container);
     margin: 0 auto;
     padding-inline: var(--aa-gutter);
-    border-inline: 1px solid var(--aa-rule);
   }
   .aa-engine-head {
     padding-block: var(--aa-space-8) var(--aa-space-7);
@@ -250,13 +265,6 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
   }
   .aa-engine:not([data-mode="live"]) .aa-engine-track {
     padding-bottom: var(--aa-space-2);
-  }
-  @media (max-width: 45rem) {
-    .aa-engine-head,
-    .aa-engine-list,
-    .aa-engine:not([data-mode="live"]) .aa-engine-track {
-      border-inline: 0;
-    }
   }
 
   /* The band: with JS on a capable device it is tall, and the stage, a whole screen, stays put inside it while the
@@ -317,7 +325,6 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
       z-index: 5;
       height: 0;
       padding-block: 0;
-      border-inline: 0;
       pointer-events: none;
     }
     .aa-engine[data-mode="live"] .aa-engine-head-in {
@@ -353,15 +360,16 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
     left: 0;
     top: 0;
     pointer-events: auto;
-    min-height: 1.5rem;
-    padding: 0.125rem 0.375rem;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--aa-space-2);
+    min-height: 1.875rem;
+    padding: 0.1875rem 0.75rem 0.1875rem 0.25rem;
     white-space: nowrap;
-    font: 500 var(--aa-text-label) / 1.3 var(--aa-font-mono);
-    letter-spacing: var(--aa-label-tracking);
-    text-transform: uppercase;
+    font: 600 var(--aa-text-small) / 1.3 var(--aa-font-sans);
     color: var(--aa-ink);
     background: var(--aa-raised);
-    border: 1px solid var(--aa-rule-strong);
+    border: 1px solid transparent;
     border-radius: var(--aa-radius-chip);
     cursor: pointer;
     transition:
@@ -371,7 +379,8 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
       color var(--aa-fast) var(--aa-ease),
       border-color var(--aa-fast) var(--aa-ease);
   }
-  .aa-engine-tag.is-far {
+  .aa-engine-tag.is-far,
+  .aa-engine-note.is-far {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -379,16 +388,17 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
       opacity 200ms var(--aa-ease),
       visibility 0s linear 200ms;
   }
-  .aa-engine:not([data-gl="on"]) .aa-engine-tag {
+  .aa-engine:not([data-gl="on"]) :is(.aa-engine-tag, .aa-engine-note) {
     display: none;
   }
   .aa-engine-tag-n {
-    color: var(--aa-ink-3);
-    margin-right: var(--aa-space-1);
-  }
-  .aa-engine-tag.is-side {
-    color: var(--aa-ink-2);
-    background: var(--aa-surface);
+    display: grid;
+    place-items: center;
+    width: 1.375rem;
+    height: 1.375rem;
+    border-radius: 50%;
+    font-size: var(--aa-text-chip);
+    background: var(--aa-mark);
   }
   .aa-engine-tag:hover {
     border-color: var(--aa-ink);
@@ -400,23 +410,29 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
     border-color: var(--aa-ink);
   }
   .aa-engine-tag[aria-pressed="true"] .aa-engine-tag-n {
-    color: var(--aa-page);
+    color: var(--aa-ink);
+    background: var(--aa-field);
   }
-  /* At the home view and on a narrow view the labels show their numbers only; the name stays in the button's text for
-     screen readers and comes back on hover, focus or when pressed. */
-  .aa-engine-tags.is-compact .aa-engine-tag:not(.is-side, [aria-pressed="true"], :hover, :focus-visible) .aa-engine-tag-t {
+  /* The report's two notes, at the last stop: what fell and who stopped buying, beside what they name. */
+  .aa-engine-note {
     position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+    left: 0;
+    top: 0;
+    display: grid;
+    margin: 0;
+    padding: var(--aa-space-2) var(--aa-space-4);
+    white-space: nowrap;
+    font: 400 var(--aa-text-small) / 1.4 var(--aa-font-sans);
+    color: var(--aa-ink-2);
+    background: var(--aa-raised);
+    border-radius: var(--aa-radius);
+    transition:
+      opacity 200ms var(--aa-ease),
+      visibility 0s linear 0s;
   }
-  .aa-engine-tags.is-compact .aa-engine-tag:not(.is-side, [aria-pressed="true"], :hover, :focus-visible) .aa-engine-tag-n {
-    margin-right: 0;
-  }
-  .aa-engine-tags.is-compact .aa-engine-tag:focus-visible,
-  .aa-engine-tags.is-compact .aa-engine-tag:hover {
-    z-index: 3;
+  .aa-engine-note b {
+    font-weight: 640;
+    color: var(--aa-down);
   }
 
   /* The modes (site v5). The hint shows over the canvas on hover with a mouse, in the tour; phones and touch screens get
@@ -430,9 +446,7 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
     margin: 0;
     padding: var(--aa-space-1) var(--aa-space-3);
     translate: -50% 0;
-    font: 500 var(--aa-text-label) / 1.4 var(--aa-font-mono);
-    letter-spacing: var(--aa-label-tracking);
-    text-transform: uppercase;
+    font: 500 var(--aa-text-label) / 1.4 var(--aa-font-sans);
     color: var(--aa-page);
     background: var(--aa-ink);
     border-radius: var(--aa-radius-chip);
@@ -461,6 +475,9 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
   }
   .aa-engine-mode {
     min-height: 2.75rem;
+  }
+  .aa-engine-mode:not(:hover) {
+    background: var(--aa-raised); /* it floats over the scene */
   }
   @media (hover: hover) and (pointer: fine) and (min-width: 56.25rem) {
     .aa-engine-mode[data-explore]:not(:focus-visible) {
@@ -516,8 +533,7 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
     gap: var(--aa-space-2);
     padding: var(--aa-space-4) var(--aa-space-5) var(--aa-space-5);
     background: var(--aa-raised);
-    border: 1px solid var(--aa-rule);
-    border-radius: var(--aa-radius);
+    border-radius: var(--aa-radius-panel);
   }
   .aa-engine-card p {
     margin: 0;
@@ -530,20 +546,6 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
   }
   .aa-engine-card-body {
     margin-top: var(--aa-space-1);
-  }
-  .aa-engine-members {
-    display: grid;
-    gap: var(--aa-space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .aa-engine-member {
-    font-weight: 600;
-    color: var(--aa-ink);
-  }
-  .aa-engine-member::after {
-    content: ".";
   }
   /* In explore the card scrolls on its own, and never scrolls the page under the pinned machine. In the tour a touch on
      it scrolls the page (no containment, or a phone's swipe on the card would go nowhere). */
@@ -595,11 +597,10 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
     .aa-engine[data-mode="live"] .aa-engine-card {
       overflow: hidden;
       padding: var(--aa-space-3) var(--aa-gutter);
-      border-width: 1px 0 0;
-      border-radius: 0;
+      border-radius: var(--aa-radius-panel) var(--aa-radius-panel) 0 0;
     }
-    /* Live on a narrow screen the card stays short: what it does in one sentence (a group: its pieces' names), and its
-       Learn pages. The list has the rest. */
+    /* Live on a narrow screen the card stays short: what it does in one sentence, and its Learn page.
+       The list has the rest. */
     .aa-engine[data-mode="live"] .aa-engine-card-kicker {
       white-space: nowrap;
       overflow: hidden;
@@ -608,24 +609,40 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
     .aa-engine[data-mode="live"] .aa-engine-card-title {
       min-height: calc(2 * 1.4em);
     }
-    .aa-engine[data-mode="live"] .aa-engine-card :is(.aa-station-more, .aa-station-model, .aa-station-run, .aa-engine-member-lead, [data-overview] p:not(.aa-engine-live-only)) {
+    .aa-engine[data-mode="live"] .aa-engine-card :is(.aa-station-more, .aa-station-model, .aa-station-run, [data-overview] p:not(.aa-engine-live-only)) {
       display: none;
-    }
-    .aa-engine[data-mode="live"] .aa-engine-members {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--aa-space-1) var(--aa-space-3);
-    }
-    .aa-engine[data-mode="live"] .aa-engine-member {
-      font-weight: 500;
-    }
-    .aa-engine[data-mode="live"] .aa-engine-member::after {
-      content: none;
     }
     .aa-engine-modes {
       left: var(--aa-gutter);
       bottom: var(--aa-space-4);
     }
+  }
+
+  /* The story in pictures: only where nothing may move (no JS, reduced motion, a weak device). */
+  .aa-engine-story {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: var(--aa-space-4);
+    padding-block: var(--aa-space-5);
+    list-style: none;
+  }
+  .aa-engine[data-mode="live"] .aa-engine-story {
+    display: none;
+  }
+  .aa-engine-chapter {
+    display: grid;
+    align-content: start;
+    gap: var(--aa-space-2);
+    padding: var(--aa-space-4) var(--aa-space-4) var(--aa-space-5);
+    border-radius: var(--aa-radius-panel);
+    background: var(--aa-raised);
+  }
+  .aa-engine-chapter img {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-bottom: var(--aa-space-2);
+    border-radius: var(--aa-radius);
   }
 
   /* The list: open without JS and in the still mode; folded under its summary when live. */
@@ -696,7 +713,7 @@ const stillAlt = `The engine drawn as a factory line: ${stations.length} station
   .aa-station-run dd {
     margin: 0;
     text-align: right;
-    font: 400 var(--aa-text-note) / 1.5 var(--aa-font-mono);
+    font: 400 var(--aa-text-note) / 1.5 var(--aa-font-sans);
     color: var(--aa-ink);
     overflow-wrap: anywhere;
   }

@@ -36,8 +36,8 @@ export const CLIENT_SCRIPT = String.raw`(function () {
       e.hidden = !match;
       if (match) shown = e;
     });
-    var empty = document.getElementById("aa-ev-empty");
-    if (empty) empty.hidden = !!shown;
+    var side = document.getElementById("aa-evidence");
+    if (side) side.hidden = !shown;
     if (note) note.hidden = true;
     if (back) back.hidden = !shown;
     return shown;
@@ -85,16 +85,23 @@ export const CLIENT_SCRIPT = String.raw`(function () {
     var dl = el("dl", "kv");
     function row(k, v) { if (v == null || v === "") return; dl.appendChild(el("dt", null, k)); dl.appendChild(el("dd", null, v)); }
     row("Exact value", f.exact);
-    if (f.metric != null) row("Metric", texts[f.metric]);
+    if (f.metric != null) row("Meaning", texts[f.metric]);
+    row("Checked", f.verified ? "yes, worked out a second time from your files" : "no");
+    // A change says what it is between, right away; a total of many numbers keeps its list in the details.
+    var from = (f.computation.inputs || []).filter(function (i) { return facts[i]; });
+    if (from.length && from.length <= 3) row("From", from.map(function (i) { return facts[i].name + ": " + facts[i].display; }).join("; "));
+    body.appendChild(dl);
+    var more = el("details", "tech");
+    more.appendChild(el("summary", "hint", "Technical details"));
+    dl = el("dl", "kv");
     row("Computed by", f.computation.kind === "sql" ? "SQL in DuckDB" : "function " + f.computation.fn);
     if (f.computation.params) row("Parameters", JSON.stringify(f.computation.params));
     if (f.computation.inputs && f.computation.inputs.length) {
       row("Inputs", f.computation.inputs.map(function (i) { return facts[i] ? facts[i].name + " (" + i + ") = " + facts[i].display : i + " = ?"; }).join(", "));
     }
     row("Fact", f.id + " · " + f.label);
-    row("Verified", f.verified ? "yes, re-derived by the verifier" : "no");
-    body.appendChild(dl);
-    if (f.sql != null) body.appendChild(el("pre", "sql mono", texts[f.sql]));
+    more.appendChild(dl);
+    if (f.sql != null) more.appendChild(el("pre", "sql mono", texts[f.sql]));
     if (f.cites && f.cites.length) {
       var holder = el("div", "chips");
       f.cites.forEach(function (c) {
@@ -109,7 +116,12 @@ export const CLIENT_SCRIPT = String.raw`(function () {
         holder.appendChild(b);
       });
       body.appendChild(holder);
+      // A long citation is cut; the number itself is worked out from every row.
+      var used = f.computation.params && f.computation.params.input_rows;
+      var listed = f.cites.reduce(function (n, c) { return n + (c.rows ? String(c.rows).split(",").length : 0); }, 0);
+      if (listed && used > listed) body.appendChild(el("p", "hint", "Worked out from " + used + " rows. The first " + listed + " are listed here."));
     }
+    body.appendChild(more);
     panel.hidden = false;
     var close = panel.querySelector("[data-close]");
     if (close && close.focus) close.focus();
@@ -124,6 +136,11 @@ export const CLIENT_SCRIPT = String.raw`(function () {
   document.addEventListener("click", function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
+    // Scrolled here, not followed: the app shows the report in a frame, where following a link to a part of the page
+    // loads an empty one.
+    var link = t.closest("a[href^='#']");
+    if (link) { e.preventDefault(); reveal(link.getAttribute("href"), true); return; }
+    if (t.closest("[data-print]")) { window.print(); return; }
     var cite = t.closest(".cite");
     if (cite) { highlightCitation(cite); return; }
     if (back && t.closest("#aa-ev-back")) {
@@ -148,13 +165,15 @@ export const CLIENT_SCRIPT = String.raw`(function () {
   });
   document.addEventListener("scroll", hideTip, { passive: true });
   // A link to a section inside a closed part opens it first.
-  function reveal() {
-    var target = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
-    var closed = target && target.closest("details:not([open])");
-    if (closed) { closed.open = true; target.scrollIntoView(); }
+  function reveal(hash, go) {
+    var target = hash.length > 1 ? document.getElementById(decodeURIComponent(hash.slice(1))) : null;
+    if (!target) return;
+    var closed = target.closest("details:not([open])");
+    if (closed) closed.open = true;
+    if (closed || go) target.scrollIntoView();
   }
-  window.addEventListener("hashchange", reveal);
-  reveal();
+  window.addEventListener("hashchange", function () { reveal(location.hash); });
+  reveal(location.hash);
 
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") { closeFact(); clearHighlights(); }

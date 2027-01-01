@@ -15,12 +15,12 @@
 import { OrthographicCamera, Raycaster, SRGBColorSpace, Vector2, Vector3, WebGLRenderer } from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { batchMachine } from "./machine-batch.ts";
-import { buildMachine, type Detail, fitView, placeCamera, readTokens, type SceneInput } from "./machine-scene.ts";
+import { buildMachine, type Detail, readTokens, type SceneInput } from "./machine-scene.ts";
+import { fitView, placeCamera, stopView } from "./machine-views.ts";
 
+/** What the page hands over: the scene, whose pieces in line order are also the scroll tour's stops after the home view. */
 export interface MachineData {
   readonly scene: SceneInput;
-  /** The scroll tour's stops after the home view, in order: each stop's pieces (station and side-piece keys). */
-  readonly tour: readonly { readonly key: string; readonly members: readonly string[] }[];
 }
 
 export type Mode = "tour" | "explore";
@@ -71,6 +71,14 @@ const ease = (t: number) => {
   const u = clamp((t - 0.2) / 0.6, 0, 1);
   return u * u * (3 - 2 * u);
 };
+/**
+ * How far the camera has turned between two stops. Part of it follows the scroll directly, so the view keeps turning a
+ * little even while a stop is held: the reader feels the scroll walking them round the line.
+ */
+const turn = (t: number) => 0.4 * t + 0.6 * ease(t);
+/** A direction as two angles (round the vertical, and up from the floor), so the camera swings on an arc. */
+const angles = (d: Vector3) => ({ round: Math.atan2(d.x, d.z), up: Math.asin(clamp(d.y / d.length(), -1, 1)) });
+const direction = (round: number, up: number) => new Vector3(Math.sin(round) * Math.cos(up), Math.sin(up), Math.cos(round) * Math.cos(up));
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const UP = new Vector3(0, 1, 0);
 /** How long the camera takes to ease back from explore to the tour. */
@@ -101,9 +109,9 @@ interface Pose {
   full: number;
 }
 
-/** One label: the button, its measured size and what was last written to it, so a frame writes only what changed. */
+/** One label (a piece's button, or one of the report's two notes): the element, its measured size and what was last written to it, so a frame writes only what changed. */
 interface Tag {
-  readonly el: HTMLButtonElement;
+  readonly el: HTMLElement;
   readonly id: string;
   w: number;
   h: number;
@@ -114,14 +122,10 @@ interface Tag {
 export async function mount(root: HTMLElement, data: MachineData, opts: MountOptions): Promise<Live> {
   const viewport = $<HTMLElement>(root, "[data-viewport]");
   const tagLayer = $<HTMLElement>(root, "[data-tags]");
-  const tags: Tag[] = [...tagLayer.querySelectorAll<HTMLButtonElement>("[data-tag]")].map((el) => ({
-    el,
-    id: el.dataset.id ?? "",
-    w: 0,
-    h: 0,
-    transform: "",
-    far: null,
-  }));
+  const tagged = (sel: string): Tag[] =>
+    [...tagLayer.querySelectorAll<HTMLElement>(sel)].map((el) => ({ el, id: el.dataset.id ?? "", w: 0, h: 0, transform: "", far: null }));
+  const tags = tagged("[data-tag]");
+  const notes = tagged("[data-note]");
 
   const canvas: Debug = document.createElement("canvas");
   canvas.className = "aa-engine-canvas";
@@ -164,29 +168,26 @@ export async function mount(root: HTMLElement, data: MachineData, opts: MountOpt
     if (edge) edge.visible = on;
   };
 
-  // The stations in line order (the side pieces have no line neighbours).
-  const line = data.scene.stations.map((s) => s.key);
+  // The pieces in line order: the tour's stops.
+  const pieces = data.scene.pieces;
+  const line = pieces.map((p) => p.key);
 
   const camera = new OrthographicCamera();
   let width = 1;
   let height = 1;
-  /** The tour's keyframes: the home view, then each stop's centre and the scene width it shows in the free part of the view. */
-  let frames: { target: Vector3; width: number; top: number }[] = [];
-  let homeDir = new Vector3(0, 1, 1).normalize();
+  /** The tour's keyframes: the home view, then each stop's centre, the scene width it shows in the free part of the view, and where it looks from. */
+  let frames: { target: Vector3; width: number; top: number; round: number; up: number }[] = [];
   let homeWidth = 1;
   const free = () => Math.max(1, width - opts.coveredRight());
   const keyframes = () => {
     const top = Math.min(opts.coveredTop(), height * 0.4);
     const home = fitView(built, free() / Math.max(1, height - top));
-    homeDir = home.dir;
     homeWidth = home.width;
     frames = [
-      { target: home.target.clone(), width: home.width, top: 1 },
-      ...data.tour.map((stop) => {
-        // A stop frames its group, never closer than a single station was framed before (site v4) nor as wide as home.
-        const fit = fitView(built, free() / height, [home.dir], { top: 0.18, bottom: 0.1 }, stop.members);
-        const close = opts.detail === "lite" ? 2.1 : 2.6;
-        return { target: fit.target.clone(), width: clamp(fit.width * 1.12, home.width / close, home.width / 1.45), top: 0 };
+      { target: home.target, width: home.width, top: 1, ...angles(home.dir) },
+      ...pieces.map((p) => {
+        const v = stopView(built, p, free() / height);
+        return { target: v.target, width: v.width, top: 0, ...angles(v.dir) };
       }),
     ];
   };
@@ -209,14 +210,15 @@ export async function mount(root: HTMLElement, data: MachineData, opts: MountOpt
     const i = clamp(Math.floor(at), 0, frames.length - 1);
     const j = Math.min(i + 1, frames.length - 1);
     const t = ease(at - i);
+    const turned = turn(at - i);
     const a = frames[i] as (typeof frames)[number];
     const b = frames[j] as (typeof frames)[number];
     const target = a.target.clone().lerp(b.target, t);
     // Zoom in log space, so the scale changes evenly between a wide and a close view.
     const w = Math.exp(Math.log(a.width) + (Math.log(b.width) - Math.log(a.width)) * t);
     const topPx = Math.min(opts.coveredTop(), height * 0.4) * (a.top + (b.top - a.top) * t);
-    const dir = homeDir.clone();
-    if (drift) dir.applyAxisAngle(UP, 0.06 * Math.sin((driftClock / 26_000) * Math.PI * 2));
+    const sway = drift ? 0.06 * Math.sin((driftClock / 26_000) * Math.PI * 2) : 0;
+    const dir = direction(a.round + (b.round - a.round) * turned + sway, a.up + (b.up - a.up) * turned);
     // The machine (and a focused piece) centres in the part of the view the card and the head don't cover: the
     // camera's width is the free part's, widened to the whole view, and its centre moved by half of each cover.
     const full = (w * width) / free();
@@ -270,7 +272,6 @@ export async function mount(root: HTMLElement, data: MachineData, opts: MountOpt
   let dirtyLabels = true;
   /** The labels' sizes are read in one pass when the layout could have changed them (never per frame). */
   let sizesDirty = true;
-  let compact: boolean | null = null;
 
   const applyPixelRatio = () => {
     renderer.setPixelRatio(ratio);
@@ -295,7 +296,7 @@ export async function mount(root: HTMLElement, data: MachineData, opts: MountOpt
   };
 
   // The labels. Only the pieces that matter now carry one, the rest fade: in the tour, the stop's pieces and their
-  // neighbours on the line (at the home view every station's number); in explore, the ones near the pointer (or the
+  // neighbours on the line (at the home view all of them); in explore, the ones near the pointer (or the
   // view's centre on a touch screen). A pressed label always shows. Each is kept inside the view and moved up once
   // past a label it would cover; one that still collides is faded rather than stacked (site v5: no label collisions).
   // One pass per drawn frame: sizes are read together first (and only when they could have changed), then only the
@@ -312,38 +313,33 @@ export async function mount(root: HTMLElement, data: MachineData, opts: MountOpt
   const nearSet = (): Set<string> | null => {
     if (mode === "explore") return null;
     if (stopIndex === 0) return new Set(line);
-    const members = data.tour[stopIndex - 1]?.members ?? [];
-    const out = new Set<string>(members);
-    const idx = members.map((k) => line.indexOf(k)).filter((i) => i >= 0);
-    if (idx.length) {
-      const before = line[Math.min(...idx) - 1];
-      const after = line[Math.max(...idx) + 1];
-      if (before) out.add(before);
-      if (after) out.add(after);
-    }
-    return out;
+    if (width < 640) return new Set(line.slice(stopIndex - 1, stopIndex)); // a phone has room for the stop's own
+    return new Set(line.slice(Math.max(0, stopIndex - 2), stopIndex + 1));
   };
   const measure = () => {
-    for (const t of tags) {
+    for (const t of [...tags, ...notes]) {
       t.w = t.el.offsetWidth;
       t.h = t.el.offsetHeight;
     }
     sizesDirty = false;
   };
-  const layout = () => {
-    const home = mode === "tour" && at < 0.5;
-    const nowCompact = width < 600 || home;
-    if (nowCompact !== compact) {
-      compact = nowCompact;
-      tagLayer.classList.toggle("is-compact", nowCompact);
-      sizesDirty = true;
+  const put = (t: Tag, show: boolean, transform: string) => {
+    if (show && transform !== t.transform) {
+      t.transform = transform;
+      t.el.style.transform = transform;
     }
+    if (t.far !== !show) {
+      t.far = !show;
+      t.el.classList.toggle("is-far", !show);
+    }
+  };
+  const layout = () => {
     if (sizesDirty) measure();
     const near = nearSet();
     const placed: { x0: number; x1: number; y0: number; y1: number }[] = [];
     const pressed = (t: Tag) => lit.includes(t.id) || t.id === hovered;
-    // The pressed first, then the stations in line order, then the side pieces.
-    const order = [...tags].sort((a, b) => Number(pressed(b)) - Number(pressed(a)));
+    // The pressed first, then the pieces from the report back: the nearer one keeps its place and the one behind it moves up.
+    const order = [...tags].reverse().sort((a, b) => Number(pressed(b)) - Number(pressed(a)));
     const cover = opts.coveredRight();
     const reach = Math.max(160, Math.min(width, height) * (pointer ? 0.32 : 0.45));
     const [px, py] = pointer ?? [(width - cover) / 2, height / 2];
@@ -352,7 +348,6 @@ export async function mount(root: HTMLElement, data: MachineData, opts: MountOpt
       if (!anchor) continue;
       let [x, y] = project(anchor);
       let show = pressed(t) || (near ? near.has(t.id) : Math.hypot(x - px, y - py) < reach);
-      if (show && near && !pressed(t) && home && t.el.classList.contains("is-side")) show = width >= 1000;
       const w = t.w;
       const h = t.h;
       if (x < -w / 2 || x > width - cover + w / 2 || y < 0 || y > height + h) show = false;
@@ -369,18 +364,16 @@ export async function mount(root: HTMLElement, data: MachineData, opts: MountOpt
       }
       // A hidden label stays where it was while it fades (moving it unseen would only count as a layout shift); it
       // takes its new place in the frame it shows again.
-      if (show) {
-        placed.push({ x0: x - w / 2, x1: x + w / 2, y0: y - h, y1: y });
-        const tf = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
-        if (tf !== t.transform) {
-          t.transform = tf;
-          t.el.style.transform = tf;
-        }
-      }
-      if (t.far !== !show) {
-        t.far = !show;
-        t.el.classList.toggle("is-far", !show);
-      }
+      if (show) placed.push({ x0: x - w / 2, x1: x + w / 2, y0: y - h, y1: y });
+      put(t, show, `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`);
+    }
+    // The report's notes: beside the page they point into, once the tour stands before it and there is room.
+    const reading = mode === "tour" && at > pieces.length - 0.35;
+    for (const t of notes) {
+      const anchor = built.notes.get(t.id);
+      if (!anchor) continue;
+      const [x, y] = project(anchor);
+      put(t, reading && x + t.w + 16 < width - cover, `translate(${(x + 12).toFixed(1)}px, ${y.toFixed(1)}px) translateY(-50%)`);
     }
     dirtyLabels = false;
   };
@@ -468,6 +461,7 @@ export async function mount(root: HTMLElement, data: MachineData, opts: MountOpt
           if (t >= 1) back = null;
         }
         if (p) apply(p);
+        built.ride(at);
         draw();
         if (moving || returning) judge(dt);
       } else if (dirtyLabels) layout();
@@ -503,7 +497,12 @@ export async function mount(root: HTMLElement, data: MachineData, opts: MountOpt
     threshold: [0, ACTIVE_SHARE, 1],
   });
   io.observe(viewport);
-  controls.addEventListener("change", kick);
+  // A wheel's zoom lands inside OrbitControls' own handler, before the frame that would notice it, so the change itself
+  // asks for the drawing.
+  controls.addEventListener("change", () => {
+    dirtyScene = true;
+    kick();
+  });
   canvas.addEventListener(
     "webglcontextlost",
     (e) => {

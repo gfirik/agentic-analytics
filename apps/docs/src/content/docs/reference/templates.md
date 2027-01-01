@@ -11,6 +11,7 @@ description: The detection and decomposition methods, by id.
 | `anomaly.v1` | An unusual period (robust z > 3.5) |
 | `top_contributors.v1` | Members that drove a change |
 | `concentration.v1` | Dependence on few members (top share ≥ 30% or HHI ≥ 0.25) |
+| `gone_quiet.v1` | A customer who used to buy and has stopped |
 | `new_lost.v1` | Members that appeared or disappeared |
 | `mix_shift.v1` | Share changes ≥ 3 pp |
 | `ratio_shift.v1` | A change in a rate |

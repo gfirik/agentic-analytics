@@ -11,4 +11,4 @@ export {
 } from "./format.ts";
 export { citationLabel } from "./parts.tsx";
 export { renderReportHtml } from "./render.tsx";
-export { fillPlaceholders, reportSummaryText, type SummaryOptions } from "./text.ts";
+export { fillPlaceholders, reportHeadline, reportSummaryText, type SummaryOptions } from "./text.ts";

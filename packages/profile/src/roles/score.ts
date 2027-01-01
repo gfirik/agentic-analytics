@@ -114,6 +114,10 @@ const TYPES: Partial<Record<Role, readonly ColumnType[]>> = {
 
 const NUMERIC: readonly ColumnType[] = ["integer", "decimal", "currency", "percent"];
 export const isNumeric = (t: ColumnType): boolean => NUMERIC.includes(t);
+/** Whole, decimal or money: a type that amounts and quantities come in. */
+export const isAmountType = (t: string): boolean => t === "integer" || t === "decimal" || t === "currency";
+/** The types names come in: customers, products, codes. */
+export const isWordType = (t: string): boolean => t === "category" || t === "text" || t === "id";
 export const isDateType = (t: ColumnType): boolean => DATES.includes(t);
 
 /** Whether the role admits the column's type (§2.1 "Type" gate); a status stored as a number must have few values. */
@@ -164,7 +168,7 @@ const withoutNotes = (tokens: readonly string[]): readonly string[] => {
 };
 
 /** The name signal of one role for a header (§2.1, §2.3), including `<entity> id` and `<entity> code` forms. */
-export function nameHit(role: Role, c: RoleColumn): NameHit | undefined {
+export function nameHit(role: Role, c: Pick<RoleColumn, "label" | "type">): NameHit | undefined {
   const units = c.type === "currency" ? undefined : salesInUnits(c.label);
   if (units)
     return units.own && role === "quantity" ? { weight: WEIGHTS.nameEnds, text: "header names sales counted in units" } : undefined;

@@ -11,12 +11,10 @@
 }
 .aa-island-label {
   margin: 0 0 var(--aa-space-3);
-  font-family: var(--aa-font-mono);
+  font-family: var(--aa-font-sans);
   font-size: var(--aa-text-label);
   font-weight: 500;
   line-height: 1.4;
-  letter-spacing: var(--aa-label-tracking);
-  text-transform: uppercase;
   color: var(--aa-ink-3);
 }
 .aa-island p {
@@ -54,9 +52,8 @@
 }
 .aa-grade {
   display: inline-block;
-  font: 500 var(--aa-text-label) / 1.5 var(--aa-font-mono);
+  font: 500 var(--aa-text-label) / 1.5 var(--aa-font-sans);
   letter-spacing: 0.04em;
-  text-transform: uppercase;
   padding: 0 0.35rem;
   border: 1px solid var(--aa-rule);
   border-radius: var(--aa-radius-chip);
@@ -125,7 +122,7 @@
   transform: translateY(-50%);
   padding: 0 0.15rem;
   background: var(--aa-raised);
-  font: 500 var(--aa-text-label) / 1 var(--aa-font-mono);
+  font: 500 var(--aa-text-label) / 1 var(--aa-font-sans);
   color: var(--aa-ink-2);
 }
 .aa-bridge-bar.neg {
@@ -144,11 +141,11 @@
   border-left: 1px dashed var(--aa-rule-strong);
 }
 .aa-bridge-value {
-  font-family: var(--aa-font-mono);
+  font-family: var(--aa-font-sans);
   font-variant-numeric: tabular-nums;
 }
 .aa-bridge-id {
-  font: 500 var(--aa-text-label) / 1 var(--aa-font-mono);
+  font: 500 var(--aa-text-label) / 1 var(--aa-font-sans);
   color: var(--aa-ink-3);
 }
 .aa-bridge-share {
@@ -198,7 +195,7 @@
   color: var(--aa-ink);
 }
 .aa-diff .reason {
-  font: 400 var(--aa-text-note) / 1.5 var(--aa-font-mono);
+  font: 400 var(--aa-text-note) / 1.5 var(--aa-font-sans);
   color: var(--aa-ink-2);
   display: block;
 }
@@ -229,9 +226,7 @@
 }
 .aa-diagram figcaption {
   margin-top: var(--aa-space-3);
-  font: 500 var(--aa-text-label) / 1.4 var(--aa-font-mono);
-  letter-spacing: var(--aa-label-tracking);
-  text-transform: uppercase;
+  font: 500 var(--aa-text-label) / 1.4 var(--aa-font-sans);
   color: var(--aa-ink-3);
 }
 

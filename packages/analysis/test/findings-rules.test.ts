@@ -71,6 +71,13 @@ describe("a break has to beat a straight line (8+ periods)", () => {
     expect(one(trendBreak(series([100, 101, 100, 101, 130, 131, 130, 131]))).material).toBe(true);
   });
 
+  it("dates a shift to a period that carried it, not to a near-flat one inside the fall", () => {
+    const r = one(trendBreak(series([6472, 6471, 6473, 6245, 6350, 6590, 6500, 6797, 5576, 5526, 3882, 3923])));
+    expect(r.material).toBe(true);
+    // Not the tenth period, whose own change is under one percent.
+    expect(r.calcs.find((c) => c.name === "change")?.value).toBe(5576 - 6797);
+  });
+
   it("a fall in the last two periods is not dated to the flat or rising period before them", () => {
     // The best split with three periods on each side starts at the fifth value, which did not fall.
     expect(one(trendBreak(series([4, 4, 4, 4, 4, 3, 3]))).material).toBe(false);

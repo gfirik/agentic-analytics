@@ -1,25 +1,46 @@
 # agentic-analytics
 
-**Open-source, self-hosted agentic analytics. Business tables in, verified decisions out.**
+**Drop in your monthly sales files and see what changed, who moved it and whom to call. Free, open source, on your own computer.**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.svg">
   <img alt="Business files flow into three lanes (tables via SQL, documents via retrieval, a sanitized web lane), then to an analyst, then to a verifier that recomputes every number and checks every citation, then to a cited report." src="docs/assets/readme/hero-light.svg" width="100%">
 </picture>
 
+## Download and open it
+
+One file, nothing else to install, no account. It runs on your computer and opens a page in your browser, where you drop your sales files.
+
+| Your computer | Download | Open it |
+|---|---|---|
+| Windows | [aa-windows-x64.exe](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-windows-x64.exe) | If Edge holds the download back, press **…** beside it, then **Keep**, **Show more**, **Keep anyway**. Double-click the file. If Windows says it protected your PC, press **More info**, then **Run anyway**. |
+| Mac (Apple chip) | [aa-macos-arm64](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-macos-arm64) | In Terminal, once: `cd ~/Downloads && chmod +x aa-macos-arm64 && xattr -d com.apple.quarantine aa-macos-arm64`. Then double-click it. |
+| Linux | [aa-linux-x64](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-linux-x64) or [aa-linux-arm64](https://github.com/gfirik/agentic-analytics/releases/latest/download/aa-linux-arm64) | In a terminal: `chmod +x aa-linux-x64 && ./aa-linux-x64`. |
+
+The warnings come up because the file isn't signed yet. `SHA256SUMS` beside each [release](https://github.com/gfirik/agentic-analytics/releases) lets you check that you got the same file.
+
+1. **Drop your sales files on the page**: Excel, CSV or a sales report from 1C, one file or one for each month.
+2. **Answer up to three questions**, only when something isn't clear: which column is the money, in which currency, and who bought what.
+3. **Read the report**: what you sold, what changed since last month, who and what moved it, and which customers to call. Click any number to see the rows it came from.
+4. **Next month**: keep your monthly files in one folder, open the program again and drop them all, old and new. The same sales in two files count once.
+
+No AI model is needed for this. With one connected, free or on your own computer, it also reads your PDF, Word and email files to find reasons and gives advice: see [running it free](https://gfirik.github.io/agentic-analytics/models/running-free/).
+
+## What it does
+
 Give it a business's tidy tables (CSV or Excel), with PDFs, Word documents and emails as supporting evidence. It returns a report on what changed, why it changed, where the data is wrong, and what to do next.
 
 - **Every number** is computed by SQL in DuckDB and recomputed by a verifier before the report ships. The model never does arithmetic.
 - **Every claim** links to the exact row, cell, page or URL it came from.
 
-It runs **fully locally, at $0**: models through Ollama (or a free endpoint such as Groq), and web search through self-hosted SearXNG. There's no telemetry.
+It can run **fully locally, at $0**: models through Ollama, and web search through self-hosted SearXNG. A free online model such as Groq works too, but then names, amounts and parts of documents go to that service. There's no telemetry.
 
 <!-- status:start -->
-> **Status: v0.1, early.** What is proven so far:
+> **Status: v0.2, early.** What is proven so far:
 >
 > - **Real public data:** 18 of 20 checks pass on 4 public datasets, each expected answer set by SQL written separately ([details](#real-public-data)).
 > - **A free real model:** qwen/qwen3.8-27b planner, gpt-oss-120b extractor, gpt-oss-20b judge (Groq free tier) finished 3 of 3 smoke jobs, every number recomputed before shipping, and 100% citation precision ([details](#real-model-runs)).
-> - **Every report is verified:** before a report ships, the verifier recomputes every number and checks every citation. 1,730 tests run with no model or key.
+> - **Every report is verified:** before a report ships, the verifier recomputes every number and checks every citation. 1,878 tests run with no model or key.
 >
 > 30 generated businesses with planted events are the regression check, run fresh within the free tier's daily quota (a rotating eighth each night, all of them over eight nights); the latest published run is in [Real-model runs](#real-model-runs), shown as it is. Plans: [docs/ROADMAP.md](docs/ROADMAP.md).
 <!-- status:end -->
@@ -28,14 +49,30 @@ It runs **fully locally, at $0**: models through Ollama (or a free endpoint such
 
 <sub>Scripted, deterministic run (`AA_DEMO_MODEL=scripted`, no LLM), recorded from `examples/coffee-roaster` by `scripts/readme-assets/demo.sh`.</sub>
 
-## Quickstart
+## What files work
+
+- **Numbers come from tables:** CSV, TSV or Excel with one row for each sale or each period, a date and an amount. Months across the columns work, and so do the sales reports 1C saves: gross profit, sales with documents, the universal report. A header the engine doesn't know is asked about.
+- **Documents are evidence:** text PDFs, Word, email, TXT and Markdown are searched and quoted, never read as numbers.
+- **Not read yet:** years as columns and portal exports with code and name columns, counts-only tables with no money column, gzip or zip archives, files over the size limit, portal PDFs that hold no statements, HTML filings and JSON data dumps, and scanned PDFs without the Docling container.
+- **Recommendations are suggestions.** The numbers and citations are reliable, but the recommendations are weak: treat them as suggestions. In the real-data backtest, 1 of the 5 recommendations that came out was partly borne out the next year and 4 were wrong ([data/backtests/REPORT.md](data/backtests/REPORT.md)).
+- **A report without dates** can't show what changed: export one file for each month, or the list of sales.
+- **When nothing can be read,** the report says "No numbers could be read from these files" with the reason, and `aa analyze` exits with code 2.
+
+Details and the header words: [Which files work](https://gfirik.github.io/agentic-analytics/start/which-files/).
+
+## From code
+
+For developers, and for Docker. You need [Bun](https://bun.sh) and Node 22.
 
 ```bash
 git clone https://github.com/gfirik/agentic-analytics && cd agentic-analytics
 bun install
 bun run aa doctor                 # what this machine has: Node, DuckDB, models, SearXNG
 
-# A model: local Ollama…
+# No model yet: every number, driver and chart, without explanations or advice
+bun run aa analyze examples/coffee-roaster --yes --currency USD --today 2026-07-01 --numbers-only --open
+
+# With a model: local Ollama…
 ollama pull qwen3.5:9b
 # …or a free hosted endpoint (put the key in .env, never in a command you share)
 cp .env.example .env              # then set GROQ_API_KEY and PLANNER_MODEL=openai-compatible:groq:qwen/qwen3.8-27b
@@ -45,21 +82,10 @@ bun run aa analyze examples/coffee-roaster --yes --currency USD --today 2026-07-
 
 - `--embedder hash` skips the 1 GB embedding-model download for a first run. Drop it for better document search.
 - `--yes` keeps the drafted metric definitions as assumptions. Without it you review them first.
-- Viewer in a browser: `bun run --filter @agentic-analytics/viewer build` once, then `bun run aa serve` and open `http://127.0.0.1:8080`.
-- Docker: `docker compose up` starts the API, the viewer and MCP on `http://127.0.0.1:8080`.
-- No Node or Bun: each release attaches a standalone `aa` binary (Linux x64/arm64, macOS arm64, Windows x64) with `SHA256SUMS`. It runs every command except the viewer at `/`, and indexes documents with the offline hash embedder (lexical); use Docker or the Node CLI for semantic document search.
+- The page: `bun run --filter @agentic-analytics/viewer build` once, then `bun run aa serve` and open `http://127.0.0.1:8080`.
+- Docker: `docker compose up` starts the page, the API and MCP on `http://127.0.0.1:8080`.
 
 Full guide: [the docs site](https://gfirik.github.io/agentic-analytics/start/quickstart/).
-
-### What files work
-
-- **Numbers come from tables:** CSV, TSV or Excel, one header row, one row per transaction or per period, with a date column and an amount column named in words the engine knows (`date`, `amount`, `revenue`, `region`, `product`; a header may end in a scale or currency such as `amount_mln_uzs`).
-- **Documents are evidence:** text PDFs, Word, email, TXT and Markdown are searched and quoted, never read as numbers.
-- **Not read yet in v0.1:** most wide layouts (years as columns, portal exports with code and name columns), counts-only tables with no money column, gzip or zip archives, files over the size limit, portal PDFs that hold no statements, HTML filings and JSON data dumps, and scanned PDFs without the Docling container.
-- **Recommendations are suggestions.** In v0.1 the numbers and citations are reliable, but the recommendations are weak: treat them as suggestions. In the real-data backtest, 1 of the 5 recommendations that came out was partly borne out the next year and 4 were wrong ([data/backtests/REPORT.md](data/backtests/REPORT.md)).
-- **When nothing can be read,** the report says "No numbers could be read from these files" with the reason, and `aa analyze` exits with code 2.
-
-Details and the header words: [Which files work in v0.1](https://gfirik.github.io/agentic-analytics/start/which-files/).
 
 ## What it fixes
 
@@ -85,7 +111,7 @@ Details and the header words: [Which files work in v0.1](https://gfirik.github.i
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/pipeline-light.png">
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/pipeline-dark.gif">
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/pipeline-light.gif">
-  <img alt="Animated pipeline on examples/coffee-roaster (a real engine run, scripted planner, no LLM; its stages follow the run's 31-event log): email-0412.eml, ops-notes.docx, price-list.pdf, sales-2026.xlsx flow in; profiling finds 3 tables and 9 document sections; the Revenue metric is defined in plain words; DuckDB SQL computes Revenue $44,100 in 2026-03 and $36,200 in 2026-04, −17.9% (fact N32); the driver is wholesale (−$8,500, 108% of the drop); email-0412.eml from Purchasing, Hotel Group is cited: “After the new price list we are pausing our standing order while we compare suppliers.”; a web benchmark is cited and labelled External; the verifier runs V1–V8 and recomputes 286 numbers with 0 mismatches; the report's top-ranked action: Offer wholesale accounts a volume-tier discount to win back paused standing orders (+$3,995 to +$7,191, next quarter)." src="docs/assets/readme/pipeline-light.png" width="100%">
+  <img alt="Animated pipeline on examples/coffee-roaster (a real engine run, scripted planner, no LLM; its stages follow the run's 31-event log): email-0412.eml, ops-notes.docx, price-list.pdf, sales-2026.xlsx flow in; profiling finds 3 tables and 9 document sections; the Revenue metric is defined in plain words; DuckDB SQL computes Revenue $44,100 in 2026-03 and $36,200 in 2026-04, −17.9% (fact N32); the driver is wholesale (−$8,500, 108% of the drop); email-0412.eml from Purchasing, Hotel Group is cited: “After the new price list we are pausing our standing order while we compare suppliers.”; a web benchmark is cited and labelled External; the verifier runs V1–V8 and recomputes 325 numbers with 0 mismatches; the report's top-ranked action: Offer wholesale accounts a volume-tier discount to win back paused standing orders (+$3,995 to +$7,191, next quarter)." src="docs/assets/readme/pipeline-light.png" width="100%">
 </picture>
 
 <sub>One real engine run on `examples/coffee-roaster` with the scripted planner (no LLM) and an offline web fixture: every number on screen comes from that run: facts are shown with their ids, counts come from the report and the verifier's check table, and the stages follow its event log. Recorded by `scripts/readme-assets/pipeline-gif.ts` from the same animation as the docs site.</sub>
@@ -180,7 +206,7 @@ stateDiagram-v2
 The engine on four public datasets with their real mess left in: a UK online retailer's invoice lines (UCI Online Retail II, every 10th invoice: 105,797 lines), New Zealand's official monthly card spending by industry (Stats NZ, the published CSV rows unchanged), a US county's monthly warehouse and retail sales by item (Montgomery County, Maryland, 2017–2020: 307,645 rows, with the year and month in separate columns) and two Portuguese hotels' bookings (*Data in Brief* hotel booking demand, 119,390 bookings, cancellations included). The checks ask whether the job finishes, whether cancellations, missing customer IDs, negative quantities, suppressed values and an extreme rate are reported, whether the seasonal peak lands in the right month, and whether a part-month or a regular seasonal fall (January for card spending, November for hotel bookings) is kept out of the findings. Every expected answer is established with SQL on the data, never taken from the engine's output. Failed checks are shown; they are known gaps. How to run it: [evals/real/README.md](evals/real/README.md).
 
 <!-- table:real-data:start -->
-18 of 20 checks pass (offline baseline, no language model, 2026-12-29). Each check reads only report.json; its expected numbers come from SQL in [evals/real/answers](evals/real/answers).
+18 of 20 checks pass (offline baseline, no language model, 2026-12-31). Each check reads only report.json; its expected numbers come from SQL in [evals/real/answers](evals/real/answers).
 
 | Dataset | Check | Result |
 |---|---|---|

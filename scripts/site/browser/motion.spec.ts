@@ -103,7 +103,7 @@ test.describe("motion", () => {
       await expect(page.locator("[data-exhibit]")).not.toHaveAttribute("data-anim", "pending");
       await expect(page.locator(".aa-exhibit .aa-fig[data-count]")).toHaveCount(0);
       const colours = await page.locator(".aa-exhibit .aa-fig").evaluateAll((els) => els.map((e) => getComputedStyle(e).color));
-      expect(new Set(colours)).toEqual(new Set(["rgb(18, 20, 23)"]));
+      expect(new Set(colours)).toEqual(new Set(["rgb(9, 53, 46)"]));
       await expect(page.locator(".aa-stages.is-undrawn, .aa-stages.is-drawing")).toHaveCount(0);
       for (let y = 0; y <= (await page.evaluate(() => document.documentElement.scrollHeight)); y += 900)
         await page.evaluate((v) => window.scrollTo(0, v), y);
@@ -198,7 +198,7 @@ test.describe("motion", () => {
       .locator(".aa-exhibit .aa-exhibit-line .aa-fig")
       .evaluateAll((els) => els.map((e) => ({ text: e.textContent, colour: getComputedStyle(e).color })));
     expect(end.map((e) => e.text)).toEqual(values);
-    expect(new Set(end.map((e) => e.colour))).toEqual(new Set(["rgb(18, 20, 23)"]));
+    expect(new Set(end.map((e) => e.colour))).toEqual(new Set(["rgb(9, 53, 46)"]));
   });
 
   test("hover states ease in 150 ms on links, chips, buttons and rows", async ({ page }) => {
@@ -290,7 +290,7 @@ test.describe("motion", () => {
     await expect(page.locator("[data-hf-toggle]")).toHaveCount(0);
   });
 
-  test("hero field: under reduced motion and without JS the net is absent; the static grid, glow and grain remain", async ({ browser }) => {
+  test("hero field: under reduced motion and without JS the net is absent; the mint field remains", async ({ browser }) => {
     for (const opts of [{ reducedMotion: "reduce" as const }, { javaScriptEnabled: false }]) {
       for (const viewport of [
         { width: 1440, height: 900 },
@@ -304,8 +304,7 @@ test.describe("motion", () => {
         await expect(net).toHaveAttribute("data-state", "off");
         expect(await frames(page)).toBe(0);
         if (opts.reducedMotion) expect(await net.evaluate((c) => getComputedStyle(c).display)).toBe("none");
-        for (const layer of [".aa-hf-grid", ".aa-hf-glow", ".aa-hf-grain"])
-          expect(await page.locator(layer).evaluate((el) => getComputedStyle(el).backgroundImage), layer).not.toBe("none");
+        expect(await page.locator(".aa-hero-field").evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(164, 224, 177)");
         await ctx.close();
       }
     }
@@ -338,9 +337,9 @@ test.describe("motion", () => {
             );
             const inHero = e.sources.some((s) => {
               const el = s.node instanceof Element ? s.node : (s.node?.parentElement ?? null);
-              // The field, its control and the corner marks: what this adds to the hero. (The font swap may still nudge
+              // The field: what this adds to the hero. (The font swap may still nudge
               // a word of the statement by a pixel early on; that is the page's font budget, counted in the total.)
-              return Boolean(el?.closest(".aa-hero-field, .aa-hero-corners"));
+              return Boolean(el?.closest(".aa-hero-field"));
             });
             if (inHero) {
               w.aaHeroShift += e.value;
@@ -363,7 +362,7 @@ test.describe("motion", () => {
         const w = window as unknown as { aaHeroShift: number; aaShiftTotal: number };
         return { aaHeroShift: w.aaHeroShift, aaShiftTotal: w.aaShiftTotal };
       });
-      expect(aaHeroShift, `${viewport.width}: shifts in the hero field or the corner marks`).toBe(0);
+      expect(aaHeroShift, `${viewport.width}: shifts in the hero field`).toBe(0);
       expect(aaShiftTotal, `${viewport.width}: CLS on load`).toBeLessThan(0.05);
       await ctx.close();
     }

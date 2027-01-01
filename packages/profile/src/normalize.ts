@@ -12,10 +12,10 @@ import {
 } from "@agentic-analytics/ingest";
 import type { Grain } from "@agentic-analytics/schema";
 import type { ColumnType, NormalizedColumn, NormalizedRow, NormalizedTable, NormalizedValue } from "@agentic-analytics/store";
-import { dateParts } from "./date-parts.ts";
+import { dateParts, documentDate, titleMonth } from "./date-parts.ts";
 import { type DateOrderDecision, dateOrderEvidence, detectDateOrder, parseDate, serialToDate } from "./dates.ts";
 import { columnNames } from "./names.ts";
-import { isMoneyHeader } from "./roles/money.ts";
+import { isMoneyHeader, isTotalHeader } from "./roles/money.ts";
 import { checkTotals } from "./totals.ts";
 
 export type { Grain };
@@ -87,6 +87,16 @@ export function yearMonthOf(v: number): string | undefined {
 
 const textsOf = (cells: readonly (Cell | undefined)[]): string[] =>
   cells.filter(isFilled).flatMap((c) => (c.t === "s" ? [String(c.v).trim()] : []));
+
+/** Short label-like values are categories; long or sentence-like values, or a notes-style header, are free text. */
+export function categoryLike(label: string, values: readonly string[]): boolean {
+  if (!values.length || NOTE_HEADER.test(label)) return false;
+  const distinct = new Set(values.map((v) => v.trim().toLowerCase())).size;
+  // Loops, not Math.max(...values): spreading a large column overflows the call stack.
+  const avgLength = values.reduce((s, v) => s + v.length, 0) / values.length;
+  const maxWords = values.reduce((m, v) => Math.max(m, v.trim().split(/\s+/).length), 0);
+  return avgLength <= 40 && maxWords <= 6 && (distinct <= 50 || distinct / values.length <= 0.5);
+}
 
 /**
  * Decides a column's type from its detail (non-total) cells. `tableDecimal` is the separator the table's other columns
@@ -193,15 +203,7 @@ export function inferColumn(label: string, cells: readonly (Cell | undefined)[],
       return {
         type: "currency",
         decimal,
-        issues: [
-          {
-            kind: "mixed_currency",
-            severity: "high",
-            message: `column mixes currencies (${[...currencies].sort().join(", ")}); each row's currency is kept in a companion _currency column and amounts are never converted or summed across currencies`,
-            details: { currencies: [...currencies].sort() },
-          },
-          ...doubt,
-        ],
+        issues: [mixedCurrency([...currencies].sort()), ...doubt],
       };
     }
     if (currencies.size === 1) return { type: "currency", currency: [...currencies][0] ?? "", decimal, issues: doubt };
@@ -211,15 +213,8 @@ export function inferColumn(label: string, cells: readonly (Cell | undefined)[],
 
   // Text: identifiers, categories, free text.
   if (ID_HEADER.test(label)) return { type: "id", decimal, issues: [] };
-  const distinct = new Set(filled.map((c) => String(c.v).trim().toLowerCase())).size;
-  const avgLength = filled.reduce((s, c) => s + String(c.v).length, 0) / filled.length;
-  // Short label-like values are categories; long or sentence-like values, or a notes-style header, are free text.
-  // A loop, not Math.max(...cells): spreading a large column overflows the call stack.
-  const maxWords = filled.reduce((m, c) => Math.max(m, String(c.v).trim().split(/\s+/).length), 0);
-  if (!NOTE_HEADER.test(label) && avgLength <= 40 && maxWords <= 6 && (distinct <= 50 || distinct / filled.length <= 0.5)) {
-    return { type: "category", decimal, issues: [] };
-  }
-  return { type: "text", decimal, issues: [] };
+  const values = filled.map((c) => String(c.v));
+  return { type: categoryLike(label, values) ? "category" : "text", decimal, issues: [] };
 }
 
 /** Normalizes one cell to the column's type; undefined means the cell doesn't fit the type. */
@@ -285,6 +280,43 @@ export function periodOf(iso: string, grain: Grain): string {
   }
 }
 
+const mixedCurrency = (codes: readonly string[]): Inferred["issues"][number] => ({
+  kind: "mixed_currency",
+  severity: "high",
+  message: `amounts are in more than one currency (${codes.join(", ")})`,
+  details: { currencies: codes },
+});
+
+const CURRENCY_HEADER =
+  /^\s*(?:(?:document |doc\.? )?currency(?: code)?|curr|ccy|валюта(?: документа| взаиморасчетов)?|valyuta(?:si)?)\s*$/iu;
+const CODES: ReadonlySet<string> = new Set(Intl.supportedValuesOf("currency"));
+
+/** More different values than this under "Currency" are not currencies. */
+const MAX_CURRENCIES = 6;
+
+/** The one column that names each row's currency. */
+function currencyColumn(
+  labels: readonly string[],
+  byColumn: readonly (readonly (Cell | undefined)[])[],
+): { readonly codes: readonly string[]; readonly of: (cells: readonly (Cell | undefined)[]) => string | undefined } | undefined {
+  const found = labels.flatMap((l, i) => (CURRENCY_HEADER.test(l) ? [i] : []));
+  const at = found[0];
+  if (at === undefined || found.length > 1) return undefined;
+  // A currency written in a way no list has ("у.е.") is still another one than the soums beside it: it keeps its own name.
+  const code = (c: Cell | undefined): string | undefined => {
+    const v = isFilled(c) ? String(c.v).trim() : "";
+    const upper = v.toUpperCase();
+    return CODES.has(upper) ? upper : v ? (detectCurrency(`1 ${v}`) ?? v.toLowerCase()) : undefined;
+  };
+  const filled = (byColumn[at] ?? []).filter(isFilled);
+  const codes = [...new Set(filled.flatMap((c) => code(c) ?? []))].sort();
+  const unknown = codes.filter((c) => !CODES.has(c));
+  // One name nobody knows says nothing; numbers under "Currency" are exchange rates.
+  if (!codes.length || (unknown.length && (codes.length === 1 || codes.length > MAX_CURRENCIES || unknown.some((c) => /\d/.test(c)))))
+    return undefined;
+  return { codes, of: (cells) => code(cells[at]) };
+}
+
 export function normalizeTable(t: TableRegion, grain: Grain = "month"): NormalizeResult {
   const names = columnNames(t.columns.map((c) => c.name));
   const detail = t.rows.filter((r) => !r.is_total);
@@ -292,6 +324,22 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
   // The file's own way of writing decimals, from its number texts (dates are not numbers, and only a mark is evidence).
   const tableDecimal = decimalMajority(byColumn.flatMap((cells) => textsOf(cells).filter((v) => /[.,]/.test(v) && !parseDate(v))));
   const inferred = t.columns.map((c, i) => inferColumn(c.name, byColumn[i] ?? [], tableDecimal));
+  // A "Currency" column says what the amounts beside it are in: one code, and it is theirs; several, and each row has its own.
+  const stated = currencyColumn(
+    t.columns.map((c) => c.name),
+    byColumn,
+  );
+  if (stated)
+    for (const [i, found] of inferred.entries()) {
+      // Beside a currency, "Total" is money.
+      const total = (found.type === "integer" || found.type === "decimal") && isTotalHeader(t.columns[i]?.name ?? "");
+      const inf = total ? { ...found, type: "currency" as const } : found;
+      if (inf.type !== "currency" || inf.currency || inf.issues.some((x) => x.kind === "mixed_currency")) continue;
+      inferred[i] =
+        stated.codes.length === 1
+          ? { ...inf, currency: stated.codes[0] as string }
+          : { ...inf, issues: [mixedCurrency(stated.codes), ...inf.issues] };
+    }
   const issues: ColumnIssue[] = [];
   const columns: NormalizedColumn[] = t.columns.map((c, i) => {
     const inf = inferred[i];
@@ -327,18 +375,20 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
 
   // `_period` comes from the first date column, preferring a date-named header.
   const whole = columns.some((c) => c.type === "date" || c.type === "datetime");
+  const labels = t.columns.map((c) => c.name);
+  const month = whole ? undefined : titleMonth([...t.notes, t.sheet ?? ""]);
   const parts = whole
     ? undefined
-    : dateParts(
-        t.columns.map((c) => c.name),
-        byColumn,
-      );
+    : (dateParts(labels, byColumn) ??
+      documentDate(labels, byColumn) ??
+      // Months or years of its own make a table a series, whatever its title says.
+      (month && !labels.some((l) => DATE_HEADER.test(l)) ? { from: [], dateOf: () => month } : undefined));
   if (parts) {
     const from = parts.from.flatMap((i) => columns[i] ?? []);
     const names = new Set(columns.map((c) => c.name));
     let name = "date";
     for (let k = 2; names.has(name); k++) name = `date_${k}`;
-    const label = `Date (${from.map((c) => c.label).join(", ")})`;
+    const label = from.length ? `Date (${from.map((c) => c.label).join(", ")})` : "Month (from the title)";
     columns.push({ name, label, letter: from[0]?.letter ?? "A", type: "date", made_from: from.map((c) => c.name) });
   }
   const dateCols = columns.map((c, i) => ({ c, i })).filter(({ c }) => c.type === "date" || c.type === "datetime");
@@ -365,8 +415,8 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
     return { row: r.row, is_total: r.is_total, period: typeof p === "string" ? periodOf(p, grain) : null, values };
   });
 
-  // Mixed-currency columns get a companion column with each row's currency (spec §6: kept separate, flagged,
-  // never converted), so later SQL can group or filter by currency instead of adding USD to UZS.
+  // Mixed-currency columns get a companion column with each row's currency (spec §6: flagged, never converted), and only
+  // the amounts in the most common one stay in the column: any sum over it would add USD to UZS.
   const mixed = inferred.map((inf, i) => (inf.issues.some((x) => x.kind === "mixed_currency") ? i : -1)).filter((i) => i >= 0);
   const taken = new Set(columns.map((c) => c.name));
   for (const i of mixed) {
@@ -378,16 +428,43 @@ export function normalizeTable(t: TableRegion, grain: Grain = "month"): Normaliz
     for (let k = 2; taken.has(name); k++) name = `${stem}_currency_${k}`;
     taken.add(name);
     columns.push({ name, label: `${col.label} (currency)`, letter: col.letter, type: "category" });
-    rows.forEach((r, j) => {
+    const codes = rows.map((_, j) => {
       const cell = t.rows[j]?.cells[i];
-      const code =
+      const own =
         cell?.t === "s"
           ? parseNumber(String(cell.v), inferred[i]?.decimal ?? ".")?.currency
           : typeof cell?.z === "string"
             ? detectCurrency(cell.z)
             : undefined;
+      return own ?? stated?.of(t.rows[j]?.cells ?? []);
+    });
+    const count = new Map<string, number>();
+    rows.forEach((r, j) => {
+      const code = codes[j];
+      if (code && !r.is_total && typeof r.values[i] === "number") count.set(code, (count.get(code) ?? 0) + 1);
+    });
+    const [main] = [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] ?? [];
+    const out = new Map<string, { rows: number; total: number }>();
+    rows.forEach((r, j) => {
+      const [code, v] = [codes[j], r.values[i]];
+      if (code && code !== main && typeof v === "number") {
+        if (!r.is_total) {
+          const had = out.get(code) ?? { rows: 0, total: 0 };
+          out.set(code, { rows: had.rows + 1, total: had.total + v });
+        }
+        (r.values as NormalizedValue[])[i] = null;
+      }
       (r.values as NormalizedValue[]).push(code ?? null);
     });
+    if (main) {
+      columns[i] = { ...col, ...(CODES.has(main) ? { currency: main } : {}) };
+      const issue = issues.find((x) => x.kind === "mixed_currency" && x.column === col.name);
+      if (issue)
+        Object.assign(issue, {
+          message: `"${col.label}" has amounts in more than one currency. Only those in ${main} are counted; left out: ${[...out].map(([c, o]) => `${o.rows} ${o.rows === 1 ? "row" : "rows"} in ${c}, ${Math.round(o.total * 100) / 100} in all`).join("; ")}. Nothing is converted`,
+          details: { ...issue.details, counted: main, left_out: Object.fromEntries(out) },
+        });
+    }
   }
   for (const [i, bad] of unparseable) {
     const col = columns[i];

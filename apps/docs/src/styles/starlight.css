@@ -63,9 +63,9 @@
   --sl-nav-height: 3.75rem;
   --sl-sidebar-width: 15rem; /* 240px */
 
-  /* The reading frame: article (≈ 64ch of the serif at 17px) | gap | margin column. The margin column narrows a little
+  /* The reading frame: article (≈ 64ch at 17px) | gap | margin column. The margin column narrows a little
      between 1000 and 1200px so the article keeps a readable measure next to the sidebar. */
-  --aa-article: 38rem; /* ~70 characters of the serif at 17px */
+  --aa-article: 38rem; /* ~70 characters at 17px */
   --aa-margin-gap: 2.5rem;
   --aa-margin-col: clamp(11rem, 100vw - var(--sl-sidebar-width) - 3rem - var(--aa-article) - var(--aa-margin-gap), 24rem);
   --sl-content-width: calc(var(--aa-article) + var(--aa-margin-gap) + var(--aa-margin-col));
@@ -94,11 +94,9 @@ body {
 /* ── Table of contents ── */
 starlight-toc h2,
 mobile-starlight-toc .toggle {
-  font-family: var(--aa-font-mono);
+  font-family: var(--aa-font-sans);
   font-size: var(--aa-text-label);
   font-weight: 500;
-  letter-spacing: var(--aa-label-tracking);
-  text-transform: uppercase;
   color: var(--aa-ink-3);
 }
 starlight-toc h2 {
@@ -143,22 +141,20 @@ mobile-starlight-toc .toggle {
 }
 .aa-page-title h1 {
   margin-top: var(--aa-space-2);
-  font-family: var(--aa-font-display);
-  font-weight: 450;
-  font-optical-sizing: auto;
-  letter-spacing: -0.015em;
+  font-family: var(--aa-font-sans);
+  font-weight: 640;
+  letter-spacing: -0.03em;
   color: var(--aa-ink);
 }
 
-/* ── Content: book-like reading in the serif, 62–66ch ── */
+/* ── Content: reading prose, 62–66ch ── */
 .content-panel + .content-panel {
   border-top: 1px solid var(--aa-rule);
 }
 .sl-markdown-content {
   max-width: min(var(--aa-article), 100%);
   color: var(--aa-ink);
-  font-family: var(--aa-font-display);
-  font-optical-sizing: auto;
+  font-family: var(--aa-font-sans);
   font-size: var(--aa-text-reading);
   line-height: 1.65;
 }
@@ -166,9 +162,9 @@ mobile-starlight-toc .toggle {
   color: var(--aa-ink);
 }
 .sl-markdown-content h2 {
-  font-family: var(--aa-font-display);
-  font-weight: 500;
-  letter-spacing: -0.01em;
+  font-family: var(--aa-font-sans);
+  font-weight: 640;
+  letter-spacing: -0.02em;
   margin-top: 2.5rem;
 }
 .sl-markdown-content :is(h3, h4) {
@@ -206,7 +202,7 @@ mobile-starlight-toc .toggle {
   font-size: var(--aa-text-code);
   padding: 0.1em 0.3em;
   border: 1px solid var(--aa-rule);
-  border-radius: var(--aa-radius-chip);
+  border-radius: var(--aa-radius-small);
   background: var(--aa-surface);
   color: var(--aa-ink);
   font-variant-ligatures: none;
@@ -230,10 +226,8 @@ mobile-starlight-toc .toggle {
   border-bottom: 1px solid var(--aa-rule);
 }
 .expressive-code .frame :is(.title, figcaption) {
-  font-family: var(--aa-font-mono);
+  font-family: var(--aa-font-sans);
   font-size: var(--aa-text-label);
-  letter-spacing: var(--aa-label-tracking);
-  text-transform: uppercase;
   color: var(--aa-ink-3);
 }
 

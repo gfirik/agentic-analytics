@@ -14,6 +14,7 @@ import { cleanFileName } from "./file-name.ts";
 import { type Answer, askJob, explainFact, type FactExplanation } from "./followup.ts";
 import { type JobDeps, JobError, type JobOptions, runJob } from "./job.ts";
 import { JobClaims } from "./job-claims.ts";
+import { reopen } from "./jobmeta.ts";
 import { ManagerError } from "./manager-error.ts";
 import { about, type JobState, type JobStatus, readStatus, withoutListFields, writeStatus } from "./status-file.ts";
 
@@ -75,11 +76,20 @@ export class JobManager {
   }
 
   private async check(options: StoredOptions): Promise<void> {
+    if (options.numbersOnly) return;
     try {
       await this.opts.preflight?.(options);
     } catch (err) {
       throw new ManagerError("NO_MODEL", err instanceof Error ? err.message : String(err));
     }
+  }
+
+  /** Whether an AI model is set up and answers, so a report can have written reasons and advice. */
+  async hasModel(): Promise<boolean> {
+    return this.check({ today: this.now().toISOString().slice(0, 10), ...this.opts.defaults, numbersOnly: false }).then(
+      () => true,
+      () => false,
+    );
   }
 
   private settle(id: string, s: JobStatus): void {
@@ -121,7 +131,7 @@ export class JobManager {
         writeFileSync(join(dir, "input", name), f.bytes);
       }
       writeFileSync(join(dir, "options.json"), `${JSON.stringify(stored, null, 2)}\n`);
-      s = this.write(id, { status: "queued" });
+      s = this.write(id, { status: "queued", ...(stored.numbersOnly ? { numbers_only: true } : {}) });
     } catch (err) {
       // A folder with no status.json is never listed and never cleaned up: take it away, then report the error.
       release?.();
@@ -355,6 +365,15 @@ export class JobManager {
     });
   }
 
+  /** Puts a finished job back to its questions (what is the money, who bought what), to be answered another way. */
+  async reopen(id: string): Promise<JobStatus> {
+    return this.claims.exclusive(id, async () => {
+      if (readStatus(this.dir(id), id)?.status !== "done") throw new ManagerError("NOT_READY", `job ${id} has no report to change yet`);
+      await this.openWorkspace(id, reopen);
+      return this.requeue(id);
+    });
+  }
+
   /** Continues a failed or interrupted job from its last completed stage. */
   async resume(id: string): Promise<JobStatus> {
     return this.claims.exclusive(id, async () => {
@@ -391,11 +410,24 @@ export class JobManager {
     return readFileSync(path, "utf8");
   }
 
+  /** The report and the data it was made from: a job being made again still has the report, but not that data. */
+  private needsReport(id: string): void {
+    const dir = this.dir(id);
+    const status = readStatus(dir, id)?.status;
+    if (!existsSync(join(dir, "report.json")) || (status && status !== "done"))
+      throw new ManagerError("NOT_READY", `job ${id} has no finished report yet`);
+  }
+
   /** `texts`: each claim with its numbers filled in, for doors that only print. */
   async ask(id: string, question: string): Promise<Answer & { readonly texts: string[] }> {
     return this.claims.shared(id, async () => {
       const dir = this.dir(id);
-      if (!existsSync(join(dir, "report.json"))) throw new ManagerError("NOT_READY", `job ${id} has no report yet`);
+      this.needsReport(id);
+      if (readStatus(dir, id)?.numbers_only)
+        throw new ManagerError(
+          "NO_MODEL",
+          "this report was made without an AI model, so it can't answer questions; make it again with one",
+        );
       const a = await askJob(dir, question, this.opts.model);
       return { ...a, texts: a.claims.map((c) => fillPlaceholders(c.text, a.facts)) };
     });
@@ -404,7 +436,7 @@ export class JobManager {
   async explain(id: string, factId: string): Promise<FactExplanation> {
     return this.claims.shared(id, async () => {
       const dir = this.dir(id);
-      if (!existsSync(join(dir, "report.json"))) throw new ManagerError("NOT_READY", `job ${id} has no report yet`);
+      this.needsReport(id);
       try {
         return await explainFact(dir, factId);
       } catch (err) {

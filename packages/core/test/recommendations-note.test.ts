@@ -31,10 +31,10 @@ describe("an empty recommendations section says why", () => {
     expect(report.recommendations_note).toBe("step_failed");
     expect(report.verification.claims_dropped.some((d) => d.claim === "(candidate actions)")).toBe(true);
     expect(reportSummaryText(report)).toContain(
-      "Recommendations:\nNo recommendation could be produced: the step that drafts actions did not return a valid result. The findings above still stand.",
+      "Recommendations:\nNo advice this time: the AI model gave no answer that could be used, which also happens when its free limit is used up. The findings above still stand.",
     );
     expect(reportSummaryText(report)).not.toMatch(/failed validation|attempts/);
-    expect(renderReportHtml(report)).toContain("the step that drafts actions did not return a valid result");
+    expect(renderReportHtml(report)).toContain("No advice this time");
   }, 180_000);
 
   it("candidates come back but none passes: says they were drafted and none passed", async () => {

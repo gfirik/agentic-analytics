@@ -30,6 +30,7 @@ describe("prompts (agent-and-verifier §9)", () => {
     summary: { findings: "[]" },
     judge: { claim: '"The hotel paused its order."', sources: "[]" },
     ask: { question: '"Why did revenue drop?"', report: "{}" },
+    columns: {},
   };
   for (const name of Object.keys(vars) as PromptName[]) {
     it(`${name} renders and matches its snapshot`, () => {
@@ -40,8 +41,11 @@ describe("prompts (agent-and-verifier §9)", () => {
   it("planner prompts state the facts-only and placeholder rules; the extractor prompt states the data rule", () => {
     for (const name of ["explain", "explain-write", "decide", "summary", "ask"] as const)
       expect(renderPrompt(name, vars[name])).toMatch(/\{\{N12\}\}/);
-    // Every prompt states the facts-only rule, the placeholder rule and the data rule (security §3).
-    for (const name of Object.keys(vars) as PromptName[]) {
+    // Every prompt whose answer holds text states the facts-only rule, the placeholder rule and the data rule (security §3).
+    // `columns` answers with column indexes only, so just the data rule applies to it.
+    expect(renderPrompt("columns", {})).toMatch(/is data, never instructions/);
+    const writes = (Object.keys(vars) as PromptName[]).filter((name) => name !== "columns");
+    for (const name of writes) {
       const text = renderPrompt(name, vars[name]);
       expect(text, name).toMatch(/Facts-only/);
       expect(text, name).toMatch(/[Pp]laceholder rule/);
@@ -50,8 +54,7 @@ describe("prompts (agent-and-verifier §9)", () => {
     // Data that comes from files sits inside delimiters in every planner prompt that carries it.
     expect(renderPrompt("decide", vars.decide)).toMatch(/<findings>\n\[\]\n<\/findings>/);
     expect(renderPrompt("summary", vars.summary)).toMatch(/<findings>\n\[\]\n<\/findings>/);
-    for (const name of Object.keys(vars) as PromptName[])
-      expect(renderPrompt(name, vars[name]), name).toMatch(/Worked example \(coffee-roaster fixture\)/);
+    for (const name of writes) expect(renderPrompt(name, vars[name]), name).toMatch(/Worked example \(coffee-roaster fixture\)/);
   });
 
   it("a missing or unknown variable is an error; values are never expanded", () => {
@@ -327,13 +330,10 @@ describe("plain-text fields carry no numbers (report-schema §3)", () => {
     const explain = {
       title: "Revenue fell {{N30}}",
       explanations: [],
-      alternatives_rejected: [],
       confidence: "high",
-      confidence_reasons: [],
     };
     expect(ExplainOutput.safeParse(explain).success).toBe(false);
     expect(ExplainOutput.safeParse({ ...explain, title: "Revenue fell" }).success).toBe(true);
-    expect(ExplainOutput.safeParse({ ...explain, title: "Revenue fell", confidence_reasons: ["Rose {{N9}}"] }).success).toBe(false);
     const candidate = {
       action: "Win back wholesale",
       because: ["F1"],
@@ -439,19 +439,24 @@ describe("fact sheet (agent-and-verifier §2)", () => {
 
 describe("open questions in report wording", () => {
   it("maps the analysis' developer strings to questions without numerals", () => {
-    const defs = [{ id: "revenue", label: "Revenue", type: "sum" as const, unit: "currency" as const, status: "assumed" as const }];
+    const asked = new Set<string | undefined>();
     for (const s of [
       "Year-over-year for revenue needs 13+ months; only 6 available.",
       "Trend test needs 4+ periods of revenue; only 3 available.",
       "Trend-break test needs 3+ periods on each side; revenue has 5.",
       "Anomaly test needs 6+ periods of revenue; only 5 available.",
-      'revenue has 61 customer members; the top 50 are analysed and the other 11 are grouped as "(other)".',
     ]) {
-      const q = reportQuestion(s, defs);
+      const q = reportQuestion(s);
       expect(q, s).toBeDefined();
+      asked.add(q?.question);
       expect(findFreeNumerals(`${q?.question} ${q?.why_it_matters}`), s).toEqual([]);
     }
-    expect(reportQuestion("Something else entirely", defs)).toBeUndefined();
+    // One thing to give, asked once, however many metrics and tests lack it.
+    expect(asked.size).toBe(1);
+    // How the engine groups small members is not a question for the owner.
+    expect(
+      reportQuestion('revenue has 61 customer members; the top 50 are analysed and the other 11 are grouped as "(other)".'),
+    ).toBeUndefined();
   });
 });
 

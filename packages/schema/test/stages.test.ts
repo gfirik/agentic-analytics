@@ -21,7 +21,7 @@ describe("ago", () => {
     expect(STATUS_WORDS).toEqual({
       queued: "waiting its turn",
       running: "running",
-      awaiting_confirmation: "waiting for your review",
+      awaiting_confirmation: "waiting for your answers",
       done: "done",
       failed: "stopped",
     });
