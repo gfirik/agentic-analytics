@@ -2,13 +2,13 @@
 // Numbers are printed from the report's facts, never recomputed.
 import type { JobManager } from "@agentic-analytics/core";
 import { formatFact } from "@agentic-analytics/report";
-import { ago, STATUS_WORDS } from "@agentic-analytics/schema/stages";
+import { ago, noAnswer, STATUS_WORDS } from "@agentic-analytics/schema/stages";
 
 const STATUS_WIDTH = Math.max(...Object.values(STATUS_WORDS).map((w) => w.length));
 
 export async function askCommand(manager: JobManager, id: string, question: string, print: (l: string) => void): Promise<number> {
   const a = await manager.ask(id, question);
-  if (!a.claims.length) print(a.notCovered ?? "The report does not answer this question.");
+  if (!a.claims.length) print(noAnswer(a));
   for (const [i, c] of a.claims.entries()) {
     print(`• ${a.texts[i]}`);
     const sources = [...new Set(c.citations.map((x) => x.source_id))];

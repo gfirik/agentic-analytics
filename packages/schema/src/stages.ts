@@ -74,3 +74,11 @@ export const NOT_ADDED_REASONS = Object.keys(WHY_NOT_ADDED) as [NotAddedReason, 
 /** A person's answer about such files: one table, or only one of them. */
 export const SAME_COLUMNS = ["add", "separate"] as const;
 export type SameColumnsChoice = (typeof SAME_COLUMNS)[number];
+
+/** What to say when a question got no sentence: an answer our checks refused is not the same as a report without one. */
+export function noAnswer(a: { readonly notCovered?: string | undefined; readonly dropped: readonly unknown[] }): string {
+  if (a.notCovered) return a.notCovered;
+  return a.dropped.length
+    ? "The AI's answer did not pass our checks, so it is not shown. Try asking in other words, for example by how much."
+    : "The report does not answer this question.";
+}

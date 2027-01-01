@@ -166,6 +166,10 @@ describe("JobPage actions", () => {
     expect(ask).toHaveBeenCalledWith("j", "why?");
     expect(page.textContent).toContain("Revenue fell 12%");
     expect(page.textContent).toContain("1 of its sentences did not pass the checks");
+    ask.mockResolvedValue({ texts: [], dropped: [{}] });
+    await act(async () => page.querySelector("form.ask")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(page.textContent).toContain("did not pass our checks, so it is not shown");
+    expect(page.textContent).not.toContain("does not answer this question");
   });
 });
 

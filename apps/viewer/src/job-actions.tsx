@@ -1,4 +1,5 @@
 // What can be done with a job once it stops: resume or delete it, read and keep its report, ask about it.
+import { noAnswer } from "@agentic-analytics/schema/stages";
 import { type FormEvent, useEffect, useState } from "react";
 import { type Api, type AskAnswer, errorText } from "./api.ts";
 
@@ -172,8 +173,8 @@ export function AskBox({ api, jobId }: { api: Api; jobId: string }) {
             {answer.texts.map((t) => (
               <p key={t}>{t}</p>
             ))}
-            {answer.texts.length ? null : <p>{answer.notCovered ?? "The report does not answer this question."}</p>}
-            {answer.dropped.length ? (
+            {answer.texts.length ? null : <p>{noAnswer(answer)}</p>}
+            {answer.texts.length && answer.dropped.length ? (
               <p className="muted">{answer.dropped.length} of its sentences did not pass the checks and were left out.</p>
             ) : null}
           </>

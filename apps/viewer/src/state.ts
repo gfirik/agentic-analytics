@@ -37,6 +37,13 @@ const skipBefore = (stages: JobView["stages"], end: number): JobView["stages"] =
   ),
 });
 
+/** A report made again runs its steps once more: what its history says of the steps after this one is over. */
+const startAt = (stages: JobView["stages"], stage: Stage): JobView["stages"] => ({
+  ...stages,
+  ...Object.fromEntries(STAGES.slice(STAGES.indexOf(stage) + 1).map((s) => [s, "pending"])),
+  [stage]: "running",
+});
+
 /** A job waiting behind another: what it finished stands, and nothing in its history says it runs or stopped now. */
 export function queuedView(v: JobView): JobView {
   const { message: _, error: __, ...rest } = v;
@@ -59,7 +66,7 @@ function apply(v: JobView, e: JobEvent): JobView {
   const set = (stage: Stage, state: StageState) => ({ ...v.stages, [stage]: state });
   switch (e.type) {
     case "stage_started":
-      return { ...v, stages: skipBefore(set(e.stage, "running"), STAGES.indexOf(e.stage)), phase: "running" };
+      return { ...v, stages: skipBefore(startAt(v.stages, e.stage), STAGES.indexOf(e.stage)), phase: "running" };
     case "stage_completed":
       return { ...v, stages: set(e.stage, "done") };
     case "progress":

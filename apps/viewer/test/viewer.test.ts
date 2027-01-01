@@ -48,6 +48,23 @@ describe("viewer", () => {
     expect((await api.jobs()).map((j) => j.job_id)).toContain(id);
   }, 180_000);
 
+  it("a report made again starts its steps over, so the bar is not full from the first time", () => {
+    let v = initialView();
+    for (const [seq, stage] of (["INGEST", "PROFILE", "RENDER"] as const).entries())
+      for (const type of ["stage_started", "stage_completed"] as const)
+        v = reduce(v, {
+          job_id: "j",
+          seq,
+          at: "2026-07-01T00:00:00.000Z",
+          type,
+          stage,
+          ...(type === "stage_completed" ? { ms: 1 } : {}),
+        } as JobEvent);
+    expect(v.stages.RENDER).toBe("done");
+    v = reduce(v, { job_id: "j", seq: 9, at: "2026-07-01T00:00:00.000Z", type: "stage_started", stage: "PROFILE" });
+    expect([v.stages.INGEST, v.stages.PROFILE, v.stages.RENDER]).toEqual(["done", "running", "pending"]);
+  });
+
   it("a failed stage shows its error; warnings are kept", () => {
     const base = { job_id: "j", seq: 0, at: "2026-07-01T00:00:00.000Z" };
     let v = reduce(initialView(), { ...base, type: "stage_started", stage: "EXPLAIN" });
