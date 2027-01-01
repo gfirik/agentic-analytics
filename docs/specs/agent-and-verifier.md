@@ -93,7 +93,8 @@ The planner must also record **alternatives considered and rejected**, with the 
 **What reaches the draft.** Before planner text enters the draft:
 - a claim naming an unknown fact or extract id is dropped;
 - placeholders missing from `claim.facts` are added;
-- a grade of `document_supported` or higher with no cited document is downgraded to `correlated`.
+- a grade of `document_supported` or higher with no cited document is downgraded to `correlated`;
+- for a finding about one member (a customer, a product, a shop), a document that does not name that member can only be `correlated`, and an email that does not name the customer is not shown to the model at all: it is another company's letter.
 
 Drops and downgrades go to `verification.claims_dropped/claims_downgraded` already in the draft. The verifier (§7) re-checks everything.
 

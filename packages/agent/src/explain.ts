@@ -7,6 +7,7 @@ import { nextFactNumber, persistFacts, type StoredDecomposition, type StoredInsi
 import { type ModelClient, ModelError, type ModelErrorCode, type ToolSet } from "@agentic-analytics/models";
 import { type Citation, type Claim, type Fact, type Finding, placeholders } from "@agentic-analytics/schema";
 import { z } from "zod";
+import { aboutMember } from "./about.ts";
 import { contributionDrivers, decompositionClaims, findingType, observedClaim, q, severity, topDrivers } from "./claims.ts";
 import { lostStep } from "./degrade.ts";
 import type { Extract } from "./extractor.ts";
@@ -99,6 +100,7 @@ function checkClaim(
   extracts: ReadonlyMap<string, Extract>,
   dropped: Dropped[],
   downgraded: Downgraded[],
+  unnamed: ReadonlySet<string>,
 ): Claim | undefined {
   const ids = [...new Set([...c.facts, ...placeholders(c.text)])];
   const unknownFact = ids.find((id) => !facts.has(id));
@@ -114,6 +116,10 @@ function checkClaim(
   let grade = c.causal_grade ?? "correlated";
   if (GRADE_RANK[grade] >= GRADE_RANK.document_supported && c.extract_ids.length === 0) {
     downgraded.push({ claim: c.text, from: grade, to: "correlated", reason: "no source document cited" });
+    grade = "correlated";
+  }
+  if (GRADE_RANK[grade] >= GRADE_RANK.document_supported && c.extract_ids.every((id) => unnamed.has(id))) {
+    downgraded.push({ claim: c.text, from: grade, to: "correlated", reason: "the document does not name what the finding is about" });
     grade = "correlated";
   }
   return {
@@ -313,7 +319,11 @@ export async function explainFindings(
             searchFailed(found.error);
           }
         }
-        const evidence = ctx.found.extracts.filter((e) => !known.has(e.id));
+        const { evidence, unnamed } = await aboutMember(
+          ctx.ws,
+          insight.member,
+          ctx.found.extracts.filter((e) => !known.has(e.id)),
+        );
         read = evidence.length;
         const extracts = new Map(evidence.map((e) => [e.id, e]));
         const after = await facts();
@@ -341,7 +351,7 @@ export async function explainFindings(
           });
           title = object.title;
           for (const e of object.explanations) {
-            const c = checkClaim({ ...e, causal_grade: e.causal_grade }, after, extracts, dropped, downgraded);
+            const c = checkClaim({ ...e, causal_grade: e.causal_grade }, after, extracts, dropped, downgraded, unnamed);
             if (c) claims.push(c);
           }
           // The model's own reasons and rejected explanations are not shown: they carry no fact, so nothing checks them
@@ -364,6 +374,7 @@ export async function explainFindings(
               extracts,
               dropped,
               downgraded,
+              unnamed,
             );
             if (c) claims.push(c);
           }
