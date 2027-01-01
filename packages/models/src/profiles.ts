@@ -4,6 +4,9 @@ export interface ModelProfile {
   readonly id: string;
   /** Small-model mode: fewer findings explained, a form instead of the tool loop, and requests a free tier's limit lets through (agent-and-verifier §3, §8.1). */
   readonly smallModel: boolean;
+  /** Where known, for the ablation eval's defaults (evals/ablation). */
+  readonly contextTokens?: number;
+  readonly toolCalling?: "reliable" | "flaky" | "none";
 }
 
 /**
