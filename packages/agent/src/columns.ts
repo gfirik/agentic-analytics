@@ -60,6 +60,18 @@ export function shapes(table: Table, roles: TableRoles) {
   });
 }
 
+/** A company's legal form as its name carries it. Short Latin ones that are also words of a product ("IP camera") are left out. */
+const COMPANY = /(?<![\p{L}\p{N}])(?:ООО|ОАО|ЗАО|ПАО|АО|ИП|ТОО|ОсОО|МЧЖ|LLC|Ltd|GmbH|Inc|MCHJ|OOO|OAO|ZAO)(?![\p{L}\p{N}])/iu;
+const companies = (c: Table["columns"][number]) => c.top_values.filter((v) => COMPANY.test(v.value)).length;
+
+/** The model never sees a value, so it can mix up who and what. Companies buy; a product is not an LLC. */
+function whoAndWhat(table: Table, edits: readonly RoleEdit[]): RoleEdit[] {
+  const named = (role: string) => table.columns.find((c) => edits.some((e) => e.role === role && e.column === c.name));
+  const [customer, product] = [named("customer"), named("product")];
+  if (!customer || !product || companies(product) <= companies(customer)) return [...edits];
+  return edits.map((e) => (e.role === "customer" ? { ...e, role: "product" } : e.role === "product" ? { ...e, role: "customer" } : e));
+}
+
 /** The model's reading of one table's unnamed columns, as role edits for `applySuggestions` to check. */
 export async function suggestColumns(model: ModelClient, table: Table, roles: TableRoles): Promise<RoleEdit[]> {
   const columns = shapes(table, roles);
@@ -84,5 +96,5 @@ export async function suggestColumns(model: ModelClient, table: Table, roles: Ta
     taken.add(i);
     edits.push({ table: table.table_id, column: column.name, role });
   }
-  return edits;
+  return whoAndWhat(table, edits);
 }

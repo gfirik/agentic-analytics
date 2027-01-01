@@ -160,6 +160,7 @@ Roles are stored in the workspace next to the profile (a migration adds them):
 - **What is sent:** each column's number, header, type, share of distinct values, the role code already read, and the shape of three values: digits as 9 for numbers and dates, `text-1 (12 chars, 2 words)` for text. Never a name, an amount, a file name or a note. A header that addresses a model, or holds an email or a phone number, is left out. At most 40 columns.
 - **What comes back:** a column number or null for customer, product, quantity and unit price. Nothing else, so no text of the model's reaches the report.
 - **What code throws away:** a number that is not one of the columns, a column that already has a role from its header, a role that is already read, a column of the wrong type, and a quantity and price whose product is not the amount on 95% of the rows.
+- **What code puts right:** when more names in the column given for the product carry a legal form (ООО, ИП, LLC) than in the one given for the customer, the two are exchanged: companies buy, products are not companies.
 - **How often:** one call a table, at most three tables a job, one retry for an answer that is not valid. A model that fails costs nothing but the suggestion.
 - **What it is worth:** `source: model`, `proposed`, ranked at the lowest score that proposes a role. A customer and a product can't be proved from values and models do swap them, so the job always asks (interfaces §5), and the check page says that the AI guessed.
 
